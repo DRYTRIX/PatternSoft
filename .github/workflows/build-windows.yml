@@ -1,0 +1,43 @@
+name: Build (Windows)
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check versions are in sync
+        run: npm run version:check
+
+      - name: Build desktop app
+        run: npm run tauri:build
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: patternsoft-windows-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/patternsoft.exe
+            src-tauri/target/release/bundle/**
+

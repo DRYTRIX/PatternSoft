@@ -1,0 +1,13 @@
+{
+  "identifier": "main-capability",
+  "description": "Main window capability",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:default",
+    "core:event:default",
+    "core:app:default",
+    "core:path:default",
+    "shell:allow-open","dialog:default"
+  ]
+}

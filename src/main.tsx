@@ -1,0 +1,26 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './i18n/i18n'
+import { AppLayoutProvider } from './context/AppLayoutContext'
+import { StatusBarProvider } from './context/StatusBarContext'
+import { UndoRedoProvider } from './context/UndoRedoContext'
+import { SaveProvider } from './context/SaveContext'
+import { SettingsProvider } from './context/SettingsContext'
+import App from './App'
+import './index.css'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <AppLayoutProvider>
+      <SettingsProvider>
+        <StatusBarProvider>
+          <UndoRedoProvider>
+            <SaveProvider>
+              <App />
+            </SaveProvider>
+          </UndoRedoProvider>
+        </StatusBarProvider>
+      </SettingsProvider>
+    </AppLayoutProvider>
+  </StrictMode>,
+)

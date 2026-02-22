@@ -1,0 +1,177 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { i18n } from '../i18n/i18n'
+
+export type Units = 'mm' | 'cm' | 'in'
+export type RepositorySort = 'updated' | 'name'
+export type PaperSize = 'A4' | 'Letter'
+
+export interface AppSettings {
+  version: 1
+  theme: 'light' | 'dark' | 'system'
+  units: Units
+  repositorySort: RepositorySort
+  language: string
+  /** Optional workspace folder path (desktop). When set, project files can be stored here for sync/backup. */
+  workspaceDir?: string | null
+  templateLocations: string[]
+  canvas: {
+    defaultSnapToGrid: boolean
+    gridSize: number
+    showRulers: boolean
+  }
+  export: {
+    paperSize: PaperSize
+    scalePercent: number
+  }
+}
+
+const STORAGE_KEY = 'patternsoft-settings:v1'
+
+const DEFAULT_SETTINGS: AppSettings = {
+  version: 1,
+  theme: 'system',
+  units: 'mm',
+  repositorySort: 'updated',
+  language: 'en',
+  workspaceDir: null,
+  templateLocations: ['templates'],
+  canvas: {
+    defaultSnapToGrid: false,
+    gridSize: 10,
+    showRulers: true,
+  },
+  export: {
+    paperSize: 'A4',
+    scalePercent: 100,
+  },
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  const n = Math.round(Number(value))
+  if (!Number.isFinite(n)) return min
+  return Math.max(min, Math.min(max, n))
+}
+
+function parseSettings(raw: unknown): AppSettings {
+  if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS
+  const r = raw as Partial<AppSettings>
+
+  const theme = r.theme === 'light' || r.theme === 'dark' || r.theme === 'system' ? r.theme : DEFAULT_SETTINGS.theme
+  const units = r.units === 'mm' || r.units === 'cm' || r.units === 'in' ? r.units : DEFAULT_SETTINGS.units
+  const repositorySort = r.repositorySort === 'updated' || r.repositorySort === 'name' ? r.repositorySort : DEFAULT_SETTINGS.repositorySort
+  const language = typeof r.language === 'string' && r.language.trim() ? r.language.trim() : DEFAULT_SETTINGS.language
+  const workspaceDir =
+    r.workspaceDir == null
+      ? DEFAULT_SETTINGS.workspaceDir
+      : typeof r.workspaceDir === 'string'
+        ? (r.workspaceDir.trim() || null)
+        : DEFAULT_SETTINGS.workspaceDir
+  const templateLocationsRaw = Array.isArray(r.templateLocations) ? r.templateLocations : DEFAULT_SETTINGS.templateLocations
+  const templateLocations = templateLocationsRaw
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter(Boolean)
+  const normalizedTemplateLocations = templateLocations.length ? templateLocations : DEFAULT_SETTINGS.templateLocations
+
+  const canvasRaw = (r.canvas && typeof r.canvas === 'object') ? (r.canvas as Partial<AppSettings['canvas']>) : {}
+  const defaultSnapToGrid = typeof canvasRaw.defaultSnapToGrid === 'boolean' ? canvasRaw.defaultSnapToGrid : DEFAULT_SETTINGS.canvas.defaultSnapToGrid
+  const gridSize = clampInt(canvasRaw.gridSize ?? DEFAULT_SETTINGS.canvas.gridSize, 1, 200)
+  const showRulers = typeof canvasRaw.showRulers === 'boolean' ? canvasRaw.showRulers : DEFAULT_SETTINGS.canvas.showRulers
+
+  const exportRaw = (r.export && typeof r.export === 'object') ? (r.export as Partial<AppSettings['export']>) : {}
+  const paperSize = exportRaw.paperSize === 'A4' || exportRaw.paperSize === 'Letter' ? exportRaw.paperSize : DEFAULT_SETTINGS.export.paperSize
+  const scalePercent = clampInt(exportRaw.scalePercent ?? DEFAULT_SETTINGS.export.scalePercent, 10, 500)
+
+  return {
+    version: 1,
+    theme,
+    units,
+    repositorySort,
+    language,
+    workspaceDir,
+    templateLocations: normalizedTemplateLocations,
+    canvas: { defaultSnapToGrid, gridSize, showRulers },
+    export: { paperSize, scalePercent },
+  }
+}
+
+function loadSettingsFromStorage(): AppSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return DEFAULT_SETTINGS
+    return parseSettings(JSON.parse(raw))
+  } catch {
+    return DEFAULT_SETTINGS
+  }
+}
+
+function saveSettingsToStorage(settings: AppSettings) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+  } catch {
+    // ignore
+  }
+}
+
+interface SettingsContextValue {
+  settings: AppSettings
+  setSettings: (next: AppSettings) => void
+  updateSettings: (patch: Partial<AppSettings>) => void
+  updateCanvasSettings: (patch: Partial<AppSettings['canvas']>) => void
+  updateExportSettings: (patch: Partial<AppSettings['export']>) => void
+  resetSettings: () => void
+}
+
+const SettingsContext = createContext<SettingsContextValue | null>(null)
+
+export function SettingsProvider({ children }: { children: ReactNode }) {
+  const [settings, setSettingsState] = useState<AppSettings>(() => loadSettingsFromStorage())
+
+  useEffect(() => {
+    saveSettingsToStorage(settings)
+  }, [settings])
+
+  useEffect(() => {
+    if (settings.language && i18n.language !== settings.language) {
+      void i18n.changeLanguage(settings.language)
+    }
+  }, [settings.language])
+
+  const setSettings = useCallback((next: AppSettings) => {
+    setSettingsState(parseSettings(next))
+  }, [])
+
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettingsState((prev) => parseSettings({ ...prev, ...patch }))
+  }, [])
+
+  const updateCanvasSettings = useCallback((patch: Partial<AppSettings['canvas']>) => {
+    setSettingsState((prev) => parseSettings({ ...prev, canvas: { ...prev.canvas, ...patch } }))
+  }, [])
+
+  const updateExportSettings = useCallback((patch: Partial<AppSettings['export']>) => {
+    setSettingsState((prev) => parseSettings({ ...prev, export: { ...prev.export, ...patch } }))
+  }, [])
+
+  const resetSettings = useCallback(() => {
+    setSettingsState(DEFAULT_SETTINGS)
+  }, [])
+
+  const value = useMemo<SettingsContextValue>(() => ({
+    settings,
+    setSettings,
+    updateSettings,
+    updateCanvasSettings,
+    updateExportSettings,
+    resetSettings,
+  }), [settings, setSettings, updateSettings, updateCanvasSettings, updateExportSettings, resetSettings])
+
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
+}
+
+export function useSettings() {
+  const ctx = useContext(SettingsContext)
+  if (!ctx) throw new Error('useSettings must be used within SettingsProvider')
+  return ctx
+}
+

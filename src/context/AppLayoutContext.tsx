@@ -1,0 +1,209 @@
+import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
+import type { PatternRecord } from '../services/repository'
+
+export type DocumentType = 'repository' | 'settings' | 'parametric' | 'visual' | 'formula' | 'layout'
+
+export interface OpenDocument {
+  id: string
+  type: DocumentType
+  name: string
+  pattern?: PatternRecord | null
+}
+
+interface AppLayoutState {
+  documents: OpenDocument[]
+  activeId: string | null
+  theme: 'light' | 'dark'
+  leftPanelOpen: boolean
+  rightPanelOpen: boolean
+}
+
+interface AppLayoutContextValue extends AppLayoutState {
+  setTheme: (theme: 'light' | 'dark') => void
+  toggleLeftPanel: () => void
+  toggleRightPanel: () => void
+  setLeftPanelOpen: (open: boolean) => void
+  setRightPanelOpen: (open: boolean) => void
+  openDocument: (doc: OpenDocument) => void
+  closeDocument: (id: string) => void
+  updateDocument: (id: string, patch: Partial<OpenDocument>) => void
+  replaceDocument: (oldId: string, doc: OpenDocument) => void
+  newDocument: (type: Exclude<DocumentType, 'repository' | 'settings'>) => void
+  setActiveDocument: (id: string) => void
+  activeDocument: OpenDocument | null
+}
+
+const REPO_DOC_ID = 'repository'
+const SETTINGS_DOC_ID = 'settings'
+
+const defaultDoc: OpenDocument = {
+  id: REPO_DOC_ID,
+  type: 'repository',
+  name: 'Repository',
+}
+
+const AppLayoutContext = createContext<AppLayoutContextValue | null>(null)
+
+function createId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+export function AppLayoutProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AppLayoutState>(() => {
+    let theme: 'light' | 'dark' = 'light'
+    try {
+      const rawSettings = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-settings:v1') : null
+      const parsed = rawSettings ? (JSON.parse(rawSettings) as { theme?: unknown }) : null
+      if (parsed?.theme === 'dark' || parsed?.theme === 'light') theme = parsed.theme
+      else {
+        const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-theme') : null
+        theme = saved === 'dark' || saved === 'light' ? saved : 'light'
+      }
+    } catch {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-theme') : null
+      theme = saved === 'dark' || saved === 'light' ? saved : 'light'
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', theme === 'dark')
+      document.documentElement.setAttribute('data-theme', theme)
+    }
+    return {
+      documents: [defaultDoc],
+      activeId: REPO_DOC_ID,
+      theme,
+      leftPanelOpen: true,
+      rightPanelOpen: false,
+    }
+  })
+
+  const setTheme = useCallback((theme: 'light' | 'dark') => {
+    setState((s) => ({ ...s, theme }))
+    document.documentElement.classList.toggle('dark', theme === 'dark')
+    document.documentElement.setAttribute('data-theme', theme)
+    try {
+      localStorage.setItem('patternsoft-theme', theme)
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const toggleLeftPanel = useCallback(() => {
+    setState((s) => ({ ...s, leftPanelOpen: !s.leftPanelOpen }))
+  }, [])
+
+  const toggleRightPanel = useCallback(() => {
+    setState((s) => ({ ...s, rightPanelOpen: !s.rightPanelOpen }))
+  }, [])
+
+  const setLeftPanelOpen = useCallback((open: boolean) => {
+    setState((s) => (s.leftPanelOpen === open ? s : { ...s, leftPanelOpen: open }))
+  }, [])
+
+  const setRightPanelOpen = useCallback((open: boolean) => {
+    setState((s) => (s.rightPanelOpen === open ? s : { ...s, rightPanelOpen: open }))
+  }, [])
+
+  const openDocument = useCallback((doc: OpenDocument) => {
+    setState((s) => {
+      const exists = s.documents.find((d) => d.id === doc.id)
+      if (exists) {
+        return {
+          ...s,
+          documents: s.documents.map((d) => (d.id === doc.id ? { ...d, ...doc } : d)),
+          activeId: doc.id,
+        }
+      }
+      return {
+        ...s,
+        documents: [...s.documents, doc],
+        activeId: doc.id,
+      }
+    })
+  }, [])
+
+  const updateDocument = useCallback((id: string, patch: Partial<OpenDocument>) => {
+    setState((s) => ({
+      ...s,
+      documents: s.documents.map((d) => (d.id === id ? { ...d, ...patch } : d)),
+    }))
+  }, [])
+
+  const replaceDocument = useCallback((oldId: string, doc: OpenDocument) => {
+    setState((s) => {
+      let docs = s.documents
+      if (oldId !== REPO_DOC_ID && oldId !== doc.id) {
+        docs = docs.filter((d) => d.id !== oldId)
+      }
+      const idx = docs.findIndex((d) => d.id === doc.id)
+      if (idx >= 0) {
+        const merged = { ...docs[idx], ...doc }
+        docs = [...docs.slice(0, idx), merged, ...docs.slice(idx + 1)]
+      } else {
+        docs = [...docs, doc]
+      }
+      return { ...s, documents: docs, activeId: doc.id }
+    })
+  }, [])
+
+  const newDocument = useCallback((type: Exclude<DocumentType, 'repository' | 'settings'>) => {
+    setState((s) => {
+      const untitledCount = s.documents.filter((d) => d.name.startsWith('Untitled')).length
+      const name = untitledCount === 0 ? 'Untitled' : `Untitled ${untitledCount + 1}`
+      const doc: OpenDocument = { id: createId('untitled'), type, name, pattern: null }
+      return { ...s, documents: [...s.documents, doc], activeId: doc.id }
+    })
+  }, [])
+
+  const closeDocument = useCallback((id: string) => {
+    if (id === REPO_DOC_ID || id === SETTINGS_DOC_ID) return
+    setState((s) => {
+      const next = s.documents.filter((d) => d.id !== id)
+      const nextActive =
+        s.activeId === id
+          ? next.length > 0
+            ? next[next.length - 1].id
+            : REPO_DOC_ID
+          : s.activeId
+      return {
+        ...s,
+        documents: next.length ? next : [defaultDoc],
+        activeId: nextActive,
+      }
+    })
+  }, [])
+
+  const setActiveDocument = useCallback((id: string) => {
+    setState((s) => ({ ...s, activeId: id }))
+  }, [])
+
+  const activeDocument =
+    state.documents.find((d) => d.id === state.activeId) ?? defaultDoc
+
+  const value: AppLayoutContextValue = {
+    ...state,
+    setTheme,
+    toggleLeftPanel,
+    toggleRightPanel,
+    setLeftPanelOpen,
+    setRightPanelOpen,
+    openDocument,
+    closeDocument,
+    updateDocument,
+    replaceDocument,
+    newDocument,
+    setActiveDocument,
+    activeDocument,
+  }
+
+  return (
+    <AppLayoutContext.Provider value={value}>
+      {children}
+    </AppLayoutContext.Provider>
+  )
+}
+
+export function useAppLayout() {
+  const ctx = useContext(AppLayoutContext)
+  if (!ctx) throw new Error('useAppLayout must be used within AppLayoutProvider')
+  return ctx
+}

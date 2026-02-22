@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900" width="900" height="900">
+  <path
+    d="M 120 120 L 320 120 C 380 240 380 360 330 460 L 400 820 L 160 820 L 190 460 C 140 360 80 240 120 120 Z"
+    fill="none"
+    stroke="#000"
+    stroke-width="2"
+  />
+  <path
+    d="M 500 120 L 700 120 C 780 270 760 390 690 470 L 740 820 L 520 820 L 540 470 C 470 390 430 270 500 120 Z"
+    fill="none"
+    stroke="#000"
+    stroke-width="2"
+  />
+</svg>
+

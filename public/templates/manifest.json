@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "templates": [
+    {
+      "id": "bodice-block",
+      "name": "Bodice block (front + back)",
+      "category": "Blocks",
+      "sizes": ["S", "M", "L"],
+      "files": {
+        "S": "bodice-block-S.svg",
+        "M": "bodice-block-M.svg",
+        "L": "bodice-block-L.svg"
+      }
+    },
+    {
+      "id": "sleeve-basic",
+      "name": "Sleeve (basic)",
+      "category": "Blocks",
+      "sizes": ["S", "M", "L"],
+      "files": {
+        "S": "sleeve-basic-S.svg",
+        "M": "sleeve-basic-M.svg",
+        "L": "sleeve-basic-L.svg"
+      }
+    },
+    {
+      "id": "skirt-a-line",
+      "name": "Skirt (A-line)",
+      "category": "Garments",
+      "sizes": ["S", "M", "L"],
+      "files": {
+        "S": "skirt-a-line-S.svg",
+        "M": "skirt-a-line-M.svg",
+        "L": "skirt-a-line-L.svg"
+      }
+    },
+    {
+      "id": "pants-block",
+      "name": "Pants block (front + back)",
+      "category": "Blocks",
+      "sizes": ["S", "M", "L"],
+      "files": {
+        "S": "pants-block-S.svg",
+        "M": "pants-block-M.svg",
+        "L": "pants-block-L.svg"
+      }
+    },
+    { "id": "dress-shift", "name": "Dress (shift, front + back)", "category": "Garments", "filename": "dress-shift.svg" },
+    { "id": "skirt-pencil", "name": "Skirt (pencil)", "category": "Garments", "filename": "skirt-pencil.svg" },
+    { "id": "skirt-circle-quarter", "name": "Skirt (quarter circle)", "category": "Garments", "filename": "skirt-circle-quarter.svg" },
+    { "id": "collar-peterpan", "name": "Collar (Peter Pan)", "category": "Details", "filename": "collar-peterpan.svg" },
+    { "id": "neckline-facing", "name": "Neckline facing", "category": "Details", "filename": "neckline-facing.svg" },
+    { "id": "hood-basic", "name": "Hood (basic)", "category": "Garments", "filename": "hood-basic.svg" },
+    { "id": "pocket-patch", "name": "Pocket (patch)", "category": "Details", "filename": "pocket-patch.svg" },
+    { "id": "waistband", "name": "Waistband", "category": "Details", "filename": "waistband.svg" },
+    { "id": "cuff", "name": "Cuff (basic)", "category": "Details", "filename": "cuff.svg" },
+    { "id": "placket", "name": "Placket (shirt)", "category": "Details", "filename": "placket.svg" },
+    { "id": "yoke-shoulder", "name": "Yoke (shoulder)", "category": "Details", "filename": "yoke-shoulder.svg" },
+    { "id": "gusset-diamond", "name": "Gusset (diamond)", "category": "Details", "filename": "gusset-diamond.svg" },
+    { "id": "dart-bodice-front", "name": "Bodice front (with bust dart)", "category": "Blocks", "filename": "dart-bodice-front.svg" },
+    { "id": "princess-panel", "name": "Princess seam panel", "category": "Blocks", "filename": "princess-panel.svg" }
+  ]
+}
+

@@ -1,0 +1,102 @@
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { PatternRecord } from '../services/repository'
+import { isTauri, writeProjectFile } from '../services/repository'
+import { useAppLayout } from './AppLayoutContext'
+import { useStatusBarActions } from './StatusBarContext'
+import { useSettings } from './SettingsContext'
+
+export interface SaveResult {
+  record?: PatternRecord
+  message?: string
+}
+
+export type SaveHandler = () => Promise<SaveResult | void> | SaveResult | void
+
+interface SaveContextValue {
+  saving: boolean
+  registerSaveHandler: (handler: SaveHandler | null) => void
+  requestSave: () => Promise<SaveResult | void>
+  canSave: boolean
+}
+
+const SaveContext = createContext<SaveContextValue | null>(null)
+
+export function SaveProvider({ children }: { children: ReactNode }) {
+  const { activeDocument, updateDocument, replaceDocument } = useAppLayout()
+  const { setMessage } = useStatusBarActions()
+  const { settings } = useSettings()
+  const handlerRef = useRef<SaveHandler | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [hasHandler, setHasHandler] = useState(false)
+
+  const registerSaveHandler = useCallback((handler: SaveHandler | null) => {
+    handlerRef.current = handler
+    setHasHandler(Boolean(handler))
+  }, [])
+
+  const canSave = hasHandler && activeDocument?.type !== 'repository'
+
+  const requestSave = useCallback(async (): Promise<SaveResult | void> => {
+    const handler = handlerRef.current
+    if (!handler || saving) return
+    setSaving(true)
+    try {
+      const result = await handler()
+      const msg = (result as SaveResult | void)?.message
+      const record = (result as SaveResult | void)?.record
+
+      if (record) {
+        const docExists = activeDocument?.id === record.id
+        if (docExists) {
+          updateDocument(record.id, { name: record.name, pattern: record, type: record.type })
+        } else {
+          const newDoc = { id: record.id, type: record.type, name: record.name, pattern: record }
+          if (activeDocument?.id) replaceDocument(activeDocument.id, newDoc)
+        }
+        if (record.projectPath && isTauri()) {
+          try {
+            const projectJson = JSON.stringify({ version: 1 as const, record }, null, 2)
+            await writeProjectFile(
+              record.projectPath,
+              projectJson
+            )
+            const ws = (settings.workspaceDir ?? '').trim()
+            if (ws) {
+              const pathMod = await import('@tauri-apps/api/path')
+              const ts = new Date().toISOString().replace(/[:.]/g, '-')
+              const historyPath = await pathMod.join(ws, 'PatternSoft', '.patternsoft', 'history', record.id, `${ts}.patternsoft.json`)
+              await writeProjectFile(historyPath, projectJson)
+            }
+          } catch {
+            setMessage('Saved to repository; failed to write project file.', 3000)
+            return (result as SaveResult | void) ?? undefined
+          }
+        }
+      }
+
+      setMessage(msg ?? 'Saved.', 2200)
+      return (result as SaveResult | void) ?? undefined
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Save failed', 3000)
+      return undefined
+    } finally {
+      setSaving(false)
+    }
+  }, [activeDocument?.id, replaceDocument, saving, setMessage, settings.workspaceDir, updateDocument])
+
+  const value = useMemo<SaveContextValue>(() => ({
+    saving,
+    registerSaveHandler,
+    requestSave,
+    canSave,
+  }), [saving, registerSaveHandler, requestSave, canSave])
+
+  return <SaveContext.Provider value={value}>{children}</SaveContext.Provider>
+}
+
+export function useSave() {
+  const ctx = useContext(SaveContext)
+  if (!ctx) throw new Error('useSave must be used within SaveProvider')
+  return ctx
+}
+

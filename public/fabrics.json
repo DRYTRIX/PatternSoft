@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "fabrics": [
+    { "id": "cotton_white", "name": "Cotton (white)", "color": "#F8FAFC", "texture": "solid" },
+    { "id": "cotton_black", "name": "Cotton (black)", "color": "#0B1220", "texture": "solid" },
+    { "id": "linen_natural", "name": "Linen (natural)", "color": "#E7E1D5", "texture": "diagonal" },
+    { "id": "denim_indigo", "name": "Denim (indigo)", "color": "#1E3A8A", "texture": "diagonal" },
+    { "id": "wool_charcoal", "name": "Wool (charcoal)", "color": "#334155", "texture": "dots" },
+    { "id": "silk_red", "name": "Silk (red)", "color": "#B91C1C", "texture": "solid" },
+    { "id": "leather_black", "name": "Leather (black)", "color": "#111827", "texture": "diagonal" },
+    { "id": "jersey_gray", "name": "Jersey (gray)", "color": "#9CA3AF", "texture": "solid" },
+    { "id": "canvas_khaki", "name": "Canvas (khaki)", "color": "#A9A38F", "texture": "diagonal" },
+    { "id": "satin_navy", "name": "Satin (navy)", "color": "#0F172A", "texture": "solid" },
+    { "id": "chambray_blue", "name": "Chambray (blue)", "color": "#60A5FA", "texture": "diagonal" },
+    { "id": "twill_olive", "name": "Twill (olive)", "color": "#3F6212", "texture": "diagonal" },
+    { "id": "poplin_sky", "name": "Poplin (sky)", "color": "#7DD3FC", "texture": "solid" },
+    { "id": "corduroy_brown", "name": "Corduroy (brown)", "color": "#78350F", "texture": "diagonal" },
+    { "id": "fleece_cream", "name": "Fleece (cream)", "color": "#FEFCE8", "texture": "dots" }
+  ]
+}

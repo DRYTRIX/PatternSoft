@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 720" width="520" height="720">
+  <path
+    d="M 120 120 L 320 120 C 360 220 355 300 315 360 L 290 520 L 260 470 L 230 520 L 150 520 L 120 120 Z"
+    fill="none"
+    stroke="#000"
+    stroke-width="2"
+  />
+</svg>
+

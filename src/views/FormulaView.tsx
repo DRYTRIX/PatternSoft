@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PatternPiece, GradingTable, PathPoint } from '../types/visual'
+import { createPointId } from '../types/visual'
+import { PatternCanvas } from '../components/PatternCanvas/PatternCanvas'
+import { getBounds, pieceToPathD, pieceToSvgString } from '../services/visualEngine'
+import { createEmptyGrading } from '../services/visualDefaults'
+import type { PatternRecord } from '../services/repository'
+import { addPattern, getPattern, updatePattern } from '../services/repository'
+import { useSave } from '../context/SaveContext'
+import { useStatusBarActions } from '../context/StatusBarContext'
+import { evaluateExpression, ExprError } from '../services/expr'
+import { useAppLayout } from '../context/AppLayoutContext'
+import { svgStringToDataUrl } from '../services/thumbnail'
+
+type VarRow = { id: string; name: string; value: string }
+type PtRow = { id: string; name: string; x: string; y: string }
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+function buildVarsMap(vars: VarRow[]): Record<string, number> {
+  const out: Record<string, number> = { pi: Math.PI, e: Math.E }
+  for (const v of vars) {
+    const key = (v.name ?? '').trim()
+    if (!key) continue
+    const n = Number(v.value)
+    if (!Number.isFinite(n)) continue
+    out[key] = n
+  }
+  return out
+}
+
+function evalPoints(rows: PtRow[], vars: Record<string, number>): { points: PathPoint[]; errors: string[] } {
+  const points: PathPoint[] = []
+  const errors: string[] = []
+  for (const r of rows) {
+    const xExpr = (r.x ?? '').trim()
+    const yExpr = (r.y ?? '').trim()
+    if (!xExpr || !yExpr) {
+      errors.push(`Point "${r.name || r.id.slice(0, 6)}" is missing x/y`)
+      continue
+    }
+    try {
+      const x = evaluateExpression(xExpr, vars)
+      const y = evaluateExpression(yExpr, vars)
+      points.push({ id: r.id, x, y })
+    } catch (e) {
+      const msg = e instanceof ExprError ? e.message : (e instanceof Error ? e.message : 'Invalid expression')
+      errors.push(`Point "${r.name || r.id.slice(0, 6)}": ${msg}`)
+    }
+  }
+  return { points, errors }
+}
+
+interface FormulaViewProps {
+  openedPattern?: PatternRecord | null
+}
+
+export function FormulaView({ openedPattern }: FormulaViewProps) {
+  const { registerSaveHandler } = useSave()
+  const { setMessage } = useStatusBarActions()
+  const { openDocument } = useAppLayout()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const [name, setName] = useState(openedPattern?.name ?? 'Formula draft')
+  const [closed, setClosed] = useState(true)
+  const [vars, setVars] = useState<VarRow[]>([
+    { id: makeId('var'), name: 'waist', value: '760' },
+    { id: makeId('var'), name: 'ease', value: '30' },
+  ])
+  const [pts, setPts] = useState<PtRow[]>([
+    { id: createPointId(), name: 'A', x: '0', y: '0' },
+    { id: createPointId(), name: 'B', x: 'waist/4 + ease/4', y: '0' },
+    { id: createPointId(), name: 'C', x: 'waist/4 + ease/4', y: '200' },
+    { id: createPointId(), name: 'D', x: '0', y: '200' },
+  ])
+
+  useEffect(() => {
+    if (!openedPattern || openedPattern.type !== 'formula') return
+    const payload = openedPattern.formula as unknown
+    if (!payload || typeof payload !== 'object') return
+    const obj = payload as Record<string, unknown>
+    if (typeof obj.name === 'string') setName(obj.name)
+    if (typeof obj.closed === 'boolean') setClosed(obj.closed)
+    if (Array.isArray(obj.vars)) {
+      setVars(obj.vars.map((v): VarRow => {
+        const vv = (v && typeof v === 'object') ? (v as Record<string, unknown>) : {}
+        return {
+          id: typeof vv.id === 'string' ? vv.id : makeId('var'),
+          name: typeof vv.name === 'string' ? vv.name : '',
+          value: typeof vv.value === 'string' ? vv.value : String(vv.value ?? ''),
+        }
+      }))
+    }
+    if (Array.isArray(obj.points)) {
+      setPts(obj.points.map((p): PtRow => {
+        const pp = (p && typeof p === 'object') ? (p as Record<string, unknown>) : {}
+        return {
+          id: typeof pp.id === 'string' ? pp.id : createPointId(),
+          name: typeof pp.name === 'string' ? pp.name : '',
+          x: typeof pp.x === 'string' ? pp.x : String(pp.x ?? ''),
+          y: typeof pp.y === 'string' ? pp.y : String(pp.y ?? ''),
+        }
+      }))
+    }
+  }, [openedPattern?.id])
+
+  const varsMap = useMemo(() => buildVarsMap(vars), [vars])
+  const evalRes = useMemo(() => evalPoints(pts, varsMap), [pts, varsMap])
+
+  const piece: PatternPiece = useMemo(() => ({
+    id: 'formula-piece',
+    name: 'Piece 1',
+    points: evalRes.points,
+    closed,
+    seamAllowanceMm: 0,
+    grainLine: null,
+    grainLineLocked: false,
+    notches: [],
+    group: '',
+  }), [closed, evalRes.points])
+
+  const bounds = useMemo(() => getBounds(piece), [piece])
+  const viewBox = useMemo(() => {
+    const pad = 60
+    const w = Math.max(1, bounds.maxX - bounds.minX + pad * 2)
+    const h = Math.max(1, bounds.maxY - bounds.minY + pad * 2)
+    return { minX: bounds.minX - pad, minY: bounds.minY - pad, width: w, height: h }
+  }, [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY])
+
+  const draftToRepository = useCallback(async () => {
+    const now = new Date().toISOString()
+    const id = openedPattern?.id ?? `pattern-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+    const safeName = (name ?? '').trim() || 'Formula draft'
+
+    const formula = {
+      version: 1,
+      name: safeName,
+      closed,
+      vars,
+      points: pts,
+    }
+
+    // Also store an evaluated visual snapshot for export/preview parity.
+    const grading: GradingTable = createEmptyGrading(['One'], 'One')
+    const record: PatternRecord = {
+      id,
+      type: 'formula',
+      name: safeName,
+      description: 'Formula-based draft (beta)',
+      notes: openedPattern?.notes ?? '',
+      tags: ['formula'],
+      sizes: ['One'],
+      thumbnailPath: svgStringToDataUrl(pieceToSvgString(piece)),
+      projectPath: null,
+      createdAt: openedPattern?.createdAt ?? now,
+      updatedAt: now,
+      formula,
+      visual: { pieces: [piece], grading },
+    }
+
+    if (openedPattern?.id) {
+      const existing = await getPattern(openedPattern.id)
+      if (existing) await updatePattern(openedPattern.id, record)
+      else await addPattern(record)
+    } else {
+      await addPattern(record)
+    }
+    return { record, message: openedPattern?.id ? `Updated “${safeName}”.` : `Saved “${safeName}”.` }
+  }, [closed, name, openedPattern?.createdAt, openedPattern?.id, openedPattern?.notes, piece, pts, vars])
+
+  useEffect(() => {
+    registerSaveHandler(draftToRepository)
+    return () => registerSaveHandler(null)
+  }, [draftToRepository, registerSaveHandler])
+
+  const exportSvg = () => {
+    if (!piece.points.length) {
+      setMessage('Nothing to export yet.', 2200)
+      return
+    }
+    try {
+      const svg = pieceToSvgString(piece)
+      const blob = new Blob([svg], { type: 'image/svg+xml' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${(name || 'formula').replace(/[^a-zA-Z0-9-_ ]+/g, '').trim() || 'formula'}.svg`
+      a.click()
+      URL.revokeObjectURL(url)
+      setMessage('Exported SVG.', 1600)
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Export failed', 3000)
+    }
+  }
+
+  const openInVisual = () => {
+    const grading = createEmptyGrading(['One'], 'One')
+    const now = new Date().toISOString()
+    const id = `formula-snap-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+    const record: PatternRecord = {
+      id,
+      type: 'visual',
+      name: `${(name ?? 'Formula draft').trim() || 'Formula draft'} (snapshot)`,
+      description: 'Snapshot from formula draft',
+      notes: '',
+      tags: ['visual', 'from-formula'],
+      sizes: grading.sizes,
+      thumbnailPath: svgStringToDataUrl(pieceToSvgString(piece)),
+      projectPath: null,
+      createdAt: now,
+      updatedAt: now,
+      visual: { pieces: [piece], grading },
+    }
+    openDocument({ id, type: 'visual', name: record.name, pattern: record })
+    setMessage('Opened snapshot in visual editor.', 2200)
+  }
+
+  return (
+    <div className="flex flex-col gap-4 h-full min-h-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-panel-title">Formula draft (beta)</span>
+        <input
+          className="input-base px-3 py-2 text-small w-64"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Pattern name"
+          aria-label="Formula pattern name"
+        />
+        <label className="text-small flex items-center gap-2 select-none">
+          <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />
+          Closed path
+        </label>
+        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={exportSvg}>
+          Export SVG
+        </button>
+        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={openInVisual}>
+          Open snapshot in Visual
+        </button>
+        <label className="btn-secondary px-3 py-2 text-small cursor-pointer">
+          Import JSON
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (!file) return
+              const reader = new FileReader()
+              reader.onload = () => {
+                try {
+                  const raw = String(reader.result ?? '')
+                  const parsed = JSON.parse(raw) as unknown
+                  const obj = (parsed && typeof parsed === 'object') ? (parsed as Record<string, unknown>) : null
+                  if (obj?.vars && Array.isArray(obj.vars)) {
+                    setVars(obj.vars.map((v): VarRow => {
+                      const vv = (v && typeof v === 'object') ? (v as Record<string, unknown>) : {}
+                      return { id: typeof vv.id === 'string' ? vv.id : makeId('var'), name: String(vv.name ?? ''), value: String(vv.value ?? '') }
+                    }))
+                  }
+                  if (obj?.points && Array.isArray(obj.points)) {
+                    setPts(obj.points.map((p): PtRow => {
+                      const pp = (p && typeof p === 'object') ? (p as Record<string, unknown>) : {}
+                      return { id: typeof pp.id === 'string' ? pp.id : createPointId(), name: String(pp.name ?? ''), x: String(pp.x ?? ''), y: String(pp.y ?? '') }
+                    }))
+                  }
+                  if (typeof obj?.closed === 'boolean') setClosed(obj.closed)
+                  if (typeof obj?.name === 'string') setName(obj.name)
+                  setMessage('Imported formula JSON.', 1800)
+                } catch (err) {
+                  setMessage(err instanceof Error ? err.message : 'Import failed', 3000)
+                }
+              }
+              reader.readAsText(file)
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+
+      {evalRes.errors.length > 0 && (
+        <div className="panel-chrome px-4 py-2 text-small" style={{ color: 'var(--color-error)' }}>
+          {evalRes.errors.slice(0, 6).map((e) => (
+            <div key={e}>{e}</div>
+          ))}
+          {evalRes.errors.length > 6 && <div>…and {evalRes.errors.length - 6} more</div>}
+        </div>
+      )}
+
+      <div className="flex gap-4 flex-1 min-h-0">
+        <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden">
+          <PatternCanvas viewBox={viewBox} snap={false} showRulers={true}>
+            <path d={pieceToPathD(piece)} fill="none" stroke="var(--color-ink)" strokeWidth={1.5} />
+            {piece.points.map((p) => (
+              <circle key={p.id} cx={p.x} cy={p.y} r={3.5} fill="var(--color-accent)" />
+            ))}
+          </PatternCanvas>
+        </div>
+
+        <div className="w-96 panel-chrome p-4 overflow-auto shrink-0" style={{ scrollbarGutter: 'stable' }}>
+          <h3 className="text-panel-title mb-2">Variables</h3>
+          <div className="space-y-2 mb-4">
+            {vars.map((v) => (
+              <div key={v.id} className="flex items-center gap-2">
+                <input
+                  className="input-base px-2 py-1.5 text-small w-28 font-mono"
+                  value={v.name}
+                  onChange={(e) => setVars((prev) => prev.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))}
+                  placeholder="name"
+                />
+                <input
+                  className="input-base px-2 py-1.5 text-small w-28 font-mono"
+                  value={v.value}
+                  onChange={(e) => setVars((prev) => prev.map((x) => (x.id === v.id ? { ...x, value: e.target.value } : x)))}
+                  placeholder="value"
+                />
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  style={{ color: 'var(--color-error)' }}
+                  onClick={() => setVars((prev) => prev.filter((x) => x.id !== v.id))}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button type="button" className="btn-secondary px-3 py-1.5 text-small" onClick={() => setVars((prev) => [...prev, { id: makeId('var'), name: '', value: '' }])}>
+              Add variable
+            </button>
+            <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
+              Built-ins: <span className="font-mono">pi</span>, <span className="font-mono">e</span>.
+            </p>
+          </div>
+
+          <h3 className="text-panel-title mb-2">Points</h3>
+          <div className="space-y-2">
+            {pts.map((p) => (
+              <div key={p.id} className="grid grid-cols-[54px_1fr_1fr_auto] gap-2 items-center">
+                <input
+                  className="input-base px-2 py-1.5 text-small font-mono"
+                  value={p.name}
+                  onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)))}
+                  placeholder="A"
+                />
+                <input
+                  className="input-base px-2 py-1.5 text-small font-mono"
+                  value={p.x}
+                  onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, x: e.target.value } : x)))}
+                  placeholder="x expr"
+                />
+                <input
+                  className="input-base px-2 py-1.5 text-small font-mono"
+                  value={p.y}
+                  onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, y: e.target.value } : x)))}
+                  placeholder="y expr"
+                />
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  style={{ color: 'var(--color-error)' }}
+                  onClick={() => setPts((prev) => prev.filter((x) => x.id !== p.id))}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn-secondary px-3 py-1.5 text-small"
+              onClick={() => setPts((prev) => [...prev, { id: createPointId(), name: `P${prev.length + 1}`, x: '0', y: '0' }])}
+            >
+              Add point
+            </button>
+            <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
+              Expressions support <span className="font-mono">+ - * / ( )</span> and variable names.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
