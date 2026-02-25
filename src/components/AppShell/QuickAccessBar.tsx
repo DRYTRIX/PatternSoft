@@ -13,7 +13,7 @@ import { tauriReadBinaryFile, tauriWriteBinaryFile } from '../../services/tauriB
 
 export function QuickAccessBar() {
   const { leftPanelOpen, rightPanelOpen, toggleLeftPanel, toggleRightPanel, setLeftPanelOpen, setActiveDocument, newDocument, openDocument, updateDocument, activeDocument } = useAppLayout()
-  const { requestSave, canSave, saving } = useSave()
+  const { requestSave, canSave, saving, dirty } = useSave()
   const { setMessage } = useStatusBarActions()
   const newMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openMenuRef = useRef<HTMLDetailsElement | null>(null)
@@ -448,6 +448,11 @@ export function QuickAccessBar() {
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
+        {dirty && !saving && (
+          <span className="text-small" style={{ color: 'var(--color-text-muted)' }} aria-live="polite">
+            Unsaved changes
+          </span>
+        )}
         <button
           type="button"
           className="btn-secondary px-3 py-1.5 text-small"

@@ -115,7 +115,7 @@ interface VisualViewProps {
 
 export function VisualView({ openedPattern }: VisualViewProps) {
   const { setUndoRedo, undoRedo } = useUndoRedoContext()
-  const { registerSaveHandler, requestSave, canSave, saving } = useSave()
+  const { registerSaveHandler, requestSave, canSave, saving, setDirty } = useSave()
   const { setMessage } = useStatusBarActions()
   const { settings } = useSettings()
   const { openDocument } = useAppLayout()
@@ -361,6 +361,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     registerSaveHandler(saveToRepository)
     return () => registerSaveHandler(null)
   }, [registerSaveHandler, saveToRepository])
+
+  const visualDirtySkipRef = useRef(true)
+  useEffect(() => {
+    visualDirtySkipRef.current = true
+  }, [openedPattern?.id])
+  useEffect(() => {
+    if (visualDirtySkipRef.current) {
+      visualDirtySkipRef.current = false
+      return
+    }
+    setDirty(true)
+  }, [pieces, grading, setDirty])
 
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
   const [selectedPointIds, setSelectedPointIds] = useState<string[]>([])

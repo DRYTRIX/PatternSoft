@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PatternRecord } from '../services/repository'
 import { isTauri, writeProjectFile } from '../services/repository'
 import { useAppLayout } from './AppLayoutContext'
@@ -14,6 +14,8 @@ export type SaveHandler = () => Promise<SaveResult | void> | SaveResult | void
 
 interface SaveContextValue {
   saving: boolean
+  dirty: boolean
+  setDirty: (dirty: boolean) => void
   registerSaveHandler: (handler: SaveHandler | null) => void
   requestSave: () => Promise<SaveResult | void>
   canSave: boolean
@@ -28,6 +30,16 @@ export function SaveProvider({ children }: { children: ReactNode }) {
   const handlerRef = useRef<SaveHandler | null>(null)
   const [saving, setSaving] = useState(false)
   const [hasHandler, setHasHandler] = useState(false)
+  const [dirty, setDirty] = useState(false)
+
+  const prevActiveIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    const id = activeDocument?.id ?? null
+    if (id !== prevActiveIdRef.current) {
+      prevActiveIdRef.current = id
+      setDirty(false)
+    }
+  }, [activeDocument?.id])
 
   const registerSaveHandler = useCallback((handler: SaveHandler | null) => {
     handlerRef.current = handler
@@ -75,6 +87,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       }
 
       setMessage(msg ?? 'Saved.', 2200)
+      setDirty(false)
       return (result as SaveResult | void) ?? undefined
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Save failed', 3000)
@@ -86,10 +99,12 @@ export function SaveProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SaveContextValue>(() => ({
     saving,
+    dirty,
+    setDirty,
     registerSaveHandler,
     requestSave,
     canSave,
-  }), [saving, registerSaveHandler, requestSave, canSave])
+  }), [saving, dirty, setDirty, registerSaveHandler, requestSave, canSave])
 
   return <SaveContext.Provider value={value}>{children}</SaveContext.Provider>
 }
