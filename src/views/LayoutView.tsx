@@ -1,31 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PatternRecord } from '../services/repository'
 import type { PatternPiece } from '../types/visual'
-import { pieceToPathD } from '../services/visualEngine'
+import { getBounds, pieceToPathD } from '../services/visualEngine'
 import { autoNestBottomLeft, type Placement } from '../services/layout/autoNest'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
-import { createEmptyGrading } from '../services/visualDefaults'
+import { SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import { useSettings } from '../context/SettingsContext'
 
 type XY = { x: number; y: number }
-
-function boundsForPiece(p: PatternPiece) {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const pt of p.points) {
-    minX = Math.min(minX, pt.x)
-    minY = Math.min(minY, pt.y)
-    maxX = Math.max(maxX, pt.x)
-    maxY = Math.max(maxY, pt.y)
-  }
-  if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
-    return { minX: 0, minY: 0, maxX: 1, maxY: 1 }
-  }
-  return { minX, minY, maxX, maxY }
-}
 
 function rotatePt(p: XY, c: XY, angleDeg: number): XY {
   const a = (angleDeg * Math.PI) / 180
@@ -37,7 +20,7 @@ function rotatePt(p: XY, c: XY, angleDeg: number): XY {
 }
 
 function applyPlacement(piece: PatternPiece, placement: Placement): PatternPiece {
-  const b = boundsForPiece(piece)
+  const b = getBounds(piece)
   const c = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }
   const angle = placement.rotationDeg
   const rot = (pt: XY) => rotatePt(pt, c, angle)
@@ -96,7 +79,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     let maxX = sheetWidthMm
     let maxY = 500
     for (const p of placedPieces) {
-      const b = boundsForPiece(p)
+      const b = getBounds(p)
       minX = Math.min(minX, b.minX)
       minY = Math.min(minY, b.minY)
       maxX = Math.max(maxX, b.maxX)
@@ -108,7 +91,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   const usedHeight = useMemo(() => {
     let maxY = 0
     for (const p of placedPieces) {
-      const b = boundsForPiece(p)
+      const b = getBounds(p)
       maxY = Math.max(maxY, b.maxY)
     }
     return Math.max(1, maxY + gapMm)
@@ -118,7 +101,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     const sheetArea = sheetWidthMm * usedHeight
     let piecesArea = 0
     for (const p of placedPieces) {
-      const b = boundsForPiece(p)
+      const b = getBounds(p)
       piecesArea += (b.maxX - b.minX) * (b.maxY - b.minY)
     }
     if (sheetArea <= 0) return 0
@@ -249,7 +232,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
             {pieces.map((p) => {
               const pl = placementById.get(p.id)
               if (!pl) return null
-              const b = boundsForPiece(p)
+              const b = getBounds(p)
               const cx = (b.minX + b.maxX) / 2
               const cy = (b.minY + b.maxY) / 2
               const isSel = selectedPieceId === p.id
@@ -284,7 +267,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
         onClose={() => setPrintOpen(false)}
         title={`${openedPattern.name} layout`}
         pieces={placedPieces}
-        grading={createEmptyGrading(['One'], 'One')}
+        grading={SINGLE_SIZE_GRADING}
         sizeName="One"
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}

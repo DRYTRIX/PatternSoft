@@ -28,6 +28,9 @@ export function createEmptyGrading(sizes: string[] = [...DEFAULT_SIZES], baseSiz
   return { baseSize, sizes, deltas, rules: [], bindings: {} }
 }
 
+/** Single-size grading for formula/parametric export and print (one size "One"). */
+export const SINGLE_SIZE_GRADING = createEmptyGrading(['One'], 'One')
+
 export function createDefaultPiece(): PatternPiece {
   const p = createEmptyPiece('Piece 1')
   p.points = [

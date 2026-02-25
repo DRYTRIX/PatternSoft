@@ -14,7 +14,7 @@ import { useSave } from '../context/SaveContext'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { layoutPiecesWithSpacing, svgStringToPieces } from '../services/svgImport'
 import type { PatternPiece } from '../types/visual'
-import { createEmptyGrading } from '../services/visualDefaults'
+import { createEmptyGrading, SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { stripFreesewingBranding } from '../services/svgSanitize'
 import { piecesToDxf } from '../services/dxfExport'
@@ -66,7 +66,7 @@ interface ParametricViewProps {
 
 export function ParametricView({ openedPattern: _openedPattern }: ParametricViewProps) {
   const openedPattern = _openedPattern ?? null
-  const { registerSaveHandler } = useSave()
+  const { registerSaveHandler, setDirty } = useSave()
   const { openDocument } = useAppLayout()
   const { setMessage } = useStatusBarActions()
   const { settings } = useSettings()
@@ -311,6 +311,18 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
     registerSaveHandler(saveToRepository)
     return () => registerSaveHandler(null)
   }, [registerSaveHandler, saveToRepository])
+
+  const parametricDirtySkipRef = useRef(true)
+  useEffect(() => {
+    parametricDirtySkipRef.current = true
+  }, [openedPattern?.id])
+  useEffect(() => {
+    if (parametricDirtySkipRef.current) {
+      parametricDirtySkipRef.current = false
+      return
+    }
+    setDirty(true)
+  }, [patternName, measurementSets, designOptions, paperless, designId, setDirty])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -982,7 +994,7 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
         onClose={() => setPrintOpen(false)}
         title={printTitle}
         pieces={printPieces}
-        grading={createEmptyGrading(['One'], 'One')}
+        grading={SINGLE_SIZE_GRADING}
         sizeName="One"
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}
