@@ -20,6 +20,23 @@ export function mmToUnit(valueMm: number, units: Units): number {
 }
 
 /**
+ * Convert a length from the user's display unit to mm.
+ * Use when the user enters a value in their preferred unit (e.g. calibration).
+ */
+export function unitToMm(value: number, units: Units): number {
+  switch (units) {
+    case 'mm':
+      return value
+    case 'cm':
+      return value * 10
+    case 'in':
+      return value * MM_PER_IN
+    default:
+      return value
+  }
+}
+
+/**
  * Format a length (in mm) for display in the user's preferred unit.
  * Returns a string like "12.5 mm", "1.2 cm", or "0.5 in".
  */

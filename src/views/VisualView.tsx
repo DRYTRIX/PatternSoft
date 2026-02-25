@@ -20,7 +20,7 @@ import { useUndoRedo } from '../hooks/useUndoRedo'
 import { useSave } from '../context/SaveContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { useSettings } from '../context/SettingsContext'
-import { formatLengthMm } from '../utils/units'
+import { formatLengthMm, unitToMm, mmToUnit } from '../utils/units'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
 import { visualThumbnailDataUrl } from '../services/thumbnail'
@@ -1994,7 +1994,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       widthMm: img.naturalWidth,
                       heightMm: img.naturalHeight,
                     })
-                    setMessage('PDF first page imported as background. Use Measure tool to calibrate scale.', 4000)
+                    setMessage('PDF first page imported. Use Measure tool: draw a line, then enter its real length (in your units) to set scale.', 5000)
                   }
                   img.onerror = () => setImportError('Failed to load PDF preview.')
                   img.src = dataUrl
@@ -2016,7 +2016,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     widthMm: img.naturalWidth,
                     heightMm: img.naturalHeight,
                   })
-                  setMessage('Background imported. Use Measure tool and set length to calibrate scale.', 4000)
+                  setMessage('Background imported. Use Measure tool: draw a line, then enter its real length (in your units) to set scale.', 5000)
                 }
                 img.onerror = () => setImportError('Failed to load image.')
                 img.src = dataUrl
@@ -2047,25 +2047,30 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               <input
                 type="number"
                 min={0.1}
-                step={1}
+                step={settings.units === 'in' ? 0.1 : 1}
                 value={calibrationMmInput}
                 onChange={(e) => setCalibrationMmInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).form?.requestSubmit()}
                 className="input-base w-20 px-2 py-1 text-small font-mono"
-                placeholder={Math.hypot(measureLine.b.x - measureLine.a.x, measureLine.b.y - measureLine.a.y).toFixed(1)}
-                aria-label="Calibration length in mm"
+                placeholder={(() => {
+                  const L = Math.hypot(measureLine.b.x - measureLine.a.x, measureLine.b.y - measureLine.a.y)
+                  const inUnit = mmToUnit(L, settings.units)
+                  return settings.units === 'in' ? inUnit.toFixed(2) : inUnit.toFixed(1)
+                })()}
+                aria-label={`Calibration length in ${settings.units}`}
               />
-              mm
+              {settings.units}
             </label>
             <button
               type="button"
               className="btn-primary px-2 py-1 text-small"
               onClick={() => {
-                const userMm = Number.parseFloat(calibrationMmInput)
-                if (!Number.isFinite(userMm) || userMm <= 0) {
-                  setMessage('Enter a positive number (mm) to calibrate.', 3000)
+                const userValue = Number.parseFloat(calibrationMmInput)
+                if (!Number.isFinite(userValue) || userValue <= 0) {
+                  setMessage(`Enter a positive number (${settings.units}) to calibrate.`, 3000)
                   return
                 }
+                const userMm = unitToMm(userValue, settings.units)
                 const L = Math.hypot(measureLine.b.x - measureLine.a.x, measureLine.b.y - measureLine.a.y)
                 if (L < 1e-6) {
                   setMessage('Line too short to calibrate.', 2000)
@@ -2182,7 +2187,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       )}
 
       <div className="flex gap-4 flex-1 min-h-0">
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex-[0_0_70%] min-w-0 min-h-0 flex flex-col overflow-hidden">
           <CanvasErrorBoundary fallbackTitle="Canvas error">
             <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden">
           <PatternCanvas
@@ -2578,10 +2583,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           </CanvasErrorBoundary>
         </div>
 
-        <div
-          className="w-72 panel-chrome p-4 overflow-auto shrink-0"
-          style={{ scrollbarGutter: 'stable' }}
-        >
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col panel-chrome overflow-hidden">
+          <div
+            className="flex-1 min-h-0 overflow-auto p-4"
+            style={{ scrollbarGutter: 'stable' }}
+          >
           <h3 className="text-panel-title mb-2">Pieces</h3>
           <ul className="space-y-1 mb-4">
             {pieces.map((p, idx) => (
@@ -3529,43 +3535,43 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             )}
           </div>
         </div>
-      </div>
-
-      <div className="panel-chrome p-4 mt-4 shrink-0">
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <h3 className="text-panel-title">Save to repository</h3>
-          {canSave && (
-            <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-              Unsaved changes
-            </span>
-          )}
+          <div className="panel-chrome p-4 shrink-0 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="text-panel-title">Save to repository</h3>
+              {canSave && (
+                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                  Unsaved changes
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                placeholder={openedPattern?.name ?? 'Pattern name'}
+                id="visual-pattern-name"
+                className="input-base px-3 py-2 text-small w-56"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await saveToRepository()
+                    const msg = (res as { message?: string } | void)?.message
+                    setMessage(msg ?? 'Saved.', 2200)
+                  } catch (e) {
+                    setSaveError(e instanceof Error ? e.message : 'Save failed')
+                  }
+                }}
+                className="btn-primary px-4 py-2 text-small"
+              >
+                {openedPattern?.id ? 'Update in repository' : 'Save to repository'}
+              </button>
+            </div>
+            {saveError && (
+              <p className="text-small mt-2" style={{ color: 'var(--color-error)' }}>{saveError}</p>
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            placeholder={openedPattern?.name ?? 'Pattern name'}
-            id="visual-pattern-name"
-            className="input-base px-3 py-2 text-small w-56"
-          />
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const res = await saveToRepository()
-                const msg = (res as { message?: string } | void)?.message
-                setMessage(msg ?? 'Saved.', 2200)
-              } catch (e) {
-                setSaveError(e instanceof Error ? e.message : 'Save failed')
-              }
-            }}
-            className="btn-primary px-4 py-2 text-small"
-          >
-            {openedPattern?.id ? 'Update in repository' : 'Save to repository'}
-          </button>
-        </div>
-        {saveError && (
-          <p className="text-small mt-2" style={{ color: 'var(--color-error)' }}>{saveError}</p>
-        )}
       </div>
       <ConfirmDialog
         open={confirmAction !== null}
