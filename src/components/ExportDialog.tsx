@@ -8,6 +8,7 @@ import { exportDxfFromPieces } from '../services/export/dxf'
 import { exportPngFromPieces } from '../services/export/png'
 import { exportEpsFromPieces, exportPsFromPieces } from '../services/export/ps'
 import { exportObjFromPieces } from '../services/export/obj'
+import { DEFAULT_EXPORT_PRINT_OPTIONS } from '../services/exportPrintOptions'
 
 type ExportFormat = 'pdf' | 'svg' | 'dxf' | 'png' | 'eps' | 'ps' | 'obj'
 
@@ -32,11 +33,11 @@ export function ExportDialog({
   const [paperSize, setPaperSize] = useState<PaperSize>(defaultPaperSize)
   const [tiled, setTiled] = useState(true)
   const [scalePercent, setScalePercent] = useState<number>(defaultScalePercent)
-  const [marginMm, setMarginMm] = useState<number>(10)
+  const [marginMm, setMarginMm] = useState<number>(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
   const [includeSeamAllowance, setIncludeSeamAllowance] = useState<boolean>(defaultIncludeSeamAllowance)
-  const [includeGrainlines, setIncludeGrainlines] = useState<boolean>(true)
-  const [includeNotches, setIncludeNotches] = useState<boolean>(true)
-  const [includePieceLabels, setIncludePieceLabels] = useState<boolean>(false)
+  const [includeGrainlines, setIncludeGrainlines] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeGrainlines)
+  const [includeNotches, setIncludeNotches] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
+  const [includePieceLabels, setIncludePieceLabels] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
   const [dxfVariant, setDxfVariant] = useState<'R12' | 'R2000'>('R12')
   const [pngDpi, setPngDpi] = useState<number>(300)
   const [pngBackground, setPngBackground] = useState<'transparent' | 'white'>('transparent')
@@ -82,11 +83,11 @@ export function ExportDialog({
     setPaperSize(defaultPaperSize)
     setTiled(true)
     setScalePercent(defaultScalePercent)
-    setMarginMm(10)
+    setMarginMm(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
     setIncludeSeamAllowance(defaultIncludeSeamAllowance)
-    setIncludeGrainlines(true)
-    setIncludeNotches(true)
-    setIncludePieceLabels(false)
+    setIncludeGrainlines(DEFAULT_EXPORT_PRINT_OPTIONS.includeGrainlines)
+    setIncludeNotches(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
+    setIncludePieceLabels(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
     setDxfVariant('R12')
     setPngDpi(300)
     setPngBackground('transparent')

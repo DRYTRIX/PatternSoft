@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GradingTable, PatternPiece } from '../types/visual'
 import { buildPrintSvgFromPieces, buildTiledPrintSvgsFromPieces, printPatternFromPieces, printPatternTiledFromPieces } from '../services/printPattern'
+import { DEFAULT_EXPORT_PRINT_OPTIONS } from '../services/exportPrintOptions'
 
 export function PrintPreviewDialog({
   open,
@@ -24,12 +25,12 @@ export function PrintPreviewDialog({
   const [tiled, setTiled] = useState(true)
   const [paperSize, setPaperSize] = useState<'A4' | 'Letter'>(defaultPaperSize)
   const [scalePercent, setScalePercent] = useState<number>(defaultScalePercent)
-  const [marginMm, setMarginMm] = useState<number>(10)
-  const [includeSeamAllowance, setIncludeSeamAllowance] = useState(true)
-  const [includeGrainlines, setIncludeGrainlines] = useState(true)
-  const [includeNotches, setIncludeNotches] = useState(true)
-  const [includePieceLabels, setIncludePieceLabels] = useState(false)
-  const [includeCutLines, setIncludeCutLines] = useState(false)
+  const [marginMm, setMarginMm] = useState<number>(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
+  const [includeSeamAllowance, setIncludeSeamAllowance] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeSeamAllowance)
+  const [includeGrainlines, setIncludeGrainlines] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeGrainlines)
+  const [includeNotches, setIncludeNotches] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
+  const [includePieceLabels, setIncludePieceLabels] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
+  const [includeCutLines, setIncludeCutLines] = useState<boolean>(false)
   const [pageIndex, setPageIndex] = useState(0)
 
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -67,11 +68,11 @@ export function PrintPreviewDialog({
     setPaperSize(defaultPaperSize)
     setScalePercent(defaultScalePercent)
     setTiled(true)
-    setMarginMm(10)
-    setIncludeSeamAllowance(true)
-    setIncludeGrainlines(true)
-    setIncludeNotches(true)
-    setIncludePieceLabels(false)
+    setMarginMm(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
+    setIncludeSeamAllowance(DEFAULT_EXPORT_PRINT_OPTIONS.includeSeamAllowance)
+    setIncludeGrainlines(DEFAULT_EXPORT_PRINT_OPTIONS.includeGrainlines)
+    setIncludeNotches(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
+    setIncludePieceLabels(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
     setIncludeCutLines(false)
     setPageIndex(0)
   }, [defaultPaperSize, defaultScalePercent, open])
