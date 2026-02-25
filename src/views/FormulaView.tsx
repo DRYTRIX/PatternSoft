@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PatternPiece, GradingTable, PathPoint } from '../types/visual'
 import { createPointId } from '../types/visual'
 import { PatternCanvas } from '../components/PatternCanvas/PatternCanvas'
+import { ExportDialog } from '../components/ExportDialog'
+import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { getBounds, pieceToPathD, pieceToSvgString } from '../services/visualEngine'
-import { createEmptyGrading } from '../services/visualDefaults'
+import { SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import type { PatternRecord } from '../services/repository'
 import { addPattern, getPattern, updatePattern } from '../services/repository'
 import { useSave } from '../context/SaveContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
+import { useSettings } from '../context/SettingsContext'
 import { evaluateExpression, ExprError } from '../services/expr'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { svgStringToDataUrl } from '../services/thumbnail'
@@ -58,10 +61,13 @@ interface FormulaViewProps {
 }
 
 export function FormulaView({ openedPattern }: FormulaViewProps) {
-  const { registerSaveHandler } = useSave()
+  const { registerSaveHandler, setDirty } = useSave()
   const { setMessage } = useStatusBarActions()
   const { openDocument } = useAppLayout()
+  const { settings } = useSettings()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [printOpen, setPrintOpen] = useState(false)
 
   const [name, setName] = useState(openedPattern?.name ?? 'Formula draft')
   const [closed, setClosed] = useState(true)
@@ -143,7 +149,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
     }
 
     // Also store an evaluated visual snapshot for export/preview parity.
-    const grading: GradingTable = createEmptyGrading(['One'], 'One')
+    const grading: GradingTable = SINGLE_SIZE_GRADING
     const record: PatternRecord = {
       id,
       type: 'formula',
@@ -175,28 +181,20 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
     return () => registerSaveHandler(null)
   }, [draftToRepository, registerSaveHandler])
 
-  const exportSvg = () => {
-    if (!piece.points.length) {
-      setMessage('Nothing to export yet.', 2200)
+  const didEditRef = useRef(false)
+  useEffect(() => {
+    didEditRef.current = false
+  }, [openedPattern?.id])
+  useEffect(() => {
+    if (!didEditRef.current) {
+      didEditRef.current = true
       return
     }
-    try {
-      const svg = pieceToSvgString(piece)
-      const blob = new Blob([svg], { type: 'image/svg+xml' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${(name || 'formula').replace(/[^a-zA-Z0-9-_ ]+/g, '').trim() || 'formula'}.svg`
-      a.click()
-      URL.revokeObjectURL(url)
-      setMessage('Exported SVG.', 1600)
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Export failed', 3000)
-    }
-  }
+    setDirty(true)
+  }, [name, closed, vars, pts, setDirty])
 
   const openInVisual = () => {
-    const grading = createEmptyGrading(['One'], 'One')
+    const grading = SINGLE_SIZE_GRADING
     const now = new Date().toISOString()
     const id = `formula-snap-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
     const record: PatternRecord = {
@@ -232,8 +230,11 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
           <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />
           Closed path
         </label>
-        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={exportSvg}>
-          Export SVG
+        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={() => piece.points.length ? setExportOpen(true) : setMessage('Nothing to export yet.', 2200)}>
+          Export…
+        </button>
+        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={() => piece.points.length ? setPrintOpen(true) : setMessage('Nothing to print yet.', 2200)}>
+          Print…
         </button>
         <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={openInVisual}>
           Open snapshot in Visual
@@ -379,6 +380,25 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
           </div>
         </div>
       </div>
+      <ExportDialog
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        title={(name || 'Formula draft').trim() || 'Formula draft'}
+        pieces={[piece]}
+        defaultPaperSize={settings.export.paperSize}
+        defaultScalePercent={settings.export.scalePercent}
+        defaultIncludeSeamAllowance={true}
+      />
+      <PrintPreviewDialog
+        open={printOpen}
+        onClose={() => setPrintOpen(false)}
+        title={(name || 'Formula draft').trim() || 'Formula draft'}
+        pieces={[piece]}
+        grading={SINGLE_SIZE_GRADING}
+        sizeName="One"
+        defaultPaperSize={settings.export.paperSize}
+        defaultScalePercent={settings.export.scalePercent}
+      />
     </div>
   )
 }
