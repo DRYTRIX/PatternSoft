@@ -2,6 +2,8 @@ import { useAppLayout } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TemplatePickerModal } from '../TemplatePickerModal'
+import { NewDocumentModal } from '../NewDocumentModal'
+import { HelpContent } from '../HelpContent'
 import { loadTemplateSvg, type TemplateManifestEntry } from '../../services/templateLibrary'
 import { svgStringToPieces } from '../../services/svgImport'
 import { createEmptyGrading } from '../../services/visualDefaults'
@@ -15,10 +17,10 @@ export function QuickAccessBar() {
   const { leftPanelOpen, rightPanelOpen, toggleLeftPanel, toggleRightPanel, setLeftPanelOpen, setActiveDocument, newDocument, openDocument, updateDocument, activeDocument } = useAppLayout()
   const { requestSave, canSave, saving, dirty } = useSave()
   const { setMessage } = useStatusBarActions()
-  const newMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openFileRef = useRef<HTMLInputElement | null>(null)
   const openBundleRef = useRef<HTMLInputElement | null>(null)
+  const [newDocumentModalOpen, setNewDocumentModalOpen] = useState(false)
   const [templateOpen, setTemplateOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
 
@@ -241,7 +243,7 @@ export function QuickAccessBar() {
       }
       if (e.key.toLowerCase() === 'n') {
         e.preventDefault()
-        setTemplateOpen(true)
+        setNewDocumentModalOpen(true)
       }
       if (e.key.toLowerCase() === 'o') {
         e.preventDefault()
@@ -300,63 +302,22 @@ export function QuickAccessBar() {
     >
       <div className="flex items-center gap-3">
         <img
-          src="/patternsoft_logo_v5.svg"
-          alt=""
+          src="/patternsoft_icon_v5.svg"
+          alt="PatternSoft"
           className="h-8 w-auto"
-          aria-hidden
         />
-        <span className="text-window-title hidden sm:inline">PatternSoft</span>
       </div>
 
       <nav className="flex items-center gap-1" aria-label="Quick access">
-        <details ref={newMenuRef} className="relative">
-          <summary
-            className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer"
-            title="New document"
-            aria-label="New document"
-          >
-            New
-          </summary>
-          <div
-            className="absolute z-50 mt-2 w-48 panel-chrome p-2"
-            style={{ background: 'var(--color-surface)' }}
-            role="menu"
-          >
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={() => {
-                setTemplateOpen(true)
-                if (newMenuRef.current) newMenuRef.current.open = false
-              }}
-              role="menuitem"
-            >
-              New visual pattern
-            </button>
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={() => {
-                newDocument('parametric')
-                if (newMenuRef.current) newMenuRef.current.open = false
-              }}
-              role="menuitem"
-            >
-              New parametric pattern
-            </button>
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={() => {
-                newDocument('formula')
-                if (newMenuRef.current) newMenuRef.current.open = false
-              }}
-              role="menuitem"
-            >
-              New formula draft (beta)
-            </button>
-          </div>
-        </details>
+        <button
+          type="button"
+          className="btn-secondary px-3 py-1.5 text-small"
+          title="New document (Ctrl/Cmd+N)"
+          aria-label="New document"
+          onClick={() => setNewDocumentModalOpen(true)}
+        >
+          New
+        </button>
         <details ref={openMenuRef} className="relative">
           <summary
             className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer"
@@ -435,7 +396,7 @@ export function QuickAccessBar() {
           className="btn-secondary px-3 py-1.5 text-small"
           title="Keyboard shortcuts (?)"
           onClick={() => setHelpOpen(true)}
-          aria-label="Keyboard shortcuts"
+          aria-label="Help"
         >
           Help
         </button>
@@ -557,6 +518,18 @@ export function QuickAccessBar() {
         </button>
       </span>
 
+      <NewDocumentModal
+        open={newDocumentModalOpen}
+        onClose={() => setNewDocumentModalOpen(false)}
+        onPick={(type) => {
+          setNewDocumentModalOpen(false)
+          if (type === 'visual') {
+            setTemplateOpen(true)
+            return
+          }
+          newDocument(type)
+        }}
+      />
       <TemplatePickerModal
         open={templateOpen}
         onClose={() => setTemplateOpen(false)}
@@ -581,7 +554,7 @@ export function QuickAccessBar() {
           style={{ background: 'rgba(0,0,0,0.35)' }}
           role="dialog"
           aria-modal="true"
-          aria-label="Keyboard shortcuts"
+          aria-label="Help"
           onMouseDown={() => {
             setHelpOpen(false)
             helpTriggerRef.current?.focus()
@@ -589,13 +562,13 @@ export function QuickAccessBar() {
         >
           <div
             ref={helpDialogRef}
-            className="panel-chrome p-5 w-full max-w-2xl max-h-[80vh] overflow-auto"
+            className="panel-chrome p-5 w-full max-w-2xl max-h-[85vh] flex flex-col"
             style={{ background: 'var(--color-surface)' }}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4 mb-3">
+            <div className="flex items-start justify-between gap-4 shrink-0 mb-2">
               <div>
-                <h3 className="text-panel-title">Keyboard shortcuts</h3>
+                <h3 className="text-panel-title">Help</h3>
                 <p className="text-small mt-1" style={{ color: 'var(--color-text-muted)' }}>
                   Press <span className="font-mono">?</span> to open this help.
                 </p>
@@ -612,52 +585,8 @@ export function QuickAccessBar() {
                 Close
               </button>
             </div>
-
-            <div className="space-y-4">
-              <section>
-                <h4 className="text-small font-medium mb-2">Global</h4>
-                <ul className="text-small space-y-1" style={{ color: 'var(--color-text-muted)' }}>
-                  <li><span className="font-mono">Ctrl/Cmd+S</span> — Save</li>
-                  <li><span className="font-mono">Ctrl/Cmd+O</span> — Open project file</li>
-                  <li><span className="font-mono">Ctrl/Cmd+P</span> — Print (tiled)</li>
-                  <li><span className="font-mono">Ctrl/Cmd+N</span> — New visual (template picker)</li>
-                  <li><span className="font-mono">?</span> — Shortcuts help</li>
-                </ul>
-              </section>
-
-              <section>
-                <h4 className="text-small font-medium mb-2">Visual editor tools</h4>
-                <ul className="text-small space-y-1" style={{ color: 'var(--color-text-muted)' }}>
-                  <li><span className="font-mono">V</span> — Select</li>
-                  <li><span className="font-mono">A</span> — Add point</li>
-                  <li><span className="font-mono">C</span> — Curve</li>
-                  <li><span className="font-mono">G</span> — Grainline</li>
-                  <li><span className="font-mono">N</span> — Notch</li>
-                  <li><span className="font-mono">M</span> — Measure</li>
-                  <li><span className="font-mono">Esc</span> — Clear selection / cancel tools</li>
-                </ul>
-              </section>
-
-              <section>
-                <h4 className="text-small font-medium mb-2">Editing</h4>
-                <ul className="text-small space-y-1" style={{ color: 'var(--color-text-muted)' }}>
-                  <li><span className="font-mono">Shift+Click</span> — Multi-select points</li>
-                  <li><span className="font-mono">Delete</span> — Delete selected points or notch (base size only)</li>
-                  <li><span className="font-mono">Ctrl/Cmd+Z</span> — Undo</li>
-                  <li><span className="font-mono">Ctrl/Cmd+Shift+Z</span> — Redo</li>
-                  <li><span className="font-mono">Ctrl/Cmd+Y</span> — Redo</li>
-                  <li><span className="font-mono">Ctrl/Cmd+C</span> — Copy selected points</li>
-                  <li><span className="font-mono">Ctrl/Cmd+V</span> — Paste points</li>
-                </ul>
-              </section>
-
-              <section>
-                <h4 className="text-small font-medium mb-2">Canvas</h4>
-                <ul className="text-small space-y-1" style={{ color: 'var(--color-text-muted)' }}>
-                  <li><span className="font-mono">Mouse wheel</span> — Zoom</li>
-                  <li><span className="font-mono">Middle mouse</span> — Pan</li>
-                </ul>
-              </section>
+            <div className="flex-1 min-h-0">
+              <HelpContent />
             </div>
           </div>
         </div>
