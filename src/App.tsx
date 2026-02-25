@@ -121,7 +121,7 @@ export default function App() {
     <>
       <ThemeSync />
     <div
-      className="min-h-screen flex flex-col"
+      className="h-screen flex flex-col overflow-hidden"
       style={{
         background: 'var(--color-app-bg)',
         color: 'var(--color-text)',
