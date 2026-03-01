@@ -117,6 +117,15 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     return Math.max(0, Math.min(1, piecesArea / sheetArea))
   }, [placedPieces, sheetWidthMm, usedHeight])
 
+  const outOfBoundPieceIds = useMemo(() => {
+    const ids: string[] = []
+    for (const p of placedPieces) {
+      const b = getBounds(p)
+      if (b.minX < 0 || b.maxX > sheetWidthMm || b.minY < 0) ids.push(p.id)
+    }
+    return new Set(ids)
+  }, [placedPieces, sheetWidthMm])
+
   const onPointerDown = (e: React.PointerEvent<SVGElement>, pieceId: string) => {
     const svg = svgRef.current
     if (!svg) return
@@ -173,6 +182,11 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
           <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Sheet width: {mmToUnit(sheetWidthMm, settings.units).toFixed(settings.units === 'in' ? 2 : 0)} {settings.units} · Used height: {mmToUnit(usedHeight, settings.units).toFixed(settings.units === 'in' ? 2 : 0)} {settings.units} · Utilization: {(utilization * 100).toFixed(0)}%
           </p>
+          {outOfBoundPieceIds.size > 0 && (
+            <p className="text-small mt-1" style={{ color: 'var(--color-warning, #b45309)' }}>
+              {outOfBoundPieceIds.size} piece(s) extend outside sheet bounds. Adjust position or sheet width.
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={() => setExportOpen(true)}>

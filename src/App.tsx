@@ -4,6 +4,7 @@ import { useSettings } from './context/SettingsContext'
 import { QuickAccessBar, DocumentTabs, Panel, StatusBar } from './components/AppShell'
 import { ProjectsPanel } from './components/Panels/ProjectsPanel'
 import { PropertiesPanelContent } from './components/Panels/PropertiesPanelContent'
+import { VisualActionsProvider } from './context/VisualActionsContext'
 import { RepositoryView } from './views/RepositoryView'
 import { ParametricView } from './views/ParametricView'
 import { VisualView } from './views/VisualView'
@@ -196,6 +197,7 @@ export default function App() {
           <DocumentTabs />
         </>
       )}
+      <VisualActionsProvider>
       <div className="flex-1 flex min-h-0">
         {!kioskMode && leftPanelOpen && (
           <Panel title="Projects" side="left" helpTab="getting-started">
@@ -233,6 +235,7 @@ export default function App() {
           </Panel>
         )}
       </div>
+      </VisualActionsProvider>
 
       {!kioskMode && <StatusBar />}
     </div>
