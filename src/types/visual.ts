@@ -8,11 +8,19 @@ export interface CurveHandles {
   out: Point2 // handle toward next point
 }
 
+/** Circular arc segment: from this point to next, radius and sweep direction. */
+export interface PathPointArc {
+  radius: number
+  sweep: 'cw' | 'ccw'
+}
+
 export interface PathPoint {
   id: string
   x: number
   y: number
   curve?: CurveHandles
+  /** When set, the segment from this point to the next is a circular arc (not line or curve). */
+  arc?: PathPointArc
 }
 
 export interface GrainLine {
@@ -37,6 +45,24 @@ export interface Dart {
   side: 'left' | 'right'
 }
 
+/** Internal path (e.g. fold line) — array of path points, need not be closed. */
+export type InternalPath = PathPoint[]
+
+/** Text annotation anchored to a piece (position in mm). */
+export interface PieceAnnotation {
+  id: string
+  x: number
+  y: number
+  text: string
+}
+
+/** Typed seam allowance: default + per-segment overrides and corner handling. */
+export interface SeamAllowance {
+  defaultMm: number
+  perSegment?: Record<number, number>
+  cornerMode?: 'miter' | 'round' | 'bevel'
+}
+
 export interface PatternPiece {
   id: string
   name: string
@@ -45,14 +71,23 @@ export interface PatternPiece {
   /**
    * Seam allowance offset (mm). When > 0, exports/print can include an offset outline.
    * Editing operations still apply to the base seam line.
+   * @deprecated Prefer typed seamAllowance; kept for backward compatibility.
    */
   seamAllowanceMm?: number
-  /** Per-segment overrides (mm). Segment index -> allowance. Falls back to seamAllowanceMm when not set. */
+  /** Per-segment overrides (mm). Segment index -> allowance. Falls back to seamAllowanceMm when not set.
+   * @deprecated Prefer seamAllowance.perSegment; kept for backward compatibility.
+   */
   segmentSeamAllowances?: Record<number, number>
+  /** Typed seam allowance (default + per-segment + corner mode). Takes precedence over seamAllowanceMm when set. */
+  seamAllowance?: SeamAllowance
   grainLine?: GrainLine | null
   grainLineLocked?: boolean
   notches: Notch[]
   darts?: Dart[]
+  /** Internal paths (fold lines, etc.); each path is an array of PathPoints. */
+  internalPaths?: InternalPath[]
+  /** Text annotations on this piece (position in mm). */
+  pieceAnnotations?: PieceAnnotation[]
   group?: string
   layerId?: string
   appearance?: {
@@ -102,6 +137,20 @@ export interface Seam {
   name?: string
 }
 
+/** Review: comment pinned to a seam (for collaboration). */
+export interface SeamComment {
+  id: string
+  seamId: string
+  /** Optional position along seam (0..1) for pin display. */
+  t?: number
+  text: string
+  createdAt?: string
+  author?: string
+}
+
+/** Review status per piece or document. */
+export type ReviewStatus = 'draft' | 'reviewed' | 'approved'
+
 export interface PointGradingDeltas {
   [pointId: string]: { dx: number; dy: number }
 }
@@ -147,6 +196,10 @@ export interface VisualProject {
   layers?: Layer[]
   annotations?: Annotation[]
   seams?: Seam[]
+  /** Review: comments pinned to seams. */
+  seamComments?: SeamComment[]
+  /** Review status for the document. */
+  reviewStatus?: ReviewStatus
   metadata: { name: string; description: string }
 }
 
