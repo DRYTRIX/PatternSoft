@@ -20,11 +20,11 @@ export function PrintPreviewDialog({
   pieces: PatternPiece[]
   grading: GradingTable
   sizeName: string
-  defaultPaperSize: 'A4' | 'Letter'
+  defaultPaperSize: 'A4' | 'A1' | 'A0' | 'Letter'
   defaultScalePercent: number
 }) {
   const [tiled, setTiled] = useState(true)
-  const [paperSize, setPaperSize] = useState<'A4' | 'Letter'>(defaultPaperSize)
+  const [paperSize, setPaperSize] = useState<'A4' | 'A1' | 'A0' | 'Letter'>(defaultPaperSize)
   const [scalePercent, setScalePercent] = useState<number>(defaultScalePercent)
   const [marginMm, setMarginMm] = useState<number>(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
   const [includeSeamAllowance, setIncludeSeamAllowance] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeSeamAllowance)
@@ -172,11 +172,13 @@ export function PrintPreviewDialog({
                 <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Paper</span>
                 <select
                   value={paperSize}
-                  onChange={(e) => { setPaperSize(e.target.value as 'A4' | 'Letter'); setPageIndex(0) }}
+                  onChange={(e) => { setPaperSize(e.target.value as 'A4' | 'A1' | 'A0' | 'Letter'); setPageIndex(0) }}
                   className="input-base w-full px-3 py-2 text-small"
                   disabled={!tiled}
                 >
                   <option value="A4">A4</option>
+                  <option value="A1">A1</option>
+                  <option value="A0">A0</option>
                   <option value="Letter">Letter</option>
                 </select>
               </label>

@@ -1,5 +1,5 @@
 import type { Dart, Notch, PathPoint, PatternPiece } from '../types/visual'
-import { getBoundsForPieces } from './visualEngine'
+import { getBoundsForPieces, getEffectiveSeamAllowance } from './visualEngine'
 
 export type XY = { x: number; y: number }
 
@@ -27,6 +27,34 @@ export function lerpPt(a: XY, b: XY, t: number): XY {
   return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }
 }
 
+function arcCenter(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): XY | null {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const chordLen = Math.hypot(dx, dy)
+  const halfChord = chordLen / 2
+  if (chordLen < 1e-9) return { x: a.x, y: a.y }
+  if (r < halfChord - 1e-9) return null
+  const d = Math.sqrt(Math.max(0, r * r - halfChord * halfChord))
+  const mx = (a.x + b.x) / 2
+  const my = (a.y + b.y) / 2
+  const perpX = -dy / chordLen
+  const perpY = dx / chordLen
+  const sign = sweep === 'cw' ? 1 : -1
+  return { x: mx + sign * perpX * d, y: my + sign * perpY * d }
+}
+
+function pointAtArcT(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw', tt: number): XY {
+  const center = arcCenter(a, b, r, sweep)
+  if (!center || !Number.isFinite(r)) return lerpPt(a, b, tt)
+  const angleStart = Math.atan2(a.y - center.y, a.x - center.x)
+  const angleEnd = Math.atan2(b.y - center.y, b.x - center.x)
+  let span = angleEnd - angleStart
+  if (sweep === 'cw' && span > 0) span -= 2 * Math.PI
+  if (sweep === 'ccw' && span < 0) span += 2 * Math.PI
+  const angle = angleStart + clamp01(tt) * span
+  return { x: center.x + r * Math.cos(angle), y: center.y + r * Math.sin(angle) }
+}
+
 export function notchLine(piece: PatternPiece, notch: Notch): { a: XY; b: XY } | null {
   const pts: PathPoint[] = piece.points
   const n = pts.length
@@ -36,9 +64,20 @@ export function notchLine(piece: PatternPiece, notch: Notch): { a: XY; b: XY } |
   const a0 = pts[i]
   const b0 = pts[(i + 1) % n]
   const t = clamp01(notch.t)
-  const useCurve = !!a0.curve?.out && !!b0.curve?.in
+  const useArc = a0.arc && Number.isFinite(a0.arc.radius) && a0.arc.radius > 0
   const at = (() => {
-    if (useCurve && a0.curve && b0.curve) {
+    if (useArc && a0.arc) {
+      const arc = a0.arc
+      return (tt: number) =>
+        pointAtArcT(
+          { x: a0.x, y: a0.y },
+          { x: b0.x, y: b0.y },
+          arc.radius,
+          arc.sweep,
+          clamp01(tt)
+        )
+    }
+    if (!!a0.curve?.out && !!b0.curve?.in && a0.curve && b0.curve) {
       const ac = a0.curve
       const bc = b0.curve
       return (tt: number) =>
@@ -77,9 +116,20 @@ export function dartWedge(piece: PatternPiece, dart: Dart): { apex: XY; dartPoin
   const a0 = pts[i]
   const b0 = pts[(i + 1) % n]
   const t = clamp01(dart.t)
-  const useCurve = !!a0.curve?.out && !!b0.curve?.in
+  const useArc = a0.arc && Number.isFinite(a0.arc.radius) && a0.arc.radius > 0
   const at = (() => {
-    if (useCurve && a0.curve && b0.curve) {
+    if (useArc && a0.arc) {
+      const arc = a0.arc
+      return (tt: number) =>
+        pointAtArcT(
+          { x: a0.x, y: a0.y },
+          { x: b0.x, y: b0.y },
+          arc.radius,
+          arc.sweep,
+          clamp01(tt)
+        )
+    }
+    if (!!a0.curve?.out && !!b0.curve?.in && a0.curve && b0.curve) {
       return (tt: number) =>
         cubicAt(
           { x: a0.x, y: a0.y },
@@ -117,9 +167,9 @@ export function expandBoundsForSeamAllowance(pieces: PatternPiece[]): {
   const b = getBoundsForPieces(pieces)
   let maxSa = 0
   for (const p of pieces) {
-    const def = Number(p.seamAllowanceMm ?? 0) || 0
-    maxSa = Math.max(maxSa, def)
-    for (const v of Object.values(p.segmentSeamAllowances ?? {}))
+    const effective = getEffectiveSeamAllowance(p)
+    maxSa = Math.max(maxSa, effective.defaultMm)
+    for (const v of Object.values(effective.perSegment))
       maxSa = Math.max(maxSa, Number(v) || 0)
   }
   if (maxSa <= 0) return b

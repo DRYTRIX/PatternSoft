@@ -3,7 +3,7 @@ import { i18n } from '../i18n/i18n'
 
 export type Units = 'mm' | 'cm' | 'in'
 export type RepositorySort = 'updated' | 'name'
-export type PaperSize = 'A4' | 'Letter'
+export type PaperSize = 'A4' | 'A1' | 'A0' | 'Letter'
 
 export interface AppSettings {
   version: 1
@@ -83,7 +83,10 @@ function parseSettings(raw: unknown): AppSettings {
   const showRulers = typeof canvasRaw.showRulers === 'boolean' ? canvasRaw.showRulers : DEFAULT_SETTINGS.canvas.showRulers
 
   const exportRaw = (r.export && typeof r.export === 'object') ? (r.export as Partial<AppSettings['export']>) : {}
-  const paperSize = exportRaw.paperSize === 'A4' || exportRaw.paperSize === 'Letter' ? exportRaw.paperSize : DEFAULT_SETTINGS.export.paperSize
+  const paperSize =
+    (exportRaw.paperSize === 'A4' || exportRaw.paperSize === 'Letter' || exportRaw.paperSize === 'A1' || exportRaw.paperSize === 'A0')
+      ? exportRaw.paperSize
+      : DEFAULT_SETTINGS.export.paperSize
   const scalePercent = clampInt(exportRaw.scalePercent ?? DEFAULT_SETTINGS.export.scalePercent, 10, 500)
 
   return {

@@ -112,9 +112,17 @@ export function printPatternFromPieces(opts: {
   openPrintWindow(html, opts.title)
 }
 
-function paperSizeMm(size: 'A4' | 'Letter'): { w: number; h: number; css: string } {
-  if (size === 'Letter') return { w: 215.9, h: 279.4, css: 'letter' }
-  return { w: 210, h: 297, css: 'A4' }
+function paperSizeMm(size: 'A4' | 'A1' | 'A0' | 'Letter'): { w: number; h: number; css: string } {
+  switch (size) {
+    case 'Letter':
+      return { w: 215.9, h: 279.4, css: 'letter' }
+    case 'A1':
+      return { w: 594, h: 841, css: 'A1' }
+    case 'A0':
+      return { w: 841, h: 1189, css: 'A0' }
+    default:
+      return { w: 210, h: 297, css: 'A4' }
+  }
 }
 
 const DEFAULT_OVERLAP_MM = 15
@@ -171,7 +179,7 @@ export function buildTiledPrintSvgsFromPieces(opts: {
   pieces: PatternPiece[]
   grading: GradingTable
   sizeName: string
-  paperSize: 'A4' | 'Letter'
+  paperSize: 'A4' | 'A1' | 'A0' | 'Letter'
   scalePercent: number
   marginMm?: number
   includeSeamAllowance?: boolean
@@ -270,7 +278,7 @@ export function printPatternTiledFromPieces(opts: {
   pieces: PatternPiece[]
   grading: GradingTable
   sizeName: string
-  paperSize: 'A4' | 'Letter'
+  paperSize: 'A4' | 'A1' | 'A0' | 'Letter'
   scalePercent: number
   marginMm?: number
   includeSeamAllowance?: boolean

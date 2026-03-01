@@ -6,11 +6,19 @@ import { expandBoundsForSeamAllowance, notchLine, dartWedge } from '../pieceRend
 
 const MM_TO_PT = 72 / 25.4
 
-export type PaperSize = 'A4' | 'Letter'
+export type PaperSize = 'A4' | 'A1' | 'A0' | 'Letter'
 
 function paperSizeMm(size: PaperSize): { w: number; h: number } {
-  if (size === 'Letter') return { w: 215.9, h: 279.4 }
-  return { w: 210, h: 297 }
+  switch (size) {
+    case 'Letter':
+      return { w: 215.9, h: 279.4 }
+    case 'A1':
+      return { w: 594, h: 841 }
+    case 'A0':
+      return { w: 841, h: 1189 }
+    default:
+      return { w: 210, h: 297 }
+  }
 }
 
 function mmToPt(mm: number): number {
@@ -28,6 +36,10 @@ export async function exportPdfFromPieces(opts: {
   scalePercent?: number
   marginMm?: number
   includeSeamAllowance?: boolean
+  /** Draw seam lines (piece boundary). Default true. */
+  drawSeamLines?: boolean
+  /** Draw cut lines (boundary + seam allowance). Default same as includeSeamAllowance. */
+  drawCutLines?: boolean
   includeGrainlines?: boolean
   includeNotches?: boolean
   includePieceLabels?: boolean
@@ -43,6 +55,8 @@ export async function exportPdfFromPieces(opts: {
 }): Promise<Uint8Array> {
   const margin = opts.marginMm ?? 10
   const includeSeamAllowance = opts.includeSeamAllowance ?? true
+  const drawSeamLines = opts.drawSeamLines ?? true
+  const drawCutLines = opts.drawCutLines ?? includeSeamAllowance
   const paperless = opts.paperless ?? false
   const gridMm = opts.paperlessGridMm ?? 10
   const includeGrainlines = opts.includeGrainlines ?? true
@@ -135,16 +149,17 @@ export async function exportPdfFromPieces(opts: {
 
       for (const piece of pieces) {
         if (!piece.points?.length) continue
-        const d = transformPathMm(pieceToPathD(piece))
-        page.drawSvgPath(d, {
-          x: 0,
-          y: 0,
-          scale: MM_TO_PT,
-          borderColor: rgb(0, 0, 0),
-          borderWidth: mmToPt(strokeMm),
-        })
-
-        if (includeSeamAllowance) {
+        if (drawSeamLines) {
+          const d = transformPathMm(pieceToPathD(piece))
+          page.drawSvgPath(d, {
+            x: 0,
+            y: 0,
+            scale: MM_TO_PT,
+            borderColor: rgb(0, 0, 0),
+            borderWidth: mmToPt(strokeMm),
+          })
+        }
+        if (drawCutLines) {
           const saD0 = pieceToSeamAllowancePathD(piece)
           if (saD0) {
             const saD = transformPathMm(saD0)

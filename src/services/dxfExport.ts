@@ -1,3 +1,11 @@
+/**
+ * DXF export — AAMA-style layer usage:
+ * - PATTERN: piece boundary (cutting line when seam allowance is included via SEAM_ALLOW)
+ * - SEAM_ALLOW: seam allowance outline (optional)
+ * - GRAINLINE: grain line entity
+ * - NOTCH: notch markers
+ * Units: mm (DXF drawing units); variant R12 or R2000.
+ */
 import type { PatternPiece, PathPoint, Notch } from '../types/visual'
 
 type XY = { x: number; y: number }
@@ -26,6 +34,44 @@ function lerpPt(a: XY, b: XY, t: number): XY {
   return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) }
 }
 
+function arcCenter(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): XY | null {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const chordLen = Math.hypot(dx, dy)
+  const halfChord = chordLen / 2
+  if (chordLen < 1e-9) return { x: a.x, y: a.y }
+  if (r < halfChord - 1e-9) return null
+  const d = Math.sqrt(Math.max(0, r * r - halfChord * halfChord))
+  const mx = (a.x + b.x) / 2
+  const my = (a.y + b.y) / 2
+  const perpX = -dy / chordLen
+  const perpY = dx / chordLen
+  const sign = sweep === 'cw' ? 1 : -1
+  return { x: mx + sign * perpX * d, y: my + sign * perpY * d }
+}
+
+function arcPoints(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw', curveSegments: number): XY[] {
+  const center = arcCenter(a, b, r, sweep)
+  if (!center || !Number.isFinite(r) || r < 1e-9) return [b]
+  const out: XY[] = []
+  const angleStart = Math.atan2(a.y - center.y, a.x - center.x)
+  const angleEnd = Math.atan2(b.y - center.y, b.x - center.x)
+  let start = angleStart
+  let end = angleEnd
+  const twoPi = 2 * Math.PI
+  if (sweep === 'cw') {
+    if (end >= start) end -= twoPi
+  } else {
+    if (end <= start) end += twoPi
+  }
+  for (let s = 1; s <= curveSegments; s++) {
+    const t = s / curveSegments
+    const angle = start + t * (end - start)
+    out.push({ x: center.x + r * Math.cos(angle), y: center.y + r * Math.sin(angle) })
+  }
+  return out
+}
+
 function flattenPath(points: PathPoint[], closed: boolean, curveSegments = 18): XY[] {
   if (points.length === 0) return []
   const out: XY[] = []
@@ -35,18 +81,30 @@ function flattenPath(points: PathPoint[], closed: boolean, curveSegments = 18): 
     const a = points[i]
     const b = points[(i + 1) % n]
     if (i === 0) out.push({ x: a.x, y: a.y })
-    const useCurve = !!a.curve?.out && !!b.curve?.in
-    if (useCurve && a.curve && b.curve) {
-      const p0 = { x: a.x, y: a.y }
-      const p1 = { x: a.curve.out.x, y: a.curve.out.y }
-      const p2 = { x: b.curve.in.x, y: b.curve.in.y }
-      const p3 = { x: b.x, y: b.y }
-      for (let s = 1; s <= curveSegments; s++) {
-        const t = s / curveSegments
-        out.push(cubicAt(p0, p1, p2, p3, t))
-      }
+    const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
+    if (useArc && a.arc) {
+      const pts = arcPoints(
+        { x: a.x, y: a.y },
+        { x: b.x, y: b.y },
+        a.arc.radius,
+        a.arc.sweep,
+        curveSegments
+      )
+      for (const p of pts) out.push(p)
     } else {
-      out.push({ x: b.x, y: b.y })
+      const useCurve = !!a.curve?.out && !!b.curve?.in
+      if (useCurve && a.curve && b.curve) {
+        const p0 = { x: a.x, y: a.y }
+        const p1 = { x: a.curve.out.x, y: a.curve.out.y }
+        const p2 = { x: b.curve.in.x, y: b.curve.in.y }
+        const p3 = { x: b.x, y: b.y }
+        for (let s = 1; s <= curveSegments; s++) {
+          const t = s / curveSegments
+          out.push(cubicAt(p0, p1, p2, p3, t))
+        }
+      } else {
+        out.push({ x: b.x, y: b.y })
+      }
     }
   }
   return out
@@ -111,9 +169,23 @@ function notchPosition(piece: PatternPiece, notch: Notch): { p: XY; tangent: XY 
   const a = pts[i]
   const b = pts[(i + 1) % n]
   const t = clamp01(notch.t)
-  const useCurve = !!a.curve?.out && !!b.curve?.in
+  const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
   const at = (() => {
-    if (useCurve && a.curve && b.curve) {
+    if (useArc && a.arc) {
+      const arc = a.arc
+      const cen = arcCenter({ x: a.x, y: a.y }, { x: b.x, y: b.y }, arc.radius, arc.sweep)
+      if (!cen) return (tt: number) => lerpPt({ x: a.x, y: a.y }, { x: b.x, y: b.y }, clamp01(tt))
+      return (tt: number) => {
+        const angleStart = Math.atan2(a.y - cen.y, a.x - cen.x)
+        const angleEnd = Math.atan2(b.y - cen.y, b.x - cen.x)
+        let span = angleEnd - angleStart
+        if (arc.sweep === 'cw' && span > 0) span -= 2 * Math.PI
+        if (arc.sweep === 'ccw' && span < 0) span += 2 * Math.PI
+        const angle = angleStart + clamp01(tt) * span
+        return { x: cen.x + arc.radius * Math.cos(angle), y: cen.y + arc.radius * Math.sin(angle) }
+      }
+    }
+    if (!!a.curve?.out && !!b.curve?.in && a.curve && b.curve) {
       const ac = a.curve
       const bc = b.curve
       return (tt: number) => cubicAt(

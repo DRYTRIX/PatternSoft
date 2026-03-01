@@ -460,6 +460,8 @@ export function ExportDialog({
                 aria-label="Paper size"
               >
                 <option value="A4">A4</option>
+                <option value="A1">A1</option>
+                <option value="A0">A0</option>
                 <option value="Letter">Letter</option>
               </select>
             </label>
