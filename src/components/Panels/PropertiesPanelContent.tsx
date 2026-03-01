@@ -2,15 +2,28 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAppLayout } from '../../context/AppLayoutContext'
 import { useStatusBarActions } from '../../context/StatusBarContext'
 import { useVisualSelection } from '../../context/VisualSelectionContext'
+import { useVisualActions } from '../../context/VisualActionsContext'
 import { useSettings } from '../../context/SettingsContext'
 import { updatePattern } from '../../services/repository'
-import { getSegmentLengthMm, angleAtPointDeg } from '../../services/visualEngine'
+import {
+  getSegmentLengthMm,
+  angleAtPointDeg,
+  getSegmentRadiusMm,
+  getEffectiveSeamAllowance,
+  setSegmentLengthMm,
+  setAngleAtVertexDeg,
+  getPieceAreaMm,
+  joinSegments,
+  setSegmentAsArc,
+  setSegmentAsLine,
+} from '../../services/visualEngine'
 import { formatLengthMm } from '../../utils/units'
 
 export function PropertiesPanelContent() {
   const { activeDocument, updateDocument } = useAppLayout()
   const { setMessage } = useStatusBarActions()
   const { selection } = useVisualSelection()
+  const { actions: visualActions } = useVisualActions()
   const { settings } = useSettings()
 
   const pattern = activeDocument?.pattern ?? null
@@ -33,6 +46,11 @@ export function PropertiesPanelContent() {
     return getSegmentLengthMm(selection.piece, selection.selectedSegmentIndex)
   }, [isVisual, selection.piece, selection.selectedSegmentIndex])
 
+  const segmentRadius = useMemo(() => {
+    if (!isVisual || selection.selectedSegmentIndex == null || !selection.piece) return null
+    return getSegmentRadiusMm(selection.piece, selection.selectedSegmentIndex)
+  }, [isVisual, selection.piece, selection.selectedSegmentIndex])
+
   const pointAngle = useMemo(() => {
     if (!isVisual || selection.selectedPointIds.length !== 1 || !selection.piece) return null
     const idx = selection.piece.points.findIndex((p) => p.id === selection.selectedPointIds[0])
@@ -45,7 +63,31 @@ export function PropertiesPanelContent() {
     return selection.piece.points.find((p) => p.id === selection.selectedPointIds[0]) ?? null
   }, [isVisual, selection.piece, selection.selectedPointIds])
 
-  if (!canEditNotes && !(isVisual && (segmentLength != null || pointAngle != null || selectedPoint))) {
+  const selectedPointIndex = useMemo(() => {
+    if (!selection.piece || selection.selectedPointIds.length !== 1) return null
+    const idx = selection.piece.points.findIndex((p) => p.id === selection.selectedPointIds[0])
+    return idx >= 0 ? idx : null
+  }, [selection.piece, selection.selectedPointIds])
+
+  const seamAllowanceStatus = useMemo(() => {
+    if (!isVisual || !selection.piece) return null
+    return getEffectiveSeamAllowance(selection.piece)
+  }, [isVisual, selection.piece])
+
+  const pieceArea = useMemo(() => {
+    if (!isVisual || !selection.piece || !selection.piece.closed) return null
+    return getPieceAreaMm(selection.piece)
+  }, [isVisual, selection.piece])
+
+  const hasSelection =
+    isVisual &&
+    (segmentLength != null ||
+      segmentRadius != null ||
+      pointAngle != null ||
+      selectedPoint != null ||
+      pieceArea != null)
+
+  if (!canEditNotes && !hasSelection) {
     return (
       <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
         Select an object to view properties, grading, or curve handles.
@@ -77,28 +119,208 @@ export function PropertiesPanelContent() {
 
   return (
     <div className="flex flex-col gap-3">
-      {isVisual && (segmentLength != null || pointAngle != null || selectedPoint) && (
-        <div className="panel-chrome p-3 space-y-2">
+      {hasSelection && selection.piece && (
+        <div className="panel-chrome p-3 space-y-3">
           <h3 className="text-panel-title">Selection</h3>
           {segmentLength != null && (
+            <div className="space-y-1">
+              <p className="text-small">
+                <span style={{ color: 'var(--color-text-muted)' }}>Segment length: </span>
+                <span className="font-mono">{formatLengthMm(segmentLength, settings.units)}</span>
+              </p>
+              {visualActions && selection.selectedSegmentIndex != null && (
+                <label className="flex items-center gap-2 text-small">
+                  <span style={{ color: 'var(--color-text-muted)' }}>Set length:</span>
+                  <input
+                    type="number"
+                    className="input-base w-20 px-2 py-1 text-small font-mono"
+                    min={0}
+                    step={1}
+                    value={segmentLength.toFixed(1)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      if (!Number.isFinite(v) || v < 0) return
+                      visualActions.setPiece((p) =>
+                        setSegmentLengthMm(p, selection.selectedSegmentIndex!, v)
+                      )
+                    }}
+                    aria-label="Segment length"
+                  />
+                </label>
+              )}
+            </div>
+          )}
+          {segmentRadius != null && (
             <p className="text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Segment length: </span>
-              <span className="font-mono">{formatLengthMm(segmentLength, settings.units)}</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>Radius: </span>
+              <span className="font-mono">{formatLengthMm(segmentRadius, settings.units)}</span>
             </p>
           )}
+          {visualActions && selection.piece && selection.selectedSegmentIndex != null && (() => {
+            const segIdx = selection.selectedSegmentIndex
+            const pts = selection.piece.points
+            const n = pts.length
+            const segCount = selection.piece.closed ? n : n - 1
+            if (segIdx < 0 || segIdx >= segCount) return null
+            const start = pts[segIdx]
+            const isLine = !start.arc && !start.curve?.out
+            const isArc = !!start.arc
+            return (
+              <div className="flex flex-wrap gap-2 text-small">
+                {isArc || (start.curve?.out && pts[(segIdx + 1) % n]?.curve?.in) ? (
+                  <button
+                    type="button"
+                    className="btn-secondary text-small px-2 py-1"
+                    onClick={() => {
+                      visualActions.setPiece((p) => setSegmentAsLine(p, segIdx))
+                      setMessage?.('Segment converted to line.', 1500)
+                    }}
+                  >
+                    Convert to line
+                  </button>
+                ) : null}
+                {isLine && segmentLength != null && segmentLength > 0 ? (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      className="input-base w-16 px-2 py-1 text-small font-mono"
+                      min={segmentLength / 2 + 0.1}
+                      step={1}
+                      placeholder="Radius"
+                      aria-label="Arc radius (mm)"
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return
+                        const v = Number((e.target as HTMLInputElement).value)
+                        if (!Number.isFinite(v) || v < segmentLength! / 2) return
+                        visualActions.setPiece((p) => setSegmentAsArc(p, segIdx, v, 'ccw'))
+                        setMessage?.('Segment converted to arc.', 1500)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary text-small px-2 py-1"
+                      onClick={(e) => {
+                        const input = (e.currentTarget.parentElement?.querySelector('input[type="number"]') as HTMLInputElement | undefined)
+                        const v = input ? Number(input.value) : NaN
+                        const r = Number.isFinite(v) && v >= (segmentLength ?? 0) / 2 ? v : (segmentLength ?? 10) * 0.6
+                        visualActions.setPiece((p) => setSegmentAsArc(p, segIdx, r, 'ccw'))
+                        setMessage?.('Segment converted to arc.', 1500)
+                      }}
+                    >
+                      Convert to arc
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            )
+          })()}
+          {visualActions && selection.piece && selectedPointIndex != null && selection.piece.points.length >= 3 && (() => {
+            const prevIdx = selectedPointIndex === 0 ? (selection.piece.closed ? selection.piece.points.length - 1 : -1) : selectedPointIndex - 1
+            const nextIdx = selectedPointIndex === selection.piece.points.length - 1 ? (selection.piece.closed ? 0 : -1) : selectedPointIndex + 1
+            if (prevIdx < 0 || nextIdx < 0) return null
+            const prev = selection.piece.points[prevIdx]
+            const curr = selection.piece.points[selectedPointIndex]
+            const next = selection.piece.points[nextIdx]
+            const prevIsLine = !prev.curve?.out && !curr.curve?.in && !prev.arc
+            const nextIsLine = !curr.curve?.out && !next.curve?.in && !curr.arc
+            if (!prevIsLine || !nextIsLine) return null
+            return (
+              <button
+                type="button"
+                className="btn-secondary text-small px-2 py-1"
+                onClick={() => {
+                  visualActions.setPiece((p) => joinSegments(p, selectedPointIndex))
+                  setMessage?.('Segments joined.', 1500)
+                }}
+              >
+                Join segments
+              </button>
+            )
+          })()}
           {selectedPoint && (
+            <div className="space-y-1">
+              <p className="text-small">
+                <span style={{ color: 'var(--color-text-muted)' }}>Point: </span>
+                <span className="font-mono">
+                  x = {formatLengthMm(selectedPoint.x, settings.units)}, y = {formatLengthMm(selectedPoint.y, settings.units)}
+                </span>
+              </p>
+            </div>
+          )}
+          {pointAngle != null && selectedPointIndex != null && (
+            <div className="space-y-1">
+              <p className="text-small">
+                <span style={{ color: 'var(--color-text-muted)' }}>Angle at point: </span>
+                <span className="font-mono">{pointAngle.toFixed(1)}°</span>
+              </p>
+              {visualActions && (
+                <label className="flex items-center gap-2 text-small">
+                  <span style={{ color: 'var(--color-text-muted)' }}>Set angle:</span>
+                  <input
+                    type="number"
+                    className="input-base w-16 px-2 py-1 text-small font-mono"
+                    min={0}
+                    max={360}
+                    step={1}
+                    value={pointAngle.toFixed(1)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      if (!Number.isFinite(v)) return
+                      visualActions.setPiece((p) =>
+                        setAngleAtVertexDeg(p, selectedPointIndex, v)
+                      )
+                    }}
+                    aria-label="Angle at point"
+                  />
+                </label>
+              )}
+            </div>
+          )}
+          {pieceArea != null && (
             <p className="text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Point: </span>
-              <span className="font-mono">
-                x = {formatLengthMm(selectedPoint.x, settings.units)}, y = {formatLengthMm(selectedPoint.y, settings.units)}
-              </span>
+              <span style={{ color: 'var(--color-text-muted)' }}>Piece area: </span>
+              <span className="font-mono">{pieceArea.toFixed(1)} mm²</span>
             </p>
           )}
-          {pointAngle != null && (
+          {seamAllowanceStatus != null && (
             <p className="text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Angle at point: </span>
-              <span className="font-mono">{pointAngle.toFixed(1)}°</span>
+              <span style={{ color: 'var(--color-text-muted)' }}>Seam allowance: </span>
+              <span className="font-mono">{formatLengthMm(seamAllowanceStatus.defaultMm, settings.units)}</span>
+              {seamAllowanceStatus.cornerMode && (
+                <span className="ml-1" style={{ color: 'var(--color-text-muted)' }}>
+                  ({seamAllowanceStatus.cornerMode})
+                </span>
+              )}
             </p>
+          )}
+          {selection.piece.layerId && (
+            <p className="text-small">
+              <span style={{ color: 'var(--color-text-muted)' }}>Layer: </span>
+              <span className="font-mono">{selection.piece.layerId}</span>
+            </p>
+          )}
+          {visualActions && seamAllowanceStatus != null && (
+            <label className="flex items-center gap-2 text-small">
+              <span style={{ color: 'var(--color-text-muted)' }}>Offset (SA):</span>
+              <input
+                type="number"
+                className="input-base w-16 px-2 py-1 text-small font-mono"
+                min={0}
+                step={1}
+                value={seamAllowanceStatus.defaultMm.toFixed(1)}
+                onChange={(e) => {
+                  const v = Number(e.target.value)
+                  if (!Number.isFinite(v) || v < 0) return
+                  visualActions.setPiece((p) => {
+                    if (p.seamAllowance) {
+                      return { ...p, seamAllowance: { ...p.seamAllowance, defaultMm: v } }
+                    }
+                    return { ...p, seamAllowanceMm: v }
+                  })
+                }}
+                aria-label="Seam allowance"
+              />
+            </label>
           )}
         </div>
       )}
