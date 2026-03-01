@@ -8,9 +8,12 @@ export function StatusBar() {
   const status = useStatusBarState()
   const { settings } = useSettings()
 
+  const isVisual = activeDocument?.type === 'visual' && status.visual
+  const snapLabel = status.visual?.snap ? 'On' : 'Off'
+
   const rightContent =
-    activeDocument?.type === 'visual' && status.visual
-      ? `${status.visual.toolName ? `Tool: ${status.visual.toolName}  |  ` : ''}X: ${formatLengthMm(status.visual.x, settings.units)}  Y: ${formatLengthMm(status.visual.y, settings.units)}  |  Zoom: ${Math.round(status.visual.zoom)}%  |  Snap: ${status.visual.snap ? 'On' : 'Off'}${status.visual.activeMeasurement ? `  |  Measure: ${status.visual.activeMeasurement}` : ''}`
+    isVisual
+      ? `${status.visual!.toolName ? `Tool: ${status.visual!.toolName}  |  ` : ''}X: ${formatLengthMm(status.visual!.x, settings.units)}  Y: ${formatLengthMm(status.visual!.y, settings.units)}  |  Zoom: ${Math.round(status.visual!.zoom)}%${status.visual!.activeMeasurement ? `  |  Measure: ${status.visual!.activeMeasurement}` : ''}`
       : activeDocument?.type === 'parametric'
         ? `${activeDocument.name}  |  Parametric`
         : 'Repository  |  Open a pattern to edit'
@@ -29,6 +32,20 @@ export function StatusBar() {
         {status.message ?? ''}
       </span>
       <span className="flex-1" />
+      {isVisual && (
+        <>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-toggle-snap'))}
+            className="font-mono px-2 py-0.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus:outline focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
+            title="Toggle snap to grid"
+            aria-label={`Snap: ${snapLabel} (click to toggle)`}
+          >
+            Snap: {snapLabel}
+          </button>
+          <span className="font-mono" aria-hidden>  |  </span>
+        </>
+      )}
       <span className="font-mono">
         {rightContent}
       </span>

@@ -1,9 +1,19 @@
 /**
  * "Validate for Production" checks: open boundaries, duplicate notches, missing grainline,
- * invalid grade rules, self-intersections, duplicate piece names.
+ * invalid grade rules, self-intersections, duplicate piece names, zero-length segments,
+ * seam allowance collapse/invert.
  */
 import type { GradingTable, PatternPiece } from '../types/visual'
-import { checkBoundarySelfIntersection, hasOpenBoundaries, applyGradingToPiece } from './visualEngine'
+import {
+  checkBoundarySelfIntersection,
+  hasOpenBoundaries,
+  applyGradingToPiece,
+  getSegmentLengthMm,
+  getEffectiveSeamAllowance,
+  getSeamAllowanceOffsetPolyline,
+  checkPolylineSelfIntersection,
+  getPolygonAreaSigned,
+} from './visualEngine'
 import { getSizeStep, getBoundRuleIds, getRuleById, computeRuleDeltaMm } from './gradingRules'
 
 export type ValidationSeverity = 'error' | 'warning'
@@ -16,6 +26,8 @@ export interface ValidationIssue {
   pieceId?: string
   /** Optional: point id or other target */
   targetId?: string
+  /** Optional: segment index for jump-to */
+  segmentIndex?: number
 }
 
 export interface ValidationResult {
@@ -24,6 +36,8 @@ export interface ValidationResult {
 }
 
 const TOLERANCE_MM = 0.5
+const ZERO_LENGTH_EPSILON_MM = 0.01
+const SEAM_ALLOWANCE_AREA_EPSILON_MM2 = 0.01
 
 function duplicateNotches(piece: PatternPiece): ValidationIssue[] {
   const issues: ValidationIssue[] = []
@@ -159,6 +173,55 @@ export function validateForProduction(
         message: `Piece "${piece.name}" boundary self-intersects.`,
         pieceId: piece.id,
       })
+    }
+
+    const n = piece.points.length
+    const segCount = piece.closed ? n : n - 1
+    for (let segIdx = 0; segIdx < segCount; segIdx++) {
+      const lenMm = getSegmentLengthMm(piece, segIdx)
+      if (Number.isFinite(lenMm) && lenMm < ZERO_LENGTH_EPSILON_MM) {
+        const startPoint = piece.points[segIdx]
+        issues.push({
+          code: 'zero_length_segment',
+          severity: 'error',
+          message: `Piece "${piece.name}" has a zero-length segment or duplicate points (segment ${segIdx + 1}).`,
+          pieceId: piece.id,
+          segmentIndex: segIdx,
+          targetId: startPoint?.id,
+        })
+      }
+    }
+
+    const effectiveSa = getEffectiveSeamAllowance(piece)
+    const hasSeamAllowance =
+      piece.closed &&
+      (effectiveSa.defaultMm > 0 || Object.values(effectiveSa.perSegment).some((v) => Number(v) > 0))
+    if (hasSeamAllowance) {
+      const saPoly = getSeamAllowanceOffsetPolyline(piece)
+      if (saPoly) {
+        if (saPoly.pts.length < 3) {
+          issues.push({
+            code: 'seam_allowance_collapse',
+            severity: 'error',
+            message: `Piece "${piece.name}" seam allowance offset is degenerate (too few points).`,
+            pieceId: piece.id,
+          })
+        } else if (checkPolylineSelfIntersection(saPoly.pts, saPoly.closed)) {
+          issues.push({
+            code: 'seam_allowance_collapse',
+            severity: 'error',
+            message: `Piece "${piece.name}" seam allowance outline self-intersects.`,
+            pieceId: piece.id,
+          })
+        } else if (saPoly.closed && getPolygonAreaSigned(saPoly.pts) <= SEAM_ALLOWANCE_AREA_EPSILON_MM2) {
+          issues.push({
+            code: 'seam_allowance_collapse',
+            severity: 'error',
+            message: `Piece "${piece.name}" seam allowance offset has collapsed or inverted.`,
+            pieceId: piece.id,
+          })
+        }
+      }
     }
 
     if (!piece.grainLine && (piece.points.length ?? 0) > 0) {

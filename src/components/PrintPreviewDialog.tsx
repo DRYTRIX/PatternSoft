@@ -145,14 +145,14 @@ export function PrintPreviewDialog({
   const totalPages = preview.kind === 'tiled' ? preview.svgs.length : 1
 
   const printHeader = (
-    <div className="flex items-center justify-between gap-4 w-full">
+    <div className="flex items-center justify-between w-full" style={{ gap: 'var(--space-4)' }}>
       <div>
-        <div className="text-panel-title">Print preview</div>
+        <div className="text-panel-title" style={{ color: 'var(--color-text)' }}>Print preview</div>
         <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
           {title}
         </div>
       </div>
-      <button type="button" className="btn-primary px-3 py-1.5 text-small" onClick={doPrint}>
+      <button type="button" className="btn-primary px-3 py-1.5 text-small focus-outline" onClick={doPrint} aria-label="Print">
         Print…
       </button>
     </div>
@@ -161,20 +161,21 @@ export function PrintPreviewDialog({
   return (
     <DialogShell open={open} onClose={onClose} header={printHeader} maxWidth="max-w-5xl" ariaLabel="Print preview">
       <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <div className="border-r p-4 space-y-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
-            <label className="flex items-center gap-2 text-small cursor-pointer">
-              <input type="checkbox" checked={tiled} onChange={(e) => { setTiled(e.target.checked); setPageIndex(0) }} />
+          <div className="border-r flex flex-col" style={{ borderColor: 'var(--color-border-subtle)', padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
+            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+              <input type="checkbox" className="checkbox-ds" checked={tiled} onChange={(e) => { setTiled(e.target.checked); setPageIndex(0) }} aria-label="Tiled (multi-page)" />
               Tiled (multi-page)
             </label>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2" style={{ gap: 'var(--space-2)' }}>
               <label className="block text-small">
                 <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Paper</span>
                 <select
                   value={paperSize}
                   onChange={(e) => { setPaperSize(e.target.value as 'A4' | 'A1' | 'A0' | 'Letter'); setPageIndex(0) }}
-                  className="input-base w-full px-3 py-2 text-small"
+                  className="input-base w-full px-3 py-2 text-small focus-outline"
                   disabled={!tiled}
+                  aria-label="Paper size"
                 >
                   <option value="A4">A4</option>
                   <option value="A1">A1</option>
@@ -184,15 +185,16 @@ export function PrintPreviewDialog({
               </label>
               <label className="block text-small">
                 <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Scale</span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
                   <input
                     type="number"
                     min={10}
                     max={500}
                     value={scalePercent}
                     onChange={(e) => { setScalePercent(Number(e.target.value) || 100); setPageIndex(0) }}
-                    className="input-base w-full px-3 py-2 text-small font-mono"
+                    className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
                     disabled={!tiled}
+                    aria-label="Scale percent"
                   />
                   <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>%</span>
                 </div>
@@ -201,46 +203,47 @@ export function PrintPreviewDialog({
 
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Margin</span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
                 <input
                   type="number"
                   min={0}
                   max={50}
                   value={marginMm}
                   onChange={(e) => { setMarginMm(Math.max(0, Number(e.target.value) || 0)); setPageIndex(0) }}
-                  className="input-base w-full px-3 py-2 text-small font-mono"
+                  className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
+                  aria-label="Margin mm"
                 />
                 <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
               </div>
             </label>
 
-            <div className="grid grid-cols-1 gap-2 pt-2 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input type="checkbox" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} />
+            <div className="flex flex-col border-t" style={{ gap: 'var(--space-2)', paddingTop: 'var(--space-2)', borderColor: 'var(--color-border-subtle)' }}>
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} aria-label="Seam allowance" />
                 Seam allowance
               </label>
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input type="checkbox" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} />
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} aria-label="Grainlines" />
                 Grainlines
               </label>
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input type="checkbox" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} />
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} aria-label="Notches" />
                 Notches
               </label>
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input type="checkbox" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} />
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} aria-label="Piece labels" />
                 Piece labels
               </label>
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input type="checkbox" checked={includeCutLines} onChange={(e) => setIncludeCutLines(e.target.checked)} disabled={!tiled} />
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includeCutLines} onChange={(e) => setIncludeCutLines(e.target.checked)} disabled={!tiled} aria-label="Cut/trim lines" />
                 Cut/trim lines
               </label>
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input type="checkbox" checked={includeRegistrationMarks} onChange={(e) => setIncludeRegistrationMarks(e.target.checked)} disabled={!tiled} />
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includeRegistrationMarks} onChange={(e) => setIncludeRegistrationMarks(e.target.checked)} disabled={!tiled} aria-label="Registration marks" />
                 Registration marks
               </label>
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input type="checkbox" checked={includeTilePieceLabels} onChange={(e) => setIncludeTilePieceLabels(e.target.checked)} disabled={!tiled} />
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includeTilePieceLabels} onChange={(e) => setIncludeTilePieceLabels(e.target.checked)} disabled={!tiled} aria-label="Tile and piece labels" />
                 Tile &amp; piece labels
               </label>
               {tiled && (
@@ -252,23 +255,25 @@ export function PrintPreviewDialog({
                     max={30}
                     value={overlapMm}
                     onChange={(e) => setOverlapMm(Math.max(0, Math.min(30, Number(e.target.value) || 0)))}
-                    className="input-base w-full px-3 py-2 text-small font-mono"
+                    className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
+                    aria-label="Overlap mm"
                   />
                 </label>
               )}
             </div>
 
             {preview.kind === 'tiled' && (
-              <div className="pt-2 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+              <div style={{ paddingTop: 'var(--space-2)', borderTop: '1px solid var(--color-border-subtle)' }}>
                 <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
                   Pages: {totalPages} ({preview.rows}×{preview.cols})
                 </div>
-                <div className="flex items-center gap-2 mt-2">
+                <div className="flex items-center" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
                   <button
                     type="button"
-                    className="btn-secondary px-2 py-1 text-small"
+                    className="btn-secondary px-2 py-1 text-small focus-outline"
                     disabled={pageIndex <= 0}
                     onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
+                    aria-label="Previous page"
                   >
                     Prev
                   </button>
@@ -277,9 +282,10 @@ export function PrintPreviewDialog({
                   </div>
                   <button
                     type="button"
-                    className="btn-secondary px-2 py-1 text-small"
+                    className="btn-secondary px-2 py-1 text-small focus-outline"
                     disabled={pageIndex >= totalPages - 1}
                     onClick={() => setPageIndex((i) => Math.min(totalPages - 1, i + 1))}
+                    aria-label="Next page"
                   >
                     Next
                   </button>

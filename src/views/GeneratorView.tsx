@@ -219,16 +219,18 @@ export function GeneratorView() {
   }, [piece, patternName, kind, grading, openDocument, setMessage])
 
   return (
-    <div className="flex flex-col gap-4 h-full min-h-0 overflow-auto">
-      <h2 className="text-panel-title">Generators</h2>
+    <div className="flex flex-col h-full min-h-0 overflow-auto" style={{ gap: 'var(--space-4)' }}>
+      <h2 className="text-panel-title" style={{ color: 'var(--color-text)' }}>Generators</h2>
 
-      <div className="panel-chrome p-4 space-y-4">
+      <div className="panel-chrome flex flex-col" style={{ padding: 'var(--space-4)', gap: 'var(--space-4)' }}>
         <div>
-          <label className="block text-small font-medium mb-1">Generator</label>
+          <label className="block text-small font-medium mb-1" style={{ color: 'var(--color-text)' }}>Generator</label>
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value as GeneratorKind)}
-            className="input-base px-3 py-2 text-small w-full max-w-xs"
+            className="input-base px-3 py-2 text-small w-full focus-outline"
+            style={{ maxWidth: 320 }}
+            aria-label="Generator type"
           >
             {GENERATOR_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -239,82 +241,47 @@ export function GeneratorView() {
         </div>
 
         <div>
-          <label className="block text-small font-medium mb-1">Pattern name</label>
+          <label className="block text-small font-medium mb-1" style={{ color: 'var(--color-text)' }}>Pattern name</label>
           <input
             type="text"
             value={patternName}
             onChange={(e) => setPatternName(e.target.value)}
-            className="input-base px-3 py-2 text-small w-full max-w-xs"
+            className="input-base px-3 py-2 text-small w-full focus-outline"
+            style={{ maxWidth: 320 }}
             placeholder={kind === 'flounce' ? 'Flounce' : `Circle skirt (${skirtFullness})`}
+            aria-label="Pattern name"
           />
         </div>
 
         {kind === 'biasStrip' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Length (mm)</span>
-              <input
-                type="number"
-                min={1}
-                value={stripLength}
-                onChange={(e) => setStripLength(Number(e.target.value) || 1)}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
+              <input type="number" min={1} value={stripLength} onChange={(e) => setStripLength(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" aria-label="Strip length mm" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Width (mm)</span>
-              <input
-                type="number"
-                min={1}
-                value={stripWidth}
-                onChange={(e) => setStripWidth(Number(e.target.value) || 1)}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
+              <input type="number" min={1} value={stripWidth} onChange={(e) => setStripWidth(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" aria-label="Strip width mm" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (mm)</span>
-              <input
-                type="number"
-                min={0}
-                value={stripSeam}
-                onChange={(e) => setStripSeam(Math.max(0, Number(e.target.value) || 0))}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
+              <input type="number" min={0} value={stripSeam} onChange={(e) => setStripSeam(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" aria-label="Seam allowance mm" />
             </label>
           </div>
         )}
         {kind === 'flounce' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Inner radius (mm)</span>
-              <input
-                type="number"
-                min={1}
-                value={flounceInner}
-                onChange={(e) => setFlounceInner(Number(e.target.value) || 1)}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
+              <input type="number" min={1} value={flounceInner} onChange={(e) => setFlounceInner(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" aria-label="Inner radius mm" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Outer radius (mm)</span>
-              <input
-                type="number"
-                min={1}
-                value={flounceOuter}
-                onChange={(e) => setFlounceOuter(Number(e.target.value) || 1)}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
+              <input type="number" min={1} value={flounceOuter} onChange={(e) => setFlounceOuter(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" aria-label="Outer radius mm" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Sweep angle (°)</span>
-              <input
-                type="number"
-                min={1}
-                max={360}
-                value={flounceSweep}
-                onChange={(e) => setFlounceSweep(Number(e.target.value) || 1)}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
+              <input type="number" min={1} max={360} value={flounceSweep} onChange={(e) => setFlounceSweep(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" aria-label="Sweep angle degrees" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (mm)</span>
@@ -323,7 +290,7 @@ export function GeneratorView() {
                 min={0}
                 value={flounceSeam}
                 onChange={(e) => setFlounceSeam(Math.max(0, Number(e.target.value) || 0))}
-                className="input-base w-full px-3 py-2 text-small font-mono"
+                className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
               />
             </label>
           </div>
@@ -333,15 +300,15 @@ export function GeneratorView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Length (mm)</span>
-              <input type="number" min={1} value={waistbandLength} onChange={(e) => setWaistbandLength(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={1} value={waistbandLength} onChange={(e) => setWaistbandLength(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Width (mm)</span>
-              <input type="number" min={1} value={waistbandWidth} onChange={(e) => setWaistbandWidth(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={1} value={waistbandWidth} onChange={(e) => setWaistbandWidth(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (mm)</span>
-              <input type="number" min={0} value={waistbandSeam} onChange={(e) => setWaistbandSeam(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={0} value={waistbandSeam} onChange={(e) => setWaistbandSeam(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
           </div>
         )}
@@ -349,19 +316,19 @@ export function GeneratorView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Armhole width (mm)</span>
-              <input type="number" min={1} value={sleeveTop} onChange={(e) => setSleeveTop(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={1} value={sleeveTop} onChange={(e) => setSleeveTop(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Cuff width (mm)</span>
-              <input type="number" min={1} value={sleeveBottom} onChange={(e) => setSleeveBottom(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={1} value={sleeveBottom} onChange={(e) => setSleeveBottom(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Length (mm)</span>
-              <input type="number" min={1} value={sleeveLength} onChange={(e) => setSleeveLength(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={1} value={sleeveLength} onChange={(e) => setSleeveLength(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (mm)</span>
-              <input type="number" min={0} value={sleeveSeam} onChange={(e) => setSleeveSeam(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={0} value={sleeveSeam} onChange={(e) => setSleeveSeam(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
           </div>
         )}
@@ -369,15 +336,15 @@ export function GeneratorView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Width (mm)</span>
-              <input type="number" min={1} value={pocketWidth} onChange={(e) => setPocketWidth(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={1} value={pocketWidth} onChange={(e) => setPocketWidth(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Height (mm)</span>
-              <input type="number" min={1} value={pocketHeight} onChange={(e) => setPocketHeight(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={1} value={pocketHeight} onChange={(e) => setPocketHeight(Number(e.target.value) || 1)} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (mm)</span>
-              <input type="number" min={0} value={pocketSeam} onChange={(e) => setPocketSeam(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <input type="number" min={0} value={pocketSeam} onChange={(e) => setPocketSeam(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono focus-outline" />
             </label>
           </div>
         )}
@@ -390,7 +357,7 @@ export function GeneratorView() {
                 min={10}
                 value={skirtWaist}
                 onChange={(e) => setSkirtWaist(Number(e.target.value) || 10)}
-                className="input-base w-full px-3 py-2 text-small font-mono"
+                className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
               />
             </label>
             <label className="block text-small">
@@ -400,7 +367,7 @@ export function GeneratorView() {
                 min={10}
                 value={skirtLength}
                 onChange={(e) => setSkirtLength(Number(e.target.value) || 10)}
-                className="input-base w-full px-3 py-2 text-small font-mono"
+                className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
               />
             </label>
             <label className="block text-small">
@@ -408,7 +375,7 @@ export function GeneratorView() {
               <select
                 value={skirtFullness}
                 onChange={(e) => setSkirtFullness(e.target.value as CircleSkirtFullness)}
-                className="input-base w-full px-3 py-2 text-small"
+                className="input-base w-full px-3 py-2 text-small focus-outline"
               >
                 <option value="quarter">Quarter circle</option>
                 <option value="half">Half circle</option>
@@ -423,7 +390,7 @@ export function GeneratorView() {
                 min={0}
                 value={skirtSeam}
                 onChange={(e) => setSkirtSeam(Math.max(0, Number(e.target.value) || 0))}
-                className="input-base w-full px-3 py-2 text-small font-mono"
+                className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
               />
             </label>
           </div>
@@ -432,7 +399,7 @@ export function GeneratorView() {
         <div className="flex flex-wrap gap-2 pt-2">
           <button
             type="button"
-            className="btn-primary px-4 py-2 text-small"
+            className="btn-primary px-4 py-2 text-small focus-outline"
             onClick={() => void saveToRepository().then((r) => r?.message && setMessage(r.message, 2200))}
             disabled={!piece}
           >
@@ -440,7 +407,7 @@ export function GeneratorView() {
           </button>
           <button
             type="button"
-            className="btn-secondary px-4 py-2 text-small"
+            className="btn-secondary px-4 py-2 text-small focus-outline"
             onClick={openInVisual}
             disabled={!piece}
           >
@@ -448,7 +415,7 @@ export function GeneratorView() {
           </button>
           <button
             type="button"
-            className="btn-secondary px-4 py-2 text-small"
+            className="btn-secondary px-4 py-2 text-small focus-outline"
             onClick={() => piece && setExportOpen(true)}
             disabled={!piece}
           >
@@ -456,7 +423,7 @@ export function GeneratorView() {
           </button>
           <button
             type="button"
-            className="btn-secondary px-4 py-2 text-small"
+            className="btn-secondary px-4 py-2 text-small focus-outline"
             onClick={() => piece && setPrintOpen(true)}
             disabled={!piece}
           >

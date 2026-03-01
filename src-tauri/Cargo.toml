@@ -1,6 +1,6 @@
 [package]
 name = "patternsoft"
-version = "0.2.0"
+version = "0.3.0"
 description = "Desktop app for designing and adapting sewing patterns"
 authors = ["PatternSoft"]
 edition = "2021"

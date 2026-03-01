@@ -119,25 +119,27 @@ export function TemplatePickerModal({
   return (
     <DialogShell open={open} onClose={onClose} header={headerNode} maxWidth="max-w-5xl" ariaLabel="Start a new visual pattern">
       <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] min-h-[520px] overflow-auto">
-          <div className="border-r p-4 space-y-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
+          <div className="border-r flex flex-col" style={{ borderColor: 'var(--color-border-subtle)', padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
             <button
               type="button"
-              className="w-full btn-primary px-4 py-2 text-small"
+              className="w-full btn-primary px-4 py-2 text-small focus-outline"
               onClick={() => onPick({ kind: 'blank' })}
+              aria-label="Start with blank canvas"
             >
               Blank canvas
             </button>
 
-            <div className="flex gap-2">
+            <div className="flex min-w-0" style={{ gap: 'var(--space-2)' }}>
               <input
-                className="input-base px-3 py-2 text-small w-full"
+                className="input-base px-3 py-2 text-small w-full min-w-0 focus-outline"
                 placeholder="Search templates…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 autoFocus
+                aria-label="Search templates"
               />
               <select
-                className="input-base px-2 py-2 text-small"
+                className="input-base px-2 py-2 text-small focus-outline shrink-0"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 aria-label="Category"
@@ -151,12 +153,12 @@ export function TemplatePickerModal({
             </div>
 
             {loading && (
-              <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+              <div className="text-small" style={{ color: 'var(--color-text-muted)' }} role="status" aria-live="polite">
                 Loading templates…
               </div>
             )}
             {error && (
-              <div className="text-small" style={{ color: 'var(--color-error)' }}>
+              <div className="text-small" style={{ color: 'var(--color-error)' }} role="alert">
                 {error}
               </div>
             )}
@@ -175,12 +177,14 @@ export function TemplatePickerModal({
                     <li key={t.id}>
                       <button
                         type="button"
-                        className="w-full text-left px-3 py-2 text-small"
+                        className="w-full text-left px-3 py-2 text-small focus-outline rounded"
                         onClick={() => setSelectedId(t.id)}
                         style={{
-                          background: isSel ? 'var(--color-gray-200)' : 'transparent',
-                          color: 'var(--color-text)',
+                          background: isSel ? 'var(--color-accent-subtle)' : 'transparent',
+                          color: isSel ? 'var(--color-accent)' : 'var(--color-text)',
                         }}
+                        aria-pressed={isSel}
+                        aria-label={`Select template ${t.name}`}
                       >
                         <div className="font-medium">{t.name}</div>
                         <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
@@ -200,7 +204,7 @@ export function TemplatePickerModal({
             </div>
           </div>
 
-          <div className="p-4 space-y-3 min-w-0 flex flex-col">
+          <div className="min-w-0 flex flex-col" style={{ padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
             {!selected ? (
               <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
                 Select a template to preview.
@@ -240,8 +244,9 @@ export function TemplatePickerModal({
 
                     <button
                       type="button"
-                      className="btn-primary px-4 py-2 text-small"
+                      className="btn-primary px-4 py-2 text-small focus-outline"
                       onClick={() => onPick({ kind: 'template', template: selected, size: selectedSize })}
+                      aria-label="Create from template"
                     >
                       Create from template
                     </button>

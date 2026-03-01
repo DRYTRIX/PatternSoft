@@ -157,7 +157,9 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Controls</h4>
               <ul className="list-disc list-inside space-y-1">
                 <li><strong>Sheet width</strong> — Width of the fabric or paper (e.g. 1400 mm). Pieces are auto-nested to fit.</li>
+                <li><strong>Rotation allowed / Mirror allowed</strong> — When enabled, Auto place tries rotated (0°, 90°, 180°, 270°) and optionally mirrored orientations to reduce used height.</li>
                 <li><strong>Gap</strong> — Spacing between pieces in mm.</li>
+                <li><strong>Undo / Redo</strong> — Revert or reapply placement and rotation changes. Toolbar buttons or <span className="font-mono">Ctrl/Cmd+Z</span> (undo), <span className="font-mono">Ctrl/Cmd+Shift+Z</span> or <span className="font-mono">Ctrl/Cmd+Y</span> (redo). History is cleared when switching document or running Auto place.</li>
                 <li><strong>Export / Print</strong> — Export as PDF (tiled for home printers) or open print preview. Use tiled PDF and your printer’s &quot;Poster&quot; or &quot;Tile&quot; option to print across multiple pages.</li>
               </ul>
             </section>

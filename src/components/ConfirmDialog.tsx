@@ -64,18 +64,18 @@ export function ConfirmDialog({
     >
       {!open ? null : (
         <>
-          <div className="flex gap-3">
-            {iconSvg && <div className="mt-0.5">{iconSvg}</div>}
+          <div className="flex" style={{ gap: 'var(--space-3)' }}>
+            {iconSvg && <div style={{ marginTop: 2 }}>{iconSvg}</div>}
             <div className="min-w-0 flex-1">
-              <h3 id="confirm-dialog-title" className="text-panel-title mb-2">
+              <h3 id="confirm-dialog-title" className="text-panel-title" style={{ marginBottom: 'var(--space-2)' }}>
                 {title}
               </h3>
-              <p id="confirm-dialog-desc" className="text-small mb-4" style={{ color: 'var(--color-text-muted)' }}>
+              <p id="confirm-dialog-desc" className="text-small" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-4)' }}>
                 {message}
               </p>
             </div>
           </div>
-          <div className="flex justify-end gap-2 flex-wrap">
+          <div className="flex justify-end flex-wrap" style={{ gap: 'var(--space-2)' }}>
             <button
               type="button"
               className={variant === 'destructive' ? 'btn-destructive px-3 py-2 text-small' : 'btn-primary px-3 py-2 text-small'}

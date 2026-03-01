@@ -1,0 +1,161 @@
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import type { CommandItem } from '../../context/CommandPaletteContext'
+
+export interface CommandPaletteProps {
+  open: boolean
+  onClose: () => void
+  commands: CommandItem[]
+}
+
+function fuzzyMatch(query: string, text: string, keywords: string[] = []): boolean {
+  const q = query.toLowerCase().trim()
+  if (!q) return true
+  const t = (text + ' ' + keywords.join(' ')).toLowerCase()
+  let i = 0
+  for (const c of q) {
+    i = t.indexOf(c, i)
+    if (i === -1) return false
+    i += 1
+  }
+  return true
+}
+
+export function CommandPalette({ open, onClose, commands }: CommandPaletteProps) {
+  const [query, setQuery] = useState('')
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  const filtered = useMemo(() => {
+    return commands.filter(
+      (c) =>
+        fuzzyMatch(query, c.label, c.keywords) ||
+        (c.shortcut && c.shortcut.toLowerCase().includes(query.toLowerCase()))
+    )
+  }, [commands, query])
+
+  const select = useCallback(
+    (cmd: CommandItem) => {
+      cmd.run()
+      onClose()
+      setQuery('')
+      setSelectedIndex(0)
+    },
+    [onClose]
+  )
+
+  useEffect(() => {
+    if (!open) return
+    setQuery('')
+    setSelectedIndex(0)
+    const t = setTimeout(() => inputRef.current?.focus(), 0)
+    return () => clearTimeout(t)
+  }, [open])
+
+  useEffect(() => {
+    setSelectedIndex((i) => Math.min(Math.max(0, i), Math.max(0, filtered.length - 1)))
+  }, [filtered.length])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+        return
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setSelectedIndex((i) => Math.min(i + 1, filtered.length - 1))
+        return
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setSelectedIndex((i) => Math.max(i - 1, 0))
+        return
+      }
+      if (e.key === 'Enter' && filtered[selectedIndex]) {
+        e.preventDefault()
+        select(filtered[selectedIndex])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, filtered, selectedIndex, select, onClose])
+
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${selectedIndex}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [selectedIndex])
+
+  if (!open) return null
+
+  return (
+    <div
+      className="fixed inset-0 z-[var(--elevation-4)] flex items-start justify-center pt-[15vh] px-4"
+      style={{ background: 'rgba(0,0,0,0.4)' }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command palette"
+    >
+      <div
+        className="w-full max-w-lg rounded-[var(--panel-radius)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] shadow-lg overflow-hidden"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center border-b border-[var(--color-border-subtle)] px-3">
+          <span className="text-[var(--color-text-muted)] mr-2" aria-hidden>
+            ⌘K
+          </span>
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search commands…"
+            className="flex-1 h-12 bg-transparent border-none outline-none text-[var(--text-base)] placeholder:text-[var(--color-text-muted)]"
+            aria-label="Search commands"
+            autoComplete="off"
+          />
+        </div>
+        <div
+          ref={listRef}
+          className="max-h-[60vh] overflow-y-auto py-2"
+          role="listbox"
+          aria-label="Commands"
+        >
+          {filtered.length === 0 ? (
+            <div className="px-4 py-3 text-[var(--text-sm)] text-[var(--color-text-muted)]">
+              No matching commands
+            </div>
+          ) : (
+            filtered.map((cmd, i) => (
+              <button
+                key={cmd.id}
+                type="button"
+                data-index={i}
+                role="option"
+                aria-selected={i === selectedIndex}
+                className="w-full flex items-center justify-between px-4 py-2.5 text-left text-[var(--text-sm)] transition-colors focus:outline-none focus-visible:bg-[var(--color-accent-subtle)]"
+                style={{
+                  background: i === selectedIndex ? 'var(--color-accent-subtle)' : 'transparent',
+                  color: i === selectedIndex ? 'var(--color-accent)' : 'var(--color-text)',
+                }}
+                onMouseEnter={() => setSelectedIndex(i)}
+                onClick={() => select(cmd)}
+              >
+                <span>{cmd.label}</span>
+                {cmd.shortcut && (
+                  <span className="text-[var(--text-xs)] text-[var(--color-text-muted)] font-mono">
+                    {cmd.shortcut}
+                  </span>
+                )}
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

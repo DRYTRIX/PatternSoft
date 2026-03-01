@@ -1,6 +1,7 @@
 import type { PatternPiece } from '../../types/visual'
+import { formatPieceLabel } from '../../utils/pieceLabel'
 import { getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from '../visualEngine'
-import { expandBoundsForSeamAllowance, notchLine, dartWedge } from '../pieceRendering'
+import { expandBoundsForSeamAllowance, notchLine, notchPath, dartWedge } from '../pieceRendering'
 
 export function exportSvgFromPieces(opts: {
   title: string
@@ -10,6 +11,9 @@ export function exportSvgFromPieces(opts: {
   includeGrainlines?: boolean
   includeNotches?: boolean
   includePieceLabels?: boolean
+  /** When set (e.g. from Layout view), for reference. */
+  sheetWidthMm?: number
+  gapMm?: number
 }): string {
   const margin = opts.marginMm ?? 10
   const includeSeamAllowance = opts.includeSeamAllowance ?? true
@@ -42,9 +46,13 @@ export function exportSvgFromPieces(opts: {
 
     if (includeNotches && (piece.notches?.length ?? 0) > 0) {
       for (const notch of piece.notches) {
-        const seg = notchLine(piece, notch)
-        if (!seg) continue
-        paths.push(`<path d="M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}" fill="none" stroke="#000" stroke-width="0.5" />`)
+        const d = notchPath(piece, notch)
+        if (d) {
+          paths.push(`<path d="${d}" fill="none" stroke="#000" stroke-width="0.5" />`)
+        } else {
+          const seg = notchLine(piece, notch)
+          if (seg) paths.push(`<path d="M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}" fill="none" stroke="#000" stroke-width="0.5" />`)
+        }
       }
     }
 
@@ -57,12 +65,15 @@ export function exportSvgFromPieces(opts: {
       }
     }
 
-    if (includePieceLabels && (piece.name ?? '').trim()) {
-      const pb = getBoundsForPieces([piece])
-      const cx = (pb.minX + pb.maxX) / 2
-      const cy = (pb.minY + pb.maxY) / 2
-      const safe = escapeXml(piece.name)
-      paths.push(`<text x="${cx}" y="${cy}" font-size="6" font-family="ui-sans-serif, system-ui, sans-serif" text-anchor="middle" fill="#334155">${safe}</text>`)
+    if (includePieceLabels) {
+      const label = formatPieceLabel(piece)
+      if (label) {
+        const pb = getBoundsForPieces([piece])
+        const cx = (pb.minX + pb.maxX) / 2
+        const cy = (pb.minY + pb.maxY) / 2
+        const safe = escapeXml(label)
+        paths.push(`<text x="${cx}" y="${cy}" font-size="6" font-family="ui-sans-serif, system-ui, sans-serif" text-anchor="middle" fill="#334155">${safe}</text>`)
+      }
     }
   }
 

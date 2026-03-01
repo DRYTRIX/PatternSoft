@@ -75,23 +75,25 @@ function ParametricOptionGroup({
       <button
         type="button"
         onClick={() => setCollapsed((c) => !c)}
-        className="flex items-center gap-2 w-full text-left text-xs font-medium mb-2 focus-outline"
-        style={{ color: 'var(--color-text-muted)' }}
+        className="flex items-center w-full text-left text-xs font-medium focus-outline"
+        style={{ color: 'var(--color-text-muted)', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}
         aria-expanded={!collapsed}
+        aria-label={collapsed ? `Expand ${groupName}` : `Collapse ${groupName}`}
       >
         <span className="inline-block w-4" aria-hidden>{collapsed ? '▶' : '▼'}</span>
         {groupName}
       </button>
       {!collapsed && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" style={{ gap: 'var(--space-3)' }}>
           {defs.map((d) => {
             const label = prettyKey(d.key)
             const value = designOptions[d.key]
             if (d.kind === 'boolean') {
               return (
-                <label key={d.key} className="flex items-center gap-2 text-small cursor-pointer">
+                <label key={d.key} className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
                   <input
                     type="checkbox"
+                    className="checkbox-ds"
                     checked={Boolean(value)}
                     onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: e.target.checked }))}
                     aria-label={label}
@@ -103,9 +105,9 @@ function ParametricOptionGroup({
             if (d.kind === 'select') {
               return (
                 <label key={d.key} className="block">
-                  <span className="block text-small font-medium mb-1">{label}</span>
+                  <span className="block text-small font-medium mb-1" style={{ color: 'var(--color-text)' }}>{label}</span>
                   <select
-                    className="input-base px-3 py-2 text-small w-full"
+                    className="input-base px-3 py-2 text-small w-full focus-outline"
                     value={typeof value === 'string' ? value : d.defaultValue}
                     onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: e.target.value }))}
                     aria-label={label}

@@ -92,13 +92,16 @@ export function DialogShell({
   if (!open) return null
 
   const backdropClass = blurBackdrop
-    ? `fixed inset-0 z-[100] flex items-center justify-center p-4 dialog-backdrop backdrop-blur-sm ${visible ? 'dialog-visible' : ''}`
-    : `fixed inset-0 z-[100] flex items-center justify-center p-4 dialog-backdrop ${visible ? 'dialog-visible' : ''}`
+    ? `fixed inset-0 z-[100] flex items-center justify-center dialog-backdrop backdrop-blur-sm ${visible ? 'dialog-visible' : ''}`
+    : `fixed inset-0 z-[100] flex items-center justify-center dialog-backdrop ${visible ? 'dialog-visible' : ''}`
 
   return (
     <div
       className={backdropClass}
-      style={{ background: 'rgba(0,0,0,0.35)' }}
+      style={{
+        background: 'rgba(0,0,0,0.35)',
+        padding: 'var(--space-4)',
+      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -114,11 +117,16 @@ export function DialogShell({
         style={{
           background: 'var(--color-surface)',
           padding: 'var(--dialog-padding)',
+          borderRadius: 'var(--panel-radius)',
+          boxShadow: 'var(--shadow-md)',
         }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         {header !== undefined && (
-          <div className="flex items-center justify-between gap-4 shrink-0 mb-4">
+          <div
+            className="flex items-center justify-between shrink-0"
+            style={{ gap: 'var(--space-4)', marginBottom: 'var(--space-4)' }}
+          >
             {typeof header === 'string' ? (
               <h3 className="text-panel-title">{header}</h3>
             ) : (

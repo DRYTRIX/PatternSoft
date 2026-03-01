@@ -17,6 +17,7 @@ import {
   IconCompass,
   IconDart,
 } from '../Icons/ToolIcons'
+import { ToolButton } from './ToolButton'
 
 const TOOL_ICONS: Record<VisualTool, () => ReactElement> = {
   select: IconSelect,
@@ -57,29 +58,26 @@ export function ToolStackPanel() {
   const { activeTool, setActiveTool } = editor
 
   return (
-    <div className="flex flex-col gap-1" role="toolbar" aria-label="Draft tools">
+    <div
+      className="flex flex-col text-left font-medium"
+      style={{ gap: 'var(--space-1)' }}
+      role="toolbar"
+      aria-label="Draft tools"
+    >
       {VISUAL_TOOLS_ORDER.map((tool) => {
         const Icon = TOOL_ICONS[tool]
         const shortcut = TOOL_SHORTCUTS[tool]
         const isActive = activeTool === tool
         return (
-          <button
+          <ToolButton
             key={tool}
-            type="button"
+            icon={Icon ? <Icon /> : null}
+            label={VISUAL_TOOL_LABELS[tool]}
+            shortcut={shortcut}
+            pressed={isActive}
             onClick={() => setActiveTool(tool)}
-            className="flex items-center gap-2 w-full px-3 py-2 rounded text-left text-small font-medium transition-colors focus-outline"
-            style={{
-              background: isActive ? 'var(--color-accent-subtle)' : 'transparent',
-              color: isActive ? 'var(--color-accent)' : 'var(--color-text)',
-            }}
-            aria-pressed={isActive}
-            title={shortcut ? `${VISUAL_TOOL_LABELS[tool]} (${shortcut})` : VISUAL_TOOL_LABELS[tool]}
-          >
-            <span className="shrink-0 flex items-center justify-center w-6 h-6" style={{ color: 'inherit' }}>
-              {Icon && <Icon />}
-            </span>
-            <span className="truncate">{VISUAL_TOOL_LABELS[tool]}</span>
-          </button>
+            variant="vertical"
+          />
         )
       })}
     </div>

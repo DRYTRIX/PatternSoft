@@ -18,9 +18,11 @@ import {
   setSegmentAsLine,
 } from '../../services/visualEngine'
 import { formatLengthMm } from '../../utils/units'
+import { formatPieceLabel } from '../../utils/pieceLabel'
 import { validateForProduction } from '../../services/validation'
-import type { PatternPiece, GradingTable } from '../../types/visual'
+import type { NotchType, PatternPiece, GradingTable } from '../../types/visual'
 import { ValidationPanel } from '../ValidationPanel'
+import { EmptyState } from '../EmptyState'
 import { labelForMeasurementKey } from '../../services/measurements/labels'
 import type { Pattern } from '../../types/pattern'
 
@@ -43,6 +45,9 @@ export function PropertiesPanelContent() {
   const [notesDraft, setNotesDraft] = useState(initialNotes)
   const [tagsDraft, setTagsDraft] = useState(initialTags)
   const [saving, setSaving] = useState(false)
+  const [moveDx, setMoveDx] = useState('')
+  const [moveDy, setMoveDy] = useState('')
+  const [rotateAngle, setRotateAngle] = useState('')
 
   useEffect(() => {
     setNotesDraft(initialNotes)
@@ -101,15 +106,18 @@ export function PropertiesPanelContent() {
       segmentRadius != null ||
       pointAngle != null ||
       selectedPoint != null ||
-      pieceArea != null)
+      pieceArea != null ||
+      (selection.selectedPointIds?.length ?? 0) > 0 ||
+      (selection.selectedNotchIds?.length ?? 0) > 0)
 
   const hasParametricMeasurements = isParametric && measurementSets.length > 0
 
   if (!canEditNotes && !hasSelection && !hasParametricMeasurements) {
     return (
-      <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-        Select an object to view properties, grading, or curve handles.
-      </p>
+      <EmptyState
+        compact
+        title="Select an object to view properties, grading, or curve handles."
+      />
     )
   }
 
@@ -138,7 +146,22 @@ export function PropertiesPanelContent() {
   return (
     <div className="flex flex-col gap-3">
       {isVisual && (
-        <ValidationPanel result={validationResult} showValidateButton={false} />
+        <ValidationPanel
+          result={validationResult}
+          showValidateButton={false}
+          onJumpToIssue={
+            visualActions?.focusPiece
+              ? (issue) => {
+                  if (issue.pieceId) {
+                    visualActions.focusPiece(issue.pieceId, {
+                      segmentIndex: issue.segmentIndex,
+                      pointId: issue.targetId ?? undefined,
+                    })
+                  }
+                }
+              : undefined
+          }
+        />
       )}
       {hasParametricMeasurements && (
         <div className="panel-chrome p-3 space-y-3">
@@ -318,12 +341,178 @@ export function PropertiesPanelContent() {
               )}
             </div>
           )}
+          {isVisual &&
+            visualActions?.moveSelectionBy &&
+            selection.piece &&
+            selection.selectedPointIds.length >= 1 && (
+              <div className="space-y-2 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <p className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>Transform</p>
+                <div className="flex flex-wrap items-center gap-2 text-small">
+                  <span style={{ color: 'var(--color-text-muted)' }}>Move by (mm):</span>
+                  <input
+                    type="number"
+                    className="input-base w-16 px-2 py-1 text-small font-mono"
+                    placeholder="dx"
+                    value={moveDx}
+                    onChange={(e) => setMoveDx(e.target.value)}
+                    aria-label="Move X (mm)"
+                  />
+                  <input
+                    type="number"
+                    className="input-base w-16 px-2 py-1 text-small font-mono"
+                    placeholder="dy"
+                    value={moveDy}
+                    onChange={(e) => setMoveDy(e.target.value)}
+                    aria-label="Move Y (mm)"
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary text-small px-2 py-1"
+                    onClick={() => {
+                      const dx = Number(moveDx)
+                      const dy = Number(moveDy)
+                      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return
+                      visualActions.moveSelectionBy(dx, dy)
+                      setMessage?.('Selection moved.', 1500)
+                    }}
+                  >
+                    Apply
+                  </button>
+                </div>
+                {visualActions.rotateSelection && selection.selectedPointIds.length >= 2 && (
+                  <div className="flex flex-wrap items-center gap-2 text-small">
+                    <span style={{ color: 'var(--color-text-muted)' }}>Rotate by (°):</span>
+                    <input
+                      type="number"
+                      className="input-base w-16 px-2 py-1 text-small font-mono"
+                      placeholder="angle"
+                      value={rotateAngle}
+                      onChange={(e) => setRotateAngle(e.target.value)}
+                      aria-label="Rotate angle (degrees)"
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary text-small px-2 py-1"
+                      onClick={() => {
+                        const angle = Number(rotateAngle)
+                        if (!Number.isFinite(angle)) return
+                        visualActions.rotateSelection(angle)
+                        setMessage?.('Selection rotated.', 1500)
+                      }}
+                    >
+                      Apply
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           {pieceArea != null && (
             <p className="text-small">
               <span style={{ color: 'var(--color-text-muted)' }}>Piece area: </span>
               <span className="font-mono">{pieceArea.toFixed(1)} mm²</span>
             </p>
           )}
+          {visualActions && selection.piece && (
+            <div className="space-y-2 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+              <p className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>Piece label (export)</p>
+              <label className="flex items-center gap-2 text-small">
+                <span style={{ color: 'var(--color-text-muted)' }}>Label size:</span>
+                <input
+                  type="text"
+                  className="input-base w-20 px-2 py-1 text-small font-mono"
+                  placeholder="e.g. M"
+                  value={selection.piece.labelSize ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    visualActions.setPiece((p) => ({ ...p, labelSize: v || undefined }))
+                  }}
+                  aria-label="Label size"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-small">
+                <span style={{ color: 'var(--color-text-muted)' }}>Cut count:</span>
+                <input
+                  type="number"
+                  className="input-base w-16 px-2 py-1 text-small font-mono"
+                  min={0}
+                  step={1}
+                  value={selection.piece.cutCount ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    if (raw === '') {
+                      visualActions.setPiece((p) => ({ ...p, cutCount: undefined }))
+                      return
+                    }
+                    const v = Number(raw)
+                    if (Number.isFinite(v) && v >= 0) visualActions.setPiece((p) => ({ ...p, cutCount: v }))
+                  }}
+                  placeholder="—"
+                  aria-label="Cut count"
+                />
+              </label>
+              {(selection.piece.labelSize != null || (selection.piece.cutCount != null && selection.piece.cutCount > 0)) && (
+                <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                  Export label: {formatPieceLabel(selection.piece)}
+                </p>
+              )}
+            </div>
+          )}
+          {visualActions &&
+            selection.piece &&
+            selection.selectedNotchIds?.length === 1 && (() => {
+              const notchId = selection.selectedNotchIds![0]
+              const notch = selection.piece.notches?.find((n) => n.id === notchId)
+              if (!notch) return null
+              const type: NotchType = notch.type ?? 'v'
+              const depthMm = notch.depthMm ?? 5
+              return (
+                <div className="space-y-2 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                  <p className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>Notch</p>
+                  <label className="flex items-center gap-2 text-small">
+                    <span style={{ color: 'var(--color-text-muted)' }}>Type:</span>
+                    <select
+                      className="input-base px-2 py-1 text-small font-mono"
+                      value={type}
+                      onChange={(e) => {
+                        const v = e.target.value as NotchType
+                        visualActions.setPiece((p) => ({
+                          ...p,
+                          notches: (p.notches ?? []).map((n) =>
+                            n.id === notchId ? { ...n, type: v } : n
+                          ),
+                        }))
+                      }}
+                      aria-label="Notch type"
+                    >
+                      <option value="v">V</option>
+                      <option value="u">U</option>
+                      <option value="diamond">Diamond</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-2 text-small">
+                    <span style={{ color: 'var(--color-text-muted)' }}>Depth (mm):</span>
+                    <input
+                      type="number"
+                      className="input-base w-16 px-2 py-1 text-small font-mono"
+                      min={0.5}
+                      step={1}
+                      value={depthMm}
+                      onChange={(e) => {
+                        const v = Number(e.target.value)
+                        if (!Number.isFinite(v) || v < 0) return
+                        visualActions.setPiece((p) => ({
+                          ...p,
+                          notches: (p.notches ?? []).map((n) =>
+                            n.id === notchId ? { ...n, depthMm: v } : n
+                          ),
+                        }))
+                      }}
+                      aria-label="Notch depth (mm)"
+                    />
+                  </label>
+                </div>
+              )
+            })()}
           {seamAllowanceStatus != null && (
             <p className="text-small">
               <span style={{ color: 'var(--color-text-muted)' }}>Seam allowance: </span>
@@ -364,6 +553,65 @@ export function PropertiesPanelContent() {
               />
             </label>
           )}
+          {visualActions &&
+            seamAllowanceStatus != null &&
+            selection.selectedSegmentIndex != null &&
+            selection.piece && (
+              <div className="space-y-1 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                  Seam allowance (this segment)
+                </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="number"
+                    className="input-base w-16 px-2 py-1 text-small font-mono"
+                    min={0}
+                    step={1}
+                    value={(
+                      seamAllowanceStatus.perSegment[selection.selectedSegmentIndex] ??
+                      seamAllowanceStatus.defaultMm
+                    ).toFixed(1)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value)
+                      if (!Number.isFinite(v) || v < 0) return
+                      const segIdx = selection.selectedSegmentIndex!
+                      visualActions.setPiece((p) => {
+                        const base = p.seamAllowance ?? {
+                          defaultMm: typeof p.seamAllowanceMm === 'number' ? p.seamAllowanceMm : 0,
+                          perSegment: {},
+                        }
+                        const perSegment = { ...(base.perSegment ?? {}), [segIdx]: v }
+                        return { ...p, seamAllowance: { ...base, perSegment } }
+                      })
+                    }}
+                    aria-label="Segment seam allowance (mm)"
+                  />
+                  <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
+                  <button
+                    type="button"
+                    className="btn-secondary px-2 py-1 text-small"
+                    onClick={() => {
+                      const segIdx = selection.selectedSegmentIndex!
+                      visualActions.setPiece((p) => {
+                        if (!p.seamAllowance?.perSegment) return p
+                        const perSegment = { ...p.seamAllowance.perSegment }
+                        delete perSegment[segIdx]
+                        const next =
+                          Object.keys(perSegment).length === 0
+                            ? (() => {
+                                const { perSegment: _p, ...rest } = p.seamAllowance!
+                                return rest
+                              })()
+                            : { ...p.seamAllowance, perSegment }
+                        return { ...p, seamAllowance: next }
+                      })
+                    }}
+                  >
+                    Use default
+                  </button>
+                </div>
+              </div>
+            )}
         </div>
       )}
       {canEditNotes && (

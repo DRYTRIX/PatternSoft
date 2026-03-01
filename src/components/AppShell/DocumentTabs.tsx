@@ -26,11 +26,16 @@ function Tab({ doc, isActive, onSelect, onClose }: {
       tabIndex={0}
       aria-selected={isActive}
       title={`${doc.name} (${typeLabel})`}
-      className="flex items-center gap-2 h-9 px-3 rounded-t cursor-pointer border border-b-0 min-w-0 max-w-[200px] focus-outline"
+      className="flex items-center rounded-t cursor-pointer border border-b-0 min-w-0 max-w-[200px] focus-outline"
       style={{
+        gap: 'var(--space-2)',
+        height: 'var(--space-7)',
+        paddingLeft: 'var(--space-3)',
+        paddingRight: 'var(--space-3)',
         background: isActive ? 'var(--color-panel)' : 'transparent',
         borderColor: isActive ? 'var(--color-border-subtle)' : 'transparent',
         borderBottom: isActive ? '2px solid var(--color-accent)' : '2px solid transparent',
+        borderWidth: 'var(--border-width)',
         color: isActive ? 'var(--color-text)' : 'var(--color-text-muted)',
       }}
       onClick={onSelect}
@@ -63,7 +68,8 @@ function Tab({ doc, isActive, onSelect, onClose }: {
             e.stopPropagation()
             onClose()
           }}
-          className="shrink-0 w-5 h-5 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 text-[var(--color-text-muted)] focus-outline"
+          className="shrink-0 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline"
+          style={{ width: 'var(--space-5)', height: 'var(--space-5)', color: 'var(--color-text-muted)' }}
           aria-label={`Close ${doc.name}`}
         >
           ×
@@ -78,10 +84,15 @@ export function DocumentTabs() {
 
   return (
     <div
-      className="flex items-end gap-0.5 px-2 border-b shrink-0 min-h-9"
+      className="flex items-end border-b shrink-0"
       style={{
+        gap: 'var(--space-1)',
+        paddingLeft: 'var(--space-2)',
+        paddingRight: 'var(--space-2)',
+        minHeight: 'var(--space-7)',
         background: 'var(--color-app-bg)',
         borderColor: 'var(--color-border-subtle)',
+        borderWidth: 'var(--border-width)',
       }}
     >
       {documents.map((doc) => (

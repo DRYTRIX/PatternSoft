@@ -225,30 +225,31 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4 h-full min-h-0">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-panel-title">Formula draft (beta)</span>
+    <div className="flex flex-col h-full min-h-0" style={{ gap: 'var(--space-4)' }}>
+      <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
+        <span className="text-panel-title" style={{ color: 'var(--color-text)' }}>Formula draft (beta)</span>
         <input
-          className="input-base px-3 py-2 text-small w-64"
+          className="input-base px-3 py-2 text-small focus-outline"
+          style={{ width: 256 }}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Pattern name"
           aria-label="Formula pattern name"
         />
-        <label className="text-small flex items-center gap-2 select-none">
-          <input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />
+        <label className="text-small flex items-center select-none" style={{ gap: 'var(--space-2)' }}>
+          <input type="checkbox" className="checkbox-ds" checked={closed} onChange={(e) => setClosed(e.target.checked)} aria-label="Closed path" />
           Closed path
         </label>
-        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={() => piece.points.length ? setExportOpen(true) : setMessage('Nothing to export yet.', 2200)}>
+        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => piece.points.length ? setExportOpen(true) : setMessage('Nothing to export yet.', 2200)} aria-label="Export">
           Export…
         </button>
-        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={() => piece.points.length ? setPrintOpen(true) : setMessage('Nothing to print yet.', 2200)}>
+        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => piece.points.length ? setPrintOpen(true) : setMessage('Nothing to print yet.', 2200)} aria-label="Print">
           Print…
         </button>
-        <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={openInVisual}>
+        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={openInVisual} aria-label="Open snapshot in Visual">
           Open snapshot in Visual
         </button>
-        <label className="btn-secondary px-3 py-2 text-small cursor-pointer">
+        <label className="btn-secondary px-3 py-2 text-small cursor-pointer focus-outline inline-flex">
           Import JSON
           <input
             ref={fileInputRef}

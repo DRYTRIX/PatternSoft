@@ -18,6 +18,11 @@ export interface ExportPresetData {
   dxfVariant?: string
   pngDpi?: number
   pngBackground?: string
+  includeRegistrationMarks?: boolean
+  includePageNumbers?: boolean
+  includeTestSquare?: boolean
+  testSquareSizeMm?: number
+  sizesToExport?: string[]
 }
 
 export interface ExportPreset {

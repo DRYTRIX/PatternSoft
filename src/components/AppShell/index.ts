@@ -1,4 +1,7 @@
+export { AppShell } from './AppShell'
 export { QuickAccessBar } from './QuickAccessBar'
 export { DocumentTabs } from './DocumentTabs'
 export { Panel } from './Panel'
 export { StatusBar } from './StatusBar'
+export { ToolButton } from './ToolButton'
+export { ToolStackPanel } from './ToolStackPanel'

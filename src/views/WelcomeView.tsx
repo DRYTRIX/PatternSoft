@@ -41,17 +41,21 @@ export function WelcomeView({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-col items-center justify-center gap-8 p-8 text-center min-h-[320px] max-w-lg mx-auto">
-      <h2 className="text-panel-title" style={{ fontSize: '1.5rem' }}>
+    <div
+      className="flex flex-col items-center justify-center text-center max-w-lg mx-auto"
+      style={{ gap: 'var(--space-6)', padding: 'var(--space-6)', minHeight: 320 }}
+    >
+      <h2 className="text-panel-title" style={{ color: 'var(--color-text)', fontSize: 'var(--text-lg)' }}>
         {t('welcome.title')}
       </h2>
       <p className="text-body" style={{ color: 'var(--color-text-muted)' }}>
         {t('welcome.subtitle')}
       </p>
-      <div className="flex flex-col gap-3 w-full">
+      <div className="flex flex-col w-full" style={{ gap: 'var(--space-3)' }}>
         <button
           type="button"
-          className="btn-primary w-full px-4 py-3 text-small font-medium"
+          className="btn-primary w-full px-4 py-3 text-small font-medium focus-outline"
+          aria-label={t('welcome.createFirst')}
           onClick={() => {
             onDismiss()
             onCreateFirstPattern()
@@ -61,7 +65,8 @@ export function WelcomeView({
         </button>
         <button
           type="button"
-          className="btn-secondary w-full px-4 py-3 text-small"
+          className="btn-secondary w-full px-4 py-3 text-small focus-outline"
+          aria-label={t('welcome.openProjects')}
           onClick={() => {
             onDismiss()
             onOpenProjects()
@@ -72,7 +77,8 @@ export function WelcomeView({
         {onTrySample && (
           <button
             type="button"
-            className="btn-secondary w-full px-4 py-3 text-small"
+            className="btn-secondary w-full px-4 py-3 text-small focus-outline"
+            aria-label={t('welcome.trySample')}
             onClick={() => {
               onDismiss()
               onTrySample()

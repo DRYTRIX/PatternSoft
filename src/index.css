@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;600&display=swap');
 @import "tailwindcss";
+@import "./ui/tokens.css";
 
 /* PatternSoft Design System v2 — patternsoft_style_guide_v2.md */
 
@@ -42,14 +43,43 @@
   --color-text-muted: var(--color-gray-500);
   --color-border: var(--color-gray-300);
   --color-border-subtle: var(--color-gray-200);
+  --color-focus-ring: var(--color-accent);
+  --color-accent-subtle: rgba(14, 165, 164, 0.1);
+  --color-surface-elevated: #FFFFFF;
+  --color-disabled: var(--color-gray-300);
 
-  /* Layout */
+  /* Layout & spacing scale (base 8px) */
   --spacing-unit: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
   --panel-radius: 12px;
   --input-radius: 8px;
-  --panel-padding-tight: 16px;
-  --panel-padding: 24px;
-  --dialog-padding: 32px;
+  --radius-sm: 4px;
+  --radius-full: 9999px;
+  --panel-padding-tight: var(--space-4);
+  --panel-padding: var(--space-5);
+  --panel-width: 280px;
+  --panel-width-max: 360px;
+  --dialog-padding: var(--space-6);
+  --border-width: 1px;
+
+  /* Typography scale */
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+
+  /* Shadows (minimal, for dropdowns/dialogs) */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.06);
 
   /* Typography */
   font-family: 'Inter', system-ui, ui-sans-serif, sans-serif;
@@ -69,11 +99,18 @@
   --color-surface: #111827;
   --color-panel: #111827;
   --color-grid: rgba(255, 255, 255, 0.12);
+  --color-surface-elevated: #1E293B;
 
   --color-text: #E2E8F0;
   --color-text-muted: var(--color-gray-500);
   --color-border: rgba(255, 255, 255, 0.08);
   --color-border-subtle: rgba(255, 255, 255, 0.05);
+  --color-accent-subtle: rgba(14, 165, 164, 0.15);
+  --color-focus-ring: var(--color-accent);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.25), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.25), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
 
   color-scheme: dark;
 }
@@ -84,11 +121,18 @@
   --color-surface: #0B1220;
   --color-panel: #0B1220;
   --color-grid: rgba(255, 255, 255, 0.08);
+  --color-surface-elevated: #111827;
 
   --color-text: #E2E8F0;
   --color-text-muted: #94A3B8;
   --color-border: rgba(255, 255, 255, 0.06);
   --color-border-subtle: rgba(255, 255, 255, 0.04);
+  --color-accent-subtle: rgba(14, 165, 164, 0.12);
+  --color-focus-ring: var(--color-accent);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.35), 0 2px 4px -2px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.35), 0 4px 6px -4px rgba(0, 0, 0, 0.25);
 
   color-scheme: dark;
 }
@@ -115,6 +159,19 @@ body {
   transition: background-color 180ms ease-out, color 180ms ease-out;
 }
 
+/* Responsive: editor shell targets ~1024px min viewport; panels collapse; main uses min-w-0 to allow flex shrink */
+@media (max-width: 1023px) {
+  .editor-shell-main {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+}
+@media (min-width: 1024px) {
+  .editor-shell-root {
+    min-width: 800px;
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -135,8 +192,9 @@ body {
   border-radius: var(--input-radius);
   font-weight: 500;
 }
-.btn-primary:hover { background: var(--color-accent-hover); }
-.btn-primary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
+.btn-primary:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .btn-secondary {
   background: var(--color-surface);
@@ -145,9 +203,10 @@ body {
   border-radius: var(--input-radius);
 }
 .dark .btn-secondary { color: var(--color-text); border-color: var(--color-border); }
-.btn-secondary:hover { background: var(--color-gray-200); }
-.dark .btn-secondary:hover { background: rgba(255,255,255,0.06); }
-.btn-secondary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.btn-secondary:hover:not(:disabled) { background: var(--color-gray-200); }
+.dark .btn-secondary:hover:not(:disabled) { background: rgba(255,255,255,0.06); }
+.btn-secondary:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .btn-destructive {
   background: var(--color-surface);
@@ -160,7 +219,7 @@ body {
 .dark .btn-destructive:hover { background: rgba(220, 38, 38, 0.15); }
 .btn-destructive:focus-visible { outline: 2px solid var(--color-error); outline-offset: 2px; }
 
-.focus-outline:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.focus-outline:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
 
 /* Inputs */
 .input-base {
@@ -196,6 +255,12 @@ body {
   border: 1px solid var(--color-border-subtle);
 }
 
+/* Dropdown / menu popover (use with panel-chrome) */
+.dropdown-menu {
+  padding: var(--space-2);
+  box-shadow: var(--shadow-lg);
+}
+
 /* Dialog shell — enter/exit animation */
 .dialog-backdrop {
   opacity: 0;
@@ -213,14 +278,52 @@ body {
   opacity: 1;
   transform: scale(1);
 }
+@media (prefers-reduced-motion: reduce) {
+  .dialog-backdrop,
+  .dialog-panel {
+    transition: none;
+  }
+}
 
 /* High contrast mode (accessibility) */
 [data-high-contrast="true"] .focus-outline:focus-visible,
 [data-high-contrast="true"] .btn-primary:focus-visible,
 [data-high-contrast="true"] .btn-secondary:focus-visible {
   outline-width: 3px;
+  outline-color: var(--color-focus-ring);
 }
 [data-high-contrast="true"] .input-base:focus {
   border-width: 2px;
-  box-shadow: 0 0 0 2px var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
 }
+[data-high-contrast="true"] .btn-destructive:focus-visible {
+  outline-width: 3px;
+  outline-color: var(--color-error);
+}
+
+/* Tool button (design system — used in ToolStackPanel and editor toolstrip) */
+.btn-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  background: transparent;
+  color: var(--color-text);
+  border: none;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.btn-tool:hover { background: var(--color-gray-200); }
+.dark .btn-tool:hover { background: rgba(255,255,255,0.06); }
+.btn-tool[aria-pressed="true"] {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+.btn-tool:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.btn-tool .btn-tool-icon { width: 20px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: inherit; }
+/* Horizontal toolstrip variant: active = bottom border */
+.btn-tool.btn-tool-horizontal { width: auto; }
+.btn-tool.btn-tool-horizontal[aria-pressed="true"] { border-bottom: 2px solid var(--color-accent); margin-bottom: -2px; }

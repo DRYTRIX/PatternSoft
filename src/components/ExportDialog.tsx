@@ -10,6 +10,8 @@ import { exportEpsFromPieces, exportPsFromPieces } from '../services/export/ps'
 import { exportObjFromPieces } from '../services/export/obj'
 import { DEFAULT_EXPORT_PRINT_OPTIONS } from '../services/exportPrintOptions'
 import { getExportPresets, saveExportPreset, type ExportPresetData } from '../services/exportPresets'
+import { validateForProduction, type ValidationIssue } from '../services/validation'
+import { SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import { useSettings } from '../context/SettingsContext'
 import { PromptDialog } from './PromptDialog'
 import { DialogShell } from './DialogShell'
@@ -29,6 +31,8 @@ export function ExportDialog({
   defaultScalePercent,
   defaultIncludeSeamAllowance,
   patternNotes,
+  sheetWidthMm,
+  gapMm,
 }: {
   open: boolean
   onClose: () => void
@@ -41,6 +45,10 @@ export function ExportDialog({
   defaultIncludeSeamAllowance: boolean
   /** Optional pattern notes / sewing instructions to include in PDF export. */
   patternNotes?: string
+  /** When set, export uses layout sheet width for tiling (from Layout view). */
+  sheetWidthMm?: number
+  /** Gap in mm (from Layout view). */
+  gapMm?: number
 }) {
   const { settings } = useSettings()
   const { t } = useTranslation()
@@ -64,8 +72,25 @@ export function ExportDialog({
   const [techPackMaterials, setTechPackMaterials] = useState('')
   const [techPackCutList, setTechPackCutList] = useState('')
   const [presetNamePromptOpen, setPresetNamePromptOpen] = useState(false)
+  const [blockExportOnErrors, setBlockExportOnErrors] = useState(false)
+  const [includeRegistrationMarks, setIncludeRegistrationMarks] = useState(true)
+  const [includePageNumbers, setIncludePageNumbers] = useState(true)
+  const [includeTestSquare, setIncludeTestSquare] = useState(false)
+  const [testSquareSizeMm, setTestSquareSizeMm] = useState(100)
+  const [selectedSizes, setSelectedSizes] = useState<string[]>([])
   const isPdf = format === 'pdf' || format === 'pdf-graded'
   const showGradedOption = grading && (grading.sizes?.length ?? 0) > 1
+  const gradingSizes = (grading?.sizes?.length ?? 0) > 0 ? grading!.sizes! : [grading?.baseSize ?? 'One']
+  const showSizeToggles = showGradedOption && format === 'pdf-graded'
+
+  const validationResult = useMemo(() => {
+    if (!pieces?.length) return null
+    const g = grading ?? SINGLE_SIZE_GRADING
+    return validateForProduction(pieces, g)
+  }, [pieces, grading])
+
+  const hasValidationErrors = (validationResult?.issues?.filter((i) => i.severity === 'error')?.length ?? 0) > 0
+  const blockExport = blockExportOnErrors && hasValidationErrors
 
   const applyPreset = (data: ExportPresetData) => {
     setFormat((data.format as ExportFormat) || 'pdf')
@@ -81,6 +106,11 @@ export function ExportDialog({
     if (data.dxfVariant) setDxfVariant(data.dxfVariant as 'R12' | 'R2000')
     if (data.pngDpi != null) setPngDpi(Number(data.pngDpi) || 300)
     if (data.pngBackground) setPngBackground(data.pngBackground as 'transparent' | 'white')
+    if (data.includeRegistrationMarks != null) setIncludeRegistrationMarks(Boolean(data.includeRegistrationMarks))
+    if (data.includePageNumbers != null) setIncludePageNumbers(Boolean(data.includePageNumbers))
+    if (data.includeTestSquare != null) setIncludeTestSquare(Boolean(data.includeTestSquare))
+    if (data.testSquareSizeMm != null) setTestSquareSizeMm(Math.max(10, Math.min(200, Number(data.testSquareSizeMm) || 100)))
+    if (Array.isArray(data.sizesToExport)) setSelectedSizes(data.sizesToExport)
   }
 
   const captureCurrentAsPresetData = (): ExportPresetData => ({
@@ -97,6 +127,11 @@ export function ExportDialog({
     dxfVariant,
     pngDpi,
     pngBackground,
+    includeRegistrationMarks,
+    includePageNumbers,
+    includeTestSquare,
+    testSquareSizeMm,
+    sizesToExport: showSizeToggles ? selectedSizes : undefined,
   })
 
   useEffect(() => {
@@ -105,7 +140,7 @@ export function ExportDialog({
     setBusy(false)
     setFormat('pdf')
     setPaperSize(defaultPaperSize)
-    setTiled(true)
+    setTiled(defaultPaperSize === 'A0' ? false : true)
     setScalePercent(defaultScalePercent)
     setMarginMm(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
     setIncludeSeamAllowance(defaultIncludeSeamAllowance)
@@ -119,12 +154,19 @@ export function ExportDialog({
     setDxfVariant('R12')
     setPngDpi(300)
     setPngBackground('transparent')
-  }, [defaultIncludeSeamAllowance, defaultPaperSize, defaultScalePercent, open])
+    setIncludeRegistrationMarks(true)
+    setIncludePageNumbers(true)
+    setIncludeTestSquare(false)
+    setTestSquareSizeMm(100)
+    const sizes = (grading?.sizes?.length ?? 0) > 0 ? grading!.sizes! : [grading?.baseSize ?? 'One']
+    setSelectedSizes(sizes)
+  }, [defaultIncludeSeamAllowance, defaultPaperSize, defaultScalePercent, grading, open])
 
   const canExport = useMemo(() => {
     if (busy) return false
+    if (blockExport) return false
     return pieces.some((p) => (p.points?.length ?? 0) > 0)
-  }, [busy, format, pieces])
+  }, [busy, blockExport, format, pieces])
 
   if (!open) return null
 
@@ -157,6 +199,7 @@ export function ExportDialog({
           includeGrainlines,
           includeNotches,
           includePieceLabels,
+          sizesToExport: showSizeToggles && selectedSizes.length > 0 ? selectedSizes : undefined,
         })
         if (isTauri()) {
           const dialog = await import('@tauri-apps/plugin-dialog')
@@ -195,6 +238,11 @@ export function ExportDialog({
           paperless,
           notes: patternNotes,
           techPack,
+          includeRegistrationMarks,
+          includePageNumbers,
+          includeTestSquare,
+          testSquareSizeMm,
+          ...(sheetWidthMm != null && sheetWidthMm > 0 ? { sheetWidthMm, gapMm } : {}),
         })
 
         if (isTauri()) {
@@ -224,6 +272,7 @@ export function ExportDialog({
           includeGrainlines,
           includeNotches,
           includePieceLabels,
+          ...(sheetWidthMm != null && sheetWidthMm > 0 ? { sheetWidthMm, gapMm } : {}),
         })
         if (isTauri()) {
           const dialog = await import('@tauri-apps/plugin-dialog')
@@ -369,19 +418,22 @@ export function ExportDialog({
     <>
       <div className="text-panel-title">Export</div>
       <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-        Export a file to share or print.
+        {sheetWidthMm != null && sheetWidthMm > 0
+          ? 'Export from layout (current arrangement). Tiled PDF uses the layout sheet width.'
+          : 'Export a file to share or print.'}
       </div>
     </>
   )
 
   return (
     <DialogShell open={open} onClose={onClose} header={exportHeader} maxWidth="max-w-2xl" ariaLabel="Export">
-      <div className="space-y-4 overflow-auto">
-          <div className="flex flex-wrap items-end gap-2">
+      <div className="overflow-auto flex flex-col" style={{ gap: 'var(--space-4)' }}>
+          <div className="flex flex-wrap items-end" style={{ gap: 'var(--space-2)' }}>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Preset</span>
               <select
-                className="input-base px-3 py-2 text-small w-48"
+                className="input-base px-3 py-2 text-small focus-outline"
+                style={{ width: 192 }}
                 value=""
                 onChange={(e) => {
                   const id = e.target.value
@@ -422,13 +474,13 @@ export function ExportDialog({
               onCancel={() => setPresetNamePromptOpen(false)}
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Format</span>
               <select
                 value={format}
                 onChange={(e) => setFormat(e.target.value as ExportFormat)}
-                className="input-base w-full px-3 py-2 text-small"
+                className="input-base w-full px-3 py-2 text-small focus-outline"
                 aria-label="Export format"
               >
                 <option value="pdf">PDF</option>
@@ -453,99 +505,139 @@ export function ExportDialog({
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Paper</span>
               <select
                 value={paperSize}
-                onChange={(e) => setPaperSize(e.target.value as PaperSize)}
-                className="input-base w-full px-3 py-2 text-small"
-                disabled={(!isPdf || format === 'pdf-graded') || !tiled}
-                title={!isPdf ? 'Paper size is only used for PDF export' : (tiled ? 'Paper size for tiled export' : 'Paper size is only used for tiled export')}
+                onChange={(e) => {
+                  const v = e.target.value as PaperSize
+                  setPaperSize(v)
+                  if (v === 'A0') setTiled(false)
+                }}
+                className="input-base w-full px-3 py-2 text-small focus-outline"
+                disabled={!isPdf || format === 'pdf-graded'}
+                title={!isPdf ? 'Paper size is only used for PDF export' : (paperSize === 'A0' ? 'A0: single sheet (copyshop)' : (tiled ? 'Paper size for tiled export' : 'Paper size is only used for tiled export'))}
                 aria-label="Paper size"
               >
                 <option value="A4">A4</option>
                 <option value="A1">A1</option>
-                <option value="A0">A0</option>
+                <option value="A0">A0 (single sheet / copyshop)</option>
                 <option value="Letter">Letter</option>
               </select>
             </label>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex items-center gap-2 text-small cursor-pointer">
-              <input type="checkbox" checked={tiled} onChange={(e) => setTiled(e.target.checked)} disabled={!isPdf || format === 'pdf-graded'} />
+          <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
+            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+              <input type="checkbox" className="checkbox-ds" checked={tiled} onChange={(e) => setTiled(e.target.checked)} disabled={!isPdf || format === 'pdf-graded' || paperSize === 'A0'} title={paperSize === 'A0' ? 'A0 uses single sheet' : undefined} aria-label="Tiled (multi-page)" />
               Tiled (multi-page)
             </label>
-            <label className="flex items-center gap-2 text-small cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeSeamAllowance}
-                onChange={(e) => setIncludeSeamAllowance(e.target.checked)}
-              />
+            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+              <input type="checkbox" className="checkbox-ds" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} aria-label="Seam allowance" />
               Seam allowance
             </label>
-            <label className="flex items-center gap-2 text-small cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeGrainlines}
-                onChange={(e) => setIncludeGrainlines(e.target.checked)}
-              />
+            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+              <input type="checkbox" className="checkbox-ds" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} aria-label="Grainlines" />
               Grainlines
             </label>
-            <label className="flex items-center gap-2 text-small cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeNotches}
-                onChange={(e) => setIncludeNotches(e.target.checked)}
-              />
+            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+              <input type="checkbox" className="checkbox-ds" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} aria-label="Notches" />
               Notches
             </label>
-            <label className="flex items-center gap-2 text-small cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includePieceLabels}
-                onChange={(e) => setIncludePieceLabels(e.target.checked)}
-              />
+            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+              <input type="checkbox" className="checkbox-ds" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} aria-label="Piece labels" />
               Piece labels
             </label>
+            {isPdf && tiled && (
+              <>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={includeRegistrationMarks} onChange={(e) => setIncludeRegistrationMarks(e.target.checked)} aria-label="Registration marks" />
+                  Registration marks
+                </label>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={includePageNumbers} onChange={(e) => setIncludePageNumbers(e.target.checked)} aria-label="Page numbers" />
+                  Page numbers
+                </label>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={includeTestSquare} onChange={(e) => setIncludeTestSquare(e.target.checked)} aria-label="Measurement test square" />
+                  Measurement test square
+                </label>
+                {includeTestSquare && (
+                  <label className="block text-small">
+                    <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Test square size (mm)</span>
+                    <input
+                      type="number"
+                      min={10}
+                      max={200}
+                      value={testSquareSizeMm}
+                      onChange={(e) => setTestSquareSizeMm(Math.max(10, Math.min(200, Number(e.target.value) || 100)))}
+                      className="input-base px-2 py-1.5 text-small font-mono focus-outline"
+                      style={{ width: 96 }}
+                      aria-label="Test square size in mm"
+                    />
+                  </label>
+                )}
+              </>
+            )}
             {isPdf && (
-              <label className="flex items-center gap-2 text-small cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={paperless}
-                  onChange={(e) => setPaperless(e.target.checked)}
-                />
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={paperless} onChange={(e) => setPaperless(e.target.checked)} aria-label="Paperless (grid for transfer to fabric)" />
                 Paperless (grid for transfer to fabric)
               </label>
             )}
           </div>
 
+          {showSizeToggles && (
+            <div style={{ borderTop: '1px solid var(--color-border-subtle)', paddingTop: 'var(--space-3)' }}>
+              <div className="text-small font-medium" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>Sizes to include</div>
+              <div className="flex flex-wrap" style={{ gap: 'var(--space-3)' }}>
+                {gradingSizes.map((sizeName) => (
+                  <label key={sizeName} className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                    <input
+                      type="checkbox"
+                      className="checkbox-ds"
+                      checked={selectedSizes.includes(sizeName)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedSizes((prev) => [...prev, sizeName].sort((a, b) => gradingSizes.indexOf(a) - gradingSizes.indexOf(b)))
+                        } else {
+                          setSelectedSizes((prev) => prev.filter((s) => s !== sizeName))
+                        }
+                      }}
+                    />
+                    {sizeName}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
           {format === 'pdf' && (
-            <div className="border-t pt-3 mt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <label className="flex items-center gap-2 text-small cursor-pointer mb-2">
-                <input
-                  type="checkbox"
-                  checked={techPackPage}
-                  onChange={(e) => setTechPackPage(e.target.checked)}
-                />
+            <div style={{ borderTop: '1px solid var(--color-border-subtle)', paddingTop: 'var(--space-3)', marginTop: 'var(--space-3)' }}>
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={techPackPage} onChange={(e) => setTechPackPage(e.target.checked)} aria-label="Tech pack page (materials, cut list)" />
                 Tech pack page (materials, cut list)
               </label>
               {techPackPage && (
-                <div className="grid grid-cols-1 gap-2 mt-2">
+                <div className="grid grid-cols-1" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
                   <label className="block text-small">
                     <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Materials (optional)</span>
                     <textarea
-                      className="input-base w-full px-3 py-2 text-small min-h-[60px]"
+                      className="input-base w-full px-3 py-2 text-small focus-outline"
+                      style={{ minHeight: 60 }}
                       placeholder="e.g. 1.5 m main fabric, 0.5 m lining"
                       value={techPackMaterials}
                       onChange={(e) => setTechPackMaterials(e.target.value)}
                       rows={2}
+                      aria-label="Tech pack materials"
                     />
                   </label>
                   <label className="block text-small">
                     <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Cut list (optional)</span>
                     <textarea
-                      className="input-base w-full px-3 py-2 text-small min-h-[60px]"
+                      className="input-base w-full px-3 py-2 text-small focus-outline"
+                      style={{ minHeight: 60 }}
                       placeholder="e.g. Front x 1, Back x 2"
                       value={techPackCutList}
                       onChange={(e) => setTechPackCutList(e.target.value)}
                       rows={2}
+                      aria-label="Tech pack cut list"
                     />
                   </label>
                 </div>
@@ -554,13 +646,14 @@ export function ExportDialog({
           )}
 
           {format === 'dxf' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
               <label className="block text-small">
                 <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>DXF variant</span>
                 <select
                   value={dxfVariant}
                   onChange={(e) => setDxfVariant(e.target.value as 'R12' | 'R2000')}
-                  className="input-base w-full px-3 py-2 text-small"
+                  className="input-base w-full px-3 py-2 text-small focus-outline"
+                  aria-label="DXF variant"
                 >
                   <option value="R12">R12 (AC1009)</option>
                   <option value="R2000">R2000+ (AC1015)</option>
@@ -570,7 +663,7 @@ export function ExportDialog({
           )}
 
           {format === 'png' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3" style={{ gap: 'var(--space-3)' }}>
               <label className="block text-small">
                 <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>DPI</span>
                 <input
@@ -579,7 +672,8 @@ export function ExportDialog({
                   max={1200}
                   value={pngDpi}
                   onChange={(e) => setPngDpi(Number(e.target.value) || 300)}
-                  className="input-base w-full px-3 py-2 text-small font-mono"
+                  className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
+                  aria-label="PNG DPI"
                 />
               </label>
               <label className="block text-small">
@@ -587,7 +681,8 @@ export function ExportDialog({
                 <select
                   value={pngBackground}
                   onChange={(e) => setPngBackground(e.target.value as 'transparent' | 'white')}
-                  className="input-base w-full px-3 py-2 text-small"
+                  className="input-base w-full px-3 py-2 text-small focus-outline"
+                  aria-label="PNG background"
                 >
                   <option value="transparent">Transparent</option>
                   <option value="white">White</option>
@@ -596,37 +691,60 @@ export function ExportDialog({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3" style={{ gap: 'var(--space-3)' }}>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Scale</span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
                 <input
                   type="number"
                   min={10}
                   max={500}
                   value={scalePercent}
                   onChange={(e) => setScalePercent(Number(e.target.value) || 100)}
-                  className="input-base w-full px-3 py-2 text-small font-mono"
+                  className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
                   disabled={!isPdf}
+                  aria-label="Scale percent"
                 />
                 <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>%</span>
               </div>
             </label>
             <label className="block text-small">
               <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Margin ({settings.units})</span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
                 <input
                   type="number"
                   min={0}
                   step={settings.units === 'in' ? 0.1 : 1}
                   value={marginMm ? mmToUnit(marginMm, settings.units) : 0}
                   onChange={(e) => setMarginMm(Math.max(0, unitToMm(Number(e.target.value) || 0, settings.units)))}
-                  className="input-base w-full px-3 py-2 text-small font-mono"
+                  className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
                   disabled={!isPdf}
+                  aria-label={`Margin in ${settings.units}`}
                 />
                 <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
               </div>
             </label>
+            {validationResult && validationResult.issues.length > 0 && (
+              <div className="panel-chrome flex flex-col" style={{ padding: 'var(--space-3)', gap: 'var(--space-2)', borderColor: 'var(--color-warning)' }}>
+                <div className="text-small font-medium" style={{ color: 'var(--color-text)' }}>
+                  {validationResult.issues.length} validation issue{validationResult.issues.length === 1 ? '' : 's'} found
+                </div>
+                <ul className="list-disc list-inside text-small space-y-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                  {validationResult.issues.slice(0, 8).map((issue: ValidationIssue) => (
+                    <li key={`${issue.pieceId ?? ''}-${issue.code}-${issue.message}`}>
+                      <span style={{ color: issue.severity === 'error' ? 'var(--color-error)' : 'inherit' }}>{issue.message}</span>
+                    </li>
+                  ))}
+                  {validationResult.issues.length > 8 && (
+                    <li>… and {validationResult.issues.length - 8} more</li>
+                  )}
+                </ul>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={blockExportOnErrors} onChange={(e) => setBlockExportOnErrors(e.target.checked)} aria-label="Block export when there are errors" />
+                  Block export when there are errors
+                </label>
+              </div>
+            )}
             <div className="flex items-end">
               <button
                 type="button"
@@ -640,8 +758,8 @@ export function ExportDialog({
           </div>
 
           {error && (
-            <div className="flex items-center justify-between gap-3 panel-chrome p-3" style={{ borderColor: 'var(--color-error)', background: 'var(--color-surface)' }}>
-              <span className="text-small" style={{ color: 'var(--color-error)' }}>{error}</span>
+            <div className="flex items-center justify-between panel-chrome" style={{ gap: 'var(--space-3)', padding: 'var(--space-3)', borderColor: 'var(--color-error)', background: 'var(--color-surface)' }} role="alert">
+              <span className="text-small min-w-0" style={{ color: 'var(--color-error)' }}>{error}</span>
               <button type="button" className="btn-secondary px-3 py-1.5 text-small shrink-0" onClick={() => setError(null)} aria-label={t('common.dismiss')}>
                 {t('common.dismiss')}
               </button>

@@ -28,11 +28,18 @@ export interface GrainLine {
   to: Point2
 }
 
+/** Notch shape for marking seam match points. */
+export type NotchType = 'v' | 'u' | 'diamond'
+
 export interface Notch {
   id: string
   pointId: string
   t: number // 0..1 along segment from point to next
   side: 'left' | 'right'
+  /** Shape of the notch. Default 'v' (single line). */
+  type?: NotchType
+  /** Depth of V/U/diamond in mm (distance from edge). Default 5. */
+  depthMm?: number
 }
 
 /** Dart: apex on segment at t, with width and length; side selects which normal direction. */
@@ -88,6 +95,10 @@ export interface PatternPiece {
   internalPaths?: InternalPath[]
   /** Text annotations on this piece (position in mm). */
   pieceAnnotations?: PieceAnnotation[]
+  /** Optional size label for export (e.g. "M", "38"). */
+  labelSize?: string
+  /** Cut count for export (e.g. 2 = "Cut 2"). */
+  cutCount?: number
   group?: string
   layerId?: string
   appearance?: {

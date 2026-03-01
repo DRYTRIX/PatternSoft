@@ -1,0 +1,41 @@
+/**
+ * PatternSoft design tokens — supplement to index.css.
+ * Import after base styles. Adds elevation, component tokens, and semantic aliases.
+ */
+:root {
+  /* Elevation (z-index and shadow) */
+  --elevation-1: 1;
+  --elevation-2: 10;
+  --elevation-3: 100;
+  --elevation-4: 1000;
+
+  /* Component-specific */
+  --button-height-sm: 28px;
+  --button-height-md: 36px;
+  --button-height-lg: 40px;
+  --input-height: 36px;
+  --tool-rail-width: 48px;
+  --tool-rail-width-expanded: 200px;
+  --top-bar-height: 40px;
+  --status-bar-height: 28px;
+  --inspector-tab-height: 36px;
+
+  /* Focus ring (reusable) */
+  --focus-ring-offset: 2px;
+  --focus-ring-width: 2px;
+}
+
+[data-high-contrast="true"] {
+  --focus-ring-width: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-duration: 0ms;
+  }
+}
+
+:root:not([data-reduce-motion]) {
+  --transition-duration: 150ms;
+  --transition-ease: ease-out;
+}

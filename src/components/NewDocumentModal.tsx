@@ -1,7 +1,7 @@
 import { useSettings } from '../context/SettingsContext'
 import { DialogShell } from './DialogShell'
 
-export type NewDocumentType = 'visual' | 'parametric' | 'formula' | 'generator'
+export type NewDocumentType = 'visual' | 'parametric' | 'formula' | 'generator' | 'block'
 
 export function NewDocumentModal({
   open,
@@ -19,17 +19,19 @@ export function NewDocumentModal({
 
   return (
     <DialogShell open={open} onClose={onClose} header="New document" maxWidth="max-w-md">
-      <p className="text-small mb-4" style={{ color: 'var(--color-text-muted)' }}>
+      <p className="text-small" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-4)' }}>
         Choose the type of pattern or draft to create.
       </p>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
         <button
           type="button"
-          className="w-full text-left px-4 py-3 rounded border-2 transition-colors focus-outline"
+          className="w-full text-left rounded border-2 transition-colors focus-outline"
           style={{
+            padding: 'var(--space-3) var(--space-4)',
             borderColor: 'var(--color-border-subtle)',
             background: 'var(--color-panel)',
             color: 'var(--color-text)',
+            borderRadius: 'var(--input-radius)',
           }}
           onClick={() => onPick('visual')}
         >
@@ -40,11 +42,13 @@ export function NewDocumentModal({
         </button>
         <button
           type="button"
-          className="w-full text-left px-4 py-3 rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
+          className="w-full text-left rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
           style={{
+            padding: 'var(--space-3) var(--space-4)',
             borderColor: 'var(--color-border-subtle)',
             background: 'var(--color-panel)',
             color: 'var(--color-text)',
+            borderRadius: 'var(--input-radius)',
           }}
           onClick={() => onPick('parametric')}
         >
@@ -56,11 +60,13 @@ export function NewDocumentModal({
         {showFormula && (
           <button
             type="button"
-            className="w-full text-left px-4 py-3 rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
+            className="w-full text-left rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
             style={{
+              padding: 'var(--space-3) var(--space-4)',
               borderColor: 'var(--color-border-subtle)',
               background: 'var(--color-panel)',
               color: 'var(--color-text)',
+              borderRadius: 'var(--input-radius)',
             }}
             onClick={() => onPick('formula')}
           >
@@ -72,17 +78,36 @@ export function NewDocumentModal({
         )}
         <button
           type="button"
-          className="w-full text-left px-4 py-3 rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
+          className="w-full text-left rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
           style={{
+            padding: 'var(--space-3) var(--space-4)',
             borderColor: 'var(--color-border-subtle)',
             background: 'var(--color-panel)',
             color: 'var(--color-text)',
+            borderRadius: 'var(--input-radius)',
           }}
           onClick={() => onPick('generator')}
         >
           <span className="font-medium block">Generator</span>
           <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Flounce, circle skirt, and other parametric shapes.
+          </span>
+        </button>
+        <button
+          type="button"
+          className="w-full text-left rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
+          style={{
+            padding: 'var(--space-3) var(--space-4)',
+            borderColor: 'var(--color-border-subtle)',
+            background: 'var(--color-panel)',
+            color: 'var(--color-text)',
+            borderRadius: 'var(--input-radius)',
+          }}
+          onClick={() => onPick('block')}
+        >
+          <span className="font-medium block">From block</span>
+          <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+            Start from a base block (bodice, skirt, sleeve) and adjust key measurements.
           </span>
         </button>
       </div>

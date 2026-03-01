@@ -32,6 +32,11 @@ function cubicTangentAt(p0: XY, p1: XY, p2: XY, p3: XY, t: number): XY {
 }
 
 function polygonArea(pts: XY[]): number {
+  return getPolygonAreaSigned(pts)
+}
+
+/** Signed polygon area (positive = CCW). Exported for validation (seam allowance collapse check). */
+export function getPolygonAreaSigned(pts: Array<{ x: number; y: number }>): number {
   let a = 0
   const n = pts.length
   for (let i = 0; i < n; i++) {
@@ -532,22 +537,22 @@ export function getEffectiveSeamAllowance(piece: PatternPiece): {
 }
 
 /**
- * Returns SVG path `d` for the seam allowance outline (offset by seam allowance and segment overrides). Units: mm.
- * Uses true Bezier tangents at curve-to-straight junctions; corner mode: miter, round, or bevel.
+ * Returns the seam allowance offset polyline for validation (self-intersection, collapse).
+ * Returns null when piece has no seam allowance or offset cannot be computed.
  */
-export function pieceToSeamAllowancePathD(
+export function getSeamAllowanceOffsetPolyline(
   piece: PatternPiece,
   seamAllowanceMm?: number
-): string {
+): { pts: Array<{ x: number; y: number }>; closed: boolean } | null {
   const effective = getEffectiveSeamAllowance(piece)
   const defaultSa =
     typeof seamAllowanceMm === 'number' && Number.isFinite(seamAllowanceMm)
       ? seamAllowanceMm
       : effective.defaultMm
-  if (!Number.isFinite(defaultSa) || defaultSa < 0) return ''
-  if (piece.points.length < 2) return ''
+  if (!Number.isFinite(defaultSa) || defaultSa < 0) return null
+  if (piece.points.length < 2) return null
   const { pts: flat, originalVertexAt } = flattenPointsForSeam(piece.points, piece.closed)
-  if (flat.length < 2) return ''
+  if (flat.length < 2) return null
   const n = piece.points.length
   const segCount = piece.closed ? n : n - 1
   const segAllow = effective.perSegment
@@ -570,7 +575,7 @@ export function pieceToSeamAllowancePathD(
     return getOffsetForSegment(seg)
   }
   const maxOffset = Math.max(defaultSa, ...Object.values(segAllow).map(Number).filter(Number.isFinite))
-  if (maxOffset <= 0) return ''
+  if (maxOffset <= 0) return null
   const { inTangent, outTangent } = pathVertexTangents(piece.points, piece.closed)
   const getTangentIn = (i: number) => {
     const ov = originalVertexAt[i]
@@ -589,11 +594,24 @@ export function pieceToSeamAllowancePathD(
     getTangentOut,
     effective.cornerMode
   )
-  if (off.length < 2) return ''
-  const first = off[0]
+  if (off.length < 2) return null
+  return { pts: off, closed: piece.closed }
+}
+
+/**
+ * Returns SVG path `d` for the seam allowance outline (offset by seam allowance and segment overrides). Units: mm.
+ * Uses true Bezier tangents at curve-to-straight junctions; corner mode: miter, round, or bevel.
+ */
+export function pieceToSeamAllowancePathD(
+  piece: PatternPiece,
+  seamAllowanceMm?: number
+): string {
+  const result = getSeamAllowanceOffsetPolyline(piece, seamAllowanceMm)
+  if (!result || result.pts.length < 2) return ''
+  const first = result.pts[0]
   let d = `M ${first.x} ${first.y}`
-  for (let i = 1; i < off.length; i++) d += ` L ${off[i].x} ${off[i].y}`
-  if (piece.closed) d += ' Z'
+  for (let i = 1; i < result.pts.length; i++) d += ` L ${result.pts[i].x} ${result.pts[i].y}`
+  if (result.closed) d += ' Z'
   return d
 }
 
@@ -671,15 +689,23 @@ export function getBoundsForPieces(pieces: PatternPiece[]): { minX: number; minY
 export function checkBoundarySelfIntersection(piece: PatternPiece): boolean {
   if (piece.points.length < 3) return false
   const flat = flattenPoints(piece.points, piece.closed, 24)
-  const n = flat.length
+  return checkPolylineSelfIntersection(flat, piece.closed)
+}
+
+/** Returns true if a polyline (array of points) self-intersects. Used for boundary and seam-allowance validation. */
+export function checkPolylineSelfIntersection(
+  pts: Array<{ x: number; y: number }>,
+  closed: boolean
+): boolean {
+  const n = pts.length
   if (n < 3) return false
   for (let i = 0; i < n; i++) {
-    const a1 = flat[i]
-    const a2 = flat[(i + 1) % n]
+    const a1 = pts[i]
+    const a2 = pts[(i + 1) % n]
     for (let j = i + 2; j < n; j++) {
-      if (piece.closed && i === 0 && j === n - 1) continue
-      const b1 = flat[j]
-      const b2 = flat[(j + 1) % n]
+      if (closed && i === 0 && j === n - 1) continue
+      const b1 = pts[j]
+      const b2 = pts[(j + 1) % n]
       if (segmentSegmentIntersect(a1, a2, b1, b2)) return true
     }
   }

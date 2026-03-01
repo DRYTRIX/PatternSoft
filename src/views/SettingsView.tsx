@@ -19,32 +19,33 @@ export function SettingsView() {
   }, [settings.theme, theme])
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-auto">
-      <div className="flex items-start justify-between gap-4 mb-6">
+    <div className="flex flex-col h-full min-h-0 overflow-auto" style={{ gap: 'var(--space-4)' }}>
+      <div className="flex items-start justify-between" style={{ gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
         <div>
-          <h2 className="text-window-title">{t('settings.title')}</h2>
-          <p className="text-small mt-1" style={{ color: 'var(--color-text-muted)' }}>
+          <h2 className="text-window-title" style={{ color: 'var(--color-text)' }}>{t('settings.title')}</h2>
+          <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-1)' }}>
             Preferences are saved locally on this device.
           </p>
         </div>
         <button
           type="button"
-          className="btn-secondary px-3 py-2 text-small"
+          className="btn-secondary px-3 py-2 text-small focus-outline"
           onClick={() => resetSettings()}
           title="Reset settings to defaults"
+          aria-label="Reset settings to defaults"
         >
           Reset
         </button>
       </div>
 
-      <section className="panel-chrome p-4 mb-4">
-        <h3 className="text-panel-title mb-3">Appearance</h3>
-        <div className="flex flex-wrap items-center gap-3">
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-3)' }}>Appearance</h3>
+        <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
           <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Theme
           </label>
           <select
-            className={selectStyle()}
+            className={`${selectStyle()} focus-outline`}
             value={settings.theme}
             onChange={(e) => {
               const next = e.target.value as 'light' | 'dark' | 'dark-dim' | 'system'
@@ -62,7 +63,7 @@ export function SettingsView() {
             Active: {effectiveTheme}
           </span>
         </div>
-        <label className="flex items-center gap-2 text-small cursor-pointer mt-3 pt-3 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+        <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-3)', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-border-subtle)' }}>
             <input
               type="checkbox"
               className="checkbox-ds"
@@ -72,7 +73,7 @@ export function SettingsView() {
             />
             High contrast mode — stronger focus outlines and borders for accessibility
           </label>
-        <label className="flex items-center gap-2 text-small cursor-pointer mt-2">
+        <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
             <input
               type="checkbox"
               className="checkbox-ds"
@@ -82,12 +83,12 @@ export function SettingsView() {
             />
             Expert mode — show Formula draft, DXF/OBJ/EPS/PS export, and other advanced options
           </label>
-        <div className="flex flex-wrap items-center gap-3 mt-3 pt-3 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+        <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)', marginTop: 'var(--space-3)', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-border-subtle)' }}>
           <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             {t('settings.language')}
           </label>
           <select
-            className={selectStyle()}
+            className={`${selectStyle()} focus-outline`}
             value={settings.language}
             onChange={(e) => updateSettings({ language: e.target.value })}
             aria-label={t('settings.language')}
@@ -100,10 +101,10 @@ export function SettingsView() {
         </div>
       </section>
 
-      <section className="panel-chrome p-4 mb-4">
-        <h3 className="text-panel-title mb-3">Canvas</h3>
-        <div className="flex flex-col gap-3">
-          <label className="flex items-center gap-2 text-small cursor-pointer">
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-3)' }}>Canvas</h3>
+        <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
+          <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
             <input
               type="checkbox"
               className="checkbox-ds"
@@ -114,7 +115,7 @@ export function SettingsView() {
             Default snap to grid
           </label>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
             <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Snap sensitivity
             </label>
@@ -125,14 +126,15 @@ export function SettingsView() {
               step={0.1}
               value={settings.canvas.snapSensitivity}
               onChange={(e) => updateCanvasSettings({ snapSensitivity: Number(e.target.value) })}
-              className="w-32"
+              className="focus-outline"
+              style={{ width: 128 }}
               aria-label="Snap sensitivity"
             />
             <span className="text-small font-mono" style={{ color: 'var(--color-text-muted)' }}>
               {settings.canvas.snapSensitivity.toFixed(1)}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
             <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Grid size
             </label>
@@ -142,7 +144,8 @@ export function SettingsView() {
               max={200}
               value={settings.canvas.gridSize}
               onChange={(e) => updateCanvasSettings({ gridSize: Number(e.target.value) })}
-              className="input-base px-3 py-2 text-small w-28"
+              className="input-base px-3 py-2 text-small focus-outline"
+              style={{ width: 112 }}
               aria-label="Grid size"
             />
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
@@ -163,14 +166,14 @@ export function SettingsView() {
         </div>
       </section>
 
-      <section className="panel-chrome p-4 mb-4">
-        <h3 className="text-panel-title mb-3">Repository</h3>
-        <div className="flex flex-wrap items-center gap-3">
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-3)' }}>Repository</h3>
+        <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
           <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Sort patterns by
           </label>
           <select
-            className={selectStyle()}
+            className={`${selectStyle()} focus-outline`}
             value={settings.repositorySort}
             onChange={(e) => updateSettings({ repositorySort: e.target.value as RepositorySort })}
             aria-label="Repository sort order"
@@ -181,13 +184,13 @@ export function SettingsView() {
         </div>
       </section>
 
-      <section className="panel-chrome p-4 mb-4">
-        <h3 className="text-panel-title mb-3">Workspace</h3>
-        <p className="text-small mb-3" style={{ color: 'var(--color-text-muted)' }}>
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-3)' }}>Workspace</h3>
+        <p className="text-small" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-3)' }}>
           Optional folder for storing project files on desktop. This makes it easy to sync/backup using OneDrive/Dropbox/Git.
         </p>
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Folder
             </span>
@@ -195,10 +198,10 @@ export function SettingsView() {
               {settings.workspaceDir ?? 'Not set'}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
             <button
               type="button"
-              className="btn-secondary px-3 py-2 text-small"
+              className="btn-secondary px-3 py-2 text-small focus-outline"
               disabled={!isTauri()}
               onClick={async () => {
                 if (!isTauri()) return
@@ -214,7 +217,7 @@ export function SettingsView() {
             </button>
             <button
               type="button"
-              className="btn-secondary px-3 py-2 text-small"
+              className="btn-secondary px-3 py-2 text-small focus-outline"
               disabled={!settings.workspaceDir}
               onClick={() => updateSettings({ workspaceDir: null })}
               title="Clear workspace folder"
@@ -228,17 +231,17 @@ export function SettingsView() {
         </div>
       </section>
 
-      <section className="panel-chrome p-4 mb-4">
-        <h3 className="text-panel-title mb-3">Templates</h3>
-        <div className="flex flex-col gap-3">
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-3)' }}>Templates</h3>
+        <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
           <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Add one or more template locations. Web paths should point to a folder containing a <code>manifest.json</code>.
             Desktop folders can be added using <code>file:</code> (e.g. <code>file:C:\\PatternSoft\\templates</code>).
           </p>
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
             {settings.templateLocations.map((loc, idx) => (
-              <div key={idx} className="flex items-center gap-2">
+              <div key={idx} className="flex items-center" style={{ gap: 'var(--space-2)' }}>
                 <input
                   type="text"
                   value={loc}
@@ -247,13 +250,13 @@ export function SettingsView() {
                     next[idx] = e.target.value
                     updateSettings({ templateLocations: next })
                   }}
-                  className="input-base flex-1 px-3 py-2 text-small"
+                  className="input-base flex-1 min-w-0 px-3 py-2 text-small focus-outline"
                   placeholder={idx === 0 ? 'templates' : 'https://example.com/templates'}
                   aria-label={`Template location ${idx + 1}`}
                 />
                 <button
                   type="button"
-                  className="btn-secondary px-3 py-2 text-small"
+                  className="btn-secondary px-3 py-2 text-small focus-outline"
                   onClick={() => {
                     const next = settings.templateLocations.filter((_, i) => i !== idx)
                     updateSettings({ templateLocations: next })
@@ -270,8 +273,9 @@ export function SettingsView() {
           <div>
             <button
               type="button"
-              className="btn-secondary px-3 py-2 text-small"
+              className="btn-secondary px-3 py-2 text-small focus-outline"
               onClick={() => updateSettings({ templateLocations: [...settings.templateLocations, ''] })}
+              aria-label="Add template location"
             >
               Add location
             </button>
@@ -279,15 +283,15 @@ export function SettingsView() {
         </div>
       </section>
 
-      <section className="panel-chrome p-4 mb-4">
-        <h3 className="text-panel-title mb-3">Export</h3>
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-3">
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-3)' }}>Export</h3>
+        <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
             <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Paper size
             </label>
             <select
-              className={selectStyle()}
+              className={`${selectStyle()} focus-outline`}
               value={settings.export.paperSize}
               onChange={(e) => updateExportSettings({ paperSize: e.target.value as PaperSize })}
               aria-label="Paper size"
@@ -297,7 +301,7 @@ export function SettingsView() {
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
             <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Scale
             </label>
@@ -307,7 +311,8 @@ export function SettingsView() {
               max={500}
               value={settings.export.scalePercent}
               onChange={(e) => updateExportSettings({ scalePercent: Number(e.target.value) })}
-              className="input-base px-3 py-2 text-small w-28"
+              className="input-base px-3 py-2 text-small focus-outline"
+              style={{ width: 112 }}
               aria-label="Scale percent"
             />
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>%</span>
@@ -315,14 +320,14 @@ export function SettingsView() {
         </div>
       </section>
 
-      <section className="panel-chrome p-4 mb-8">
-        <h3 className="text-panel-title mb-3">Units</h3>
-        <div className="flex flex-wrap items-center gap-3">
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-8)' }}>
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-3)' }}>Units</h3>
+        <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
           <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Preferred units
           </label>
           <select
-            className={selectStyle()}
+            className={`${selectStyle()} focus-outline`}
             value={settings.units}
             onChange={(e) => updateSettings({ units: e.target.value as Units })}
             aria-label="Preferred units"

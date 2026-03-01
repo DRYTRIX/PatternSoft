@@ -1,8 +1,11 @@
 import { useAppLayout } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
+import { useUndoRedoContext } from '../../context/UndoRedoContext'
+import { useLayoutUndoContext } from '../../context/LayoutUndoContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TemplatePickerModal } from '../TemplatePickerModal'
 import { NewDocumentModal } from '../NewDocumentModal'
+import { BlockTemplateModal } from '../BlockTemplateModal'
 import { BiasStripCalculator } from '../BiasStripCalculator'
 import { useHelp } from '../../context/HelpContext'
 import { FirstPatternTutorialModal } from '../FirstPatternTutorialModal'
@@ -12,6 +15,7 @@ import { createEmptyGrading } from '../../services/visualDefaults'
 import type { PatternRecord } from '../../services/repository'
 import { isTauri, readProjectFile, writeProjectFile } from '../../services/repository'
 import { useStatusBarActions } from '../../context/StatusBarContext'
+import { useCommandPalette } from '../../context/CommandPaletteContext'
 import { exportPatternBundle, importPatternBundle } from '../../services/bundle'
 import { tauriReadBinaryFile, tauriWriteBinaryFile } from '../../services/tauriBinary'
 
@@ -19,11 +23,16 @@ export function QuickAccessBar() {
   const { leftPanelOpen, rightPanelOpen, toggleLeftPanel, toggleRightPanel, setLeftPanelOpen, setActiveDocument, newDocument, openDocument, updateDocument, activeDocument, newDocumentModalOpen, setNewDocumentModalOpen, kioskMode, setKioskMode } = useAppLayout()
   const { requestSave, canSave, saving, dirty } = useSave()
   const { setMessage } = useStatusBarActions()
+  const { undoRedo } = useUndoRedoContext()
+  const { layoutUndoRedo } = useLayoutUndoContext()
+  const docUndo = activeDocument?.type === 'visual' ? undoRedo : activeDocument?.type === 'layout' ? layoutUndoRedo : null
   const openMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openFileRef = useRef<HTMLInputElement | null>(null)
   const openBundleRef = useRef<HTMLInputElement | null>(null)
   const { openHelp, setHelpOpen, setOnStartTutorial } = useHelp()
+  const { setOpen: setCommandPaletteOpen } = useCommandPalette()
   const [templateOpen, setTemplateOpen] = useState(false)
+  const [blockModalOpen, setBlockModalOpen] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(false)
   const [biasCalcOpen, setBiasCalcOpen] = useState(false)
   useEffect(() => {
@@ -269,6 +278,42 @@ export function QuickAccessBar() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [requestSave, handleOpenFileTauri])
 
+  useEffect(() => {
+    const onOpenFile = () => {
+      if (isTauri()) void handleOpenFileTauri()
+      else openFileRef.current?.click()
+    }
+    window.addEventListener('patternsoft-open-file', onOpenFile)
+    return () => window.removeEventListener('patternsoft-open-file', onOpenFile)
+  }, [handleOpenFileTauri])
+
+  useEffect(() => {
+    const onOpenTemplatePicker = () => setTemplateOpen(true)
+    window.addEventListener('patternsoft-open-template-picker', onOpenTemplatePicker)
+    return () => window.removeEventListener('patternsoft-open-template-picker', onOpenTemplatePicker)
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as Node
+      if (target && document.getElementById('main-content')?.contains(target)) return
+      if (target && typeof (target as Element).closest === 'function' && (target as Element).closest('input, textarea, [contenteditable="true"]')) return
+      const isMac = navigator.platform.toLowerCase().includes('mac')
+      const mod = isMac ? e.metaKey : e.ctrlKey
+      if (!mod) return
+      if ((e.key === 'z' || e.key === 'Z') && docUndo) {
+        e.preventDefault()
+        if (e.shiftKey) docUndo.onRedo()
+        else docUndo.onUndo()
+      } else if (e.key === 'y' && docUndo) {
+        e.preventDefault()
+        docUndo.onRedo()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [docUndo])
+
   const helpTriggerRef = useRef<HTMLButtonElement>(null)
 
   return (
@@ -284,7 +329,7 @@ export function QuickAccessBar() {
       <nav className="flex items-center gap-0 h-8 px-3 text-small" aria-label="Main menu">
         <details className="relative group">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>File</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setNewDocumentModalOpen(true)} role="menuitem">New (Ctrl/Cmd+N)</button>
             <div className="border-t my-1" style={{ borderColor: 'var(--color-border-subtle)' }} />
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setLeftPanelOpen(true); setActiveDocument('repository'); const el = document.getElementById('projects-search') as HTMLInputElement | null; el?.focus(); }} role="menuitem">Open from repository</button>
@@ -298,13 +343,14 @@ export function QuickAccessBar() {
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Edit</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-48 panel-chrome p-2 shadow-lg" role="menu">
-            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Undo / Redo in editor toolbar</span>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50" disabled={!docUndo?.canUndo} onClick={() => docUndo?.onUndo()} role="menuitem">Undo (Ctrl/Cmd+Z)</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50" disabled={!docUndo?.canRedo} onClick={() => docUndo?.onRedo()} role="menuitem">Redo (Ctrl/Cmd+Shift+Z)</button>
           </div>
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>View</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-48 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-48 panel-chrome dropdown-menu" role="menu">
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={toggleLeftPanel} role="menuitem">Toggle left panel</button>
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={toggleRightPanel} role="menuitem">Toggle right panel</button>
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setKioskMode(!kioskMode); if (!kioskMode && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (kioskMode && document.exitFullscreen) document.exitFullscreen().catch(() => {}); }} role="menuitem">{kioskMode ? 'Exit fullscreen' : 'Fullscreen'}</button>
@@ -313,44 +359,44 @@ export function QuickAccessBar() {
         <span className="px-1" style={{ color: 'var(--color-text-muted)' }} aria-hidden>|</span>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Draft</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
             <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Draw lines, curves, boundary. Use Tools panel when a pattern is open.</span>
           </div>
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Detail</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
             <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Seam allowance, notches, grainline. Switch to base size in visual editor.</span>
           </div>
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Grade</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
             <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Grade rules in Inspector when a pattern is open.</span>
           </div>
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Layout</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { if (activeDocument?.type === 'visual' && activeDocument?.pattern) openDocument({ id: activeDocument.id, type: 'layout', name: activeDocument.name, pattern: activeDocument.pattern }); }} role="menuitem">Open layout for current pattern</button>
           </div>
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Export</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-print'))} role="menuitem">Print… (Ctrl/Cmd+P)</button>
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-export'))} role="menuitem">Export…</button>
           </div>
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Tools</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setBiasCalcOpen(true)} role="menuitem">Bias strip calculator</button>
           </div>
         </details>
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Help</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => openHelp()} role="menuitem">Help (?)</button>
             <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setHelpOpen(false); setTutorialOpen(true); }} role="menuitem">First pattern tutorial</button>
           </div>
@@ -385,7 +431,7 @@ export function QuickAccessBar() {
             Open
           </summary>
           <div
-            className="absolute z-50 mt-2 w-52 panel-chrome p-2"
+            className="absolute z-50 mt-2 w-52 panel-chrome dropdown-menu"
             style={{ background: 'var(--color-surface)' }}
             role="menu"
           >
@@ -457,7 +503,7 @@ export function QuickAccessBar() {
             Tools
           </summary>
           <div
-            className="absolute z-50 mt-2 w-52 panel-chrome p-2"
+            className="absolute z-50 mt-2 w-52 panel-chrome dropdown-menu"
             style={{ background: 'var(--color-surface)' }}
             role="menu"
           >
@@ -495,6 +541,15 @@ export function QuickAccessBar() {
           aria-label="Print"
         >
           Print
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-3 py-1.5 text-small"
+          title="Command palette (Ctrl/Cmd+K)"
+          onClick={() => setCommandPaletteOpen(true)}
+          aria-label="Command palette"
+        >
+          ⌘K
         </button>
         <button
           ref={helpTriggerRef}
@@ -640,8 +695,17 @@ export function QuickAccessBar() {
             setTemplateOpen(true)
             return
           }
+          if (type === 'block') {
+            setBlockModalOpen(true)
+            return
+          }
           newDocument(type)
         }}
+      />
+      <BlockTemplateModal
+        open={blockModalOpen}
+        onClose={() => setBlockModalOpen(false)}
+        createId={createId}
       />
       <TemplatePickerModal
         open={templateOpen}

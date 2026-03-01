@@ -18,27 +18,36 @@ export function Panel({ title, children, defaultCollapsed = false, side, helpTab
     <div
       className="panel-chrome flex flex-col shrink-0 overflow-hidden"
       style={{
-        width: collapsed ? 48 : 280,
-        minWidth: collapsed ? 48 : 280,
-        maxWidth: collapsed ? 48 : 360,
+        width: collapsed ? 'var(--space-8)' : 'var(--panel-width)',
+        minWidth: collapsed ? 'var(--space-8)' : 'var(--panel-width)',
+        maxWidth: collapsed ? 'var(--space-8)' : 'var(--panel-width-max)',
         transition: 'width 180ms ease-out, min-width 180ms ease-out, max-width 180ms ease-out',
       }}
     >
       <div
-        className="flex items-center justify-between h-10 px-3 border-b shrink-0"
+        className="flex items-center justify-between border-b shrink-0"
         style={{
+          height: 'var(--space-7)',
+          paddingLeft: 'var(--space-3)',
+          paddingRight: 'var(--space-3)',
           borderColor: 'var(--color-border-subtle)',
+          borderWidth: 'var(--border-width)',
         }}
       >
         <span className="text-panel-title truncate" style={{ color: 'var(--color-text)' }}>
           {title}
         </span>
-        <span className="flex items-center gap-1 shrink-0">
+        <span className="flex items-center shrink-0" style={{ gap: 'var(--space-1)' }}>
           {helpTab && !collapsed && (
             <button
               type="button"
               onClick={() => openHelp(helpTab)}
-              className="w-8 h-8 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 text-[var(--color-text-muted)] focus-outline"
+              className="flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline"
+              style={{
+                width: 'var(--space-6)',
+                height: 'var(--space-6)',
+                color: 'var(--color-text-muted)',
+              }}
               aria-label="Help for this panel"
               title="Help"
             >
@@ -48,7 +57,12 @@ export function Panel({ title, children, defaultCollapsed = false, side, helpTab
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="w-8 h-8 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 text-[var(--color-text-muted)] focus-outline"
+            className="flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline"
+            style={{
+              width: 'var(--space-6)',
+              height: 'var(--space-6)',
+              color: 'var(--color-text-muted)',
+            }}
             aria-label={collapsed ? `Expand ${title} panel` : `Collapse ${title} panel`}
             aria-expanded={!collapsed}
           >
@@ -66,7 +80,7 @@ export function Panel({ title, children, defaultCollapsed = false, side, helpTab
       </div>
       {!collapsed && (
         <div
-          className="flex-1 overflow-auto p-4"
+          className="flex-1 overflow-auto"
           style={{ padding: 'var(--panel-padding)' }}
         >
           {children}

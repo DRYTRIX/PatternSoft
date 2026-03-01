@@ -26,7 +26,8 @@ import { formatLengthMm, unitToMm, mmToUnit } from '../utils/units'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { useVisualSelection } from '../context/VisualSelectionContext'
 import { useVisualActions } from '../context/VisualActionsContext'
-import { useVisualEditor, VISUAL_TOOL_LABELS, type VisualTool } from '../context/VisualEditorContext'
+import { useVisualEditor, VISUAL_TOOL_LABELS, VISUAL_TOOLS_ORDER, type VisualTool } from '../context/VisualEditorContext'
+import { useEditorShell } from '../context/EditorShellContext'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
 import { visualThumbnailDataUrl } from '../services/thumbnail'
 import { defaultProjectPathForRecord } from '../services/workspace'
@@ -42,9 +43,11 @@ import { pointFromDistanceAngle, perpendicularFromSegment, bisectAnglePoint } fr
 import { arcIntersection } from '../services/compassTools'
 import { computeBoundRulesDeltaMm, createGradeRuleId, getBoundRuleIds } from '../services/gradingRules'
 import { pdfFirstPageToDataUrl } from '../services/pdfToImage'
-import { dartWedge } from '../services/pieceRendering'
+import { dartWedge, notchPath, notchLine } from '../services/pieceRendering'
 import { HeadsUpInput } from '../components/HeadsUpInput'
 import { GradeTable } from '../components/GradeTable'
+import { ToolButton } from '../components/AppShell/ToolButton'
+import type { ReactElement } from 'react'
 
 function eventToPatternCoords(e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>): { x: number; y: number } {
   const svg = e.currentTarget
@@ -110,6 +113,49 @@ const DEFAULT_PIECE_NAMES = ['Front', 'Back', 'Sleeve L', 'Sleeve R', 'Collar', 
 
 function suggestedPieceName(pieceCount: number): string {
   return DEFAULT_PIECE_NAMES[pieceCount % DEFAULT_PIECE_NAMES.length] || `Piece ${pieceCount + 1}`
+}
+
+const VISUAL_TOOL_ICONS: Record<VisualTool, () => ReactElement> = {
+  select: IconSelect,
+  addPoint: IconAddPoint,
+  curve: IconCurve,
+  grainline: IconGrainline,
+  notch: IconNotch,
+  measure: IconMeasure,
+  annotate: IconAnnotate,
+  rectangle: IconRectangle,
+  line: IconLine,
+  offset: IconOffset,
+  constrainedPoint: IconConstrained,
+  perpendicular: IconPerpendicular,
+  bisect: IconBisect,
+  compass: IconCompass,
+  dart: IconDart,
+}
+
+const VISUAL_TOOL_SHORTCUTS: Partial<Record<VisualTool, string>> = {
+  select: 'V',
+  addPoint: 'A',
+  curve: 'C',
+  grainline: 'G',
+  notch: 'N',
+  measure: 'M',
+  annotate: 'T',
+  rectangle: 'R',
+  line: 'L',
+  offset: 'O',
+  constrainedPoint: 'D',
+}
+
+/** Optional custom tooltips (override default "Label (Key)") */
+const VISUAL_TOOL_TITLES: Partial<Record<VisualTool, string>> = {
+  rectangle: 'Rectangle (R) — drag to draw',
+  line: 'Line (L) — drag to draw',
+  offset: 'Offset (O) — set seam allowance in Inspector',
+  perpendicular: 'Perpendicular — select segment first (no shortcut)',
+  bisect: 'Bisect — select vertex first (no shortcut)',
+  compass: 'Compass — click center, enter radius (no shortcut)',
+  dart: 'Dart — click segment, enter width and length (no shortcut)',
 }
 
 interface VisualViewProps {
@@ -300,10 +346,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   )
 
   const { setActions } = useVisualActions()
-  useEffect(() => {
-    setActions({ setPiece, piece, pieces })
-    return () => setActions(null)
-  }, [setActions, setPiece, piece, pieces])
+  const { inEditorShell } = useEditorShell()
 
   const selectedFabricId = useMemo(() => {
     const mat = (piece.appearance?.material ?? '').trim()
@@ -518,6 +561,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     const onRequestExport = () => setExportOpen(true)
     window.addEventListener('patternsoft-request-export', onRequestExport)
     return () => window.removeEventListener('patternsoft-request-export', onRequestExport)
+  }, [])
+
+  useEffect(() => {
+    const onToggleSnap = () => setSnapToGrid((s) => !s)
+    window.addEventListener('patternsoft-toggle-snap', onToggleSnap)
+    return () => window.removeEventListener('patternsoft-toggle-snap', onToggleSnap)
   }, [])
 
   useEffect(() => {
@@ -1759,7 +1808,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             pushSnapshot(pieces, grading)
             setPiece((p) => ({
               ...p,
-              notches: [...(p.notches ?? []), { id, pointId: a0.id, t: seg.t, side }],
+              notches: [...(p.notches ?? []), { id, pointId: a0.id, t: seg.t, side, type: 'v', depthMm: 5 }],
             }))
             setSelectedNotchId(id)
             setMessage('Notch added.', 1200)
@@ -1961,8 +2010,35 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       }
 
       if (dragging && isEditingBase && dragMultiRef.current) {
-        const dx = x - dragMultiRef.current.start.x
-        const dy = y - dragMultiRef.current.start.y
+        const start = dragMultiRef.current.start
+        const rawDx = x - start.x
+        const rawDy = y - start.y
+        let dx = rawDx
+        let dy = rawDy
+        if (snapToPoints) {
+          const current = { x: start.x + rawDx, y: start.y + rawDy }
+          const snapped = applySnap(
+            current,
+            pieces,
+            {
+              maxDistanceMm: snapRadiusMm,
+              gridMm: snapToGrid ? snapGrid : undefined,
+              enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']),
+              excludePointId: null,
+            }
+          )
+          dx = snapped.x - start.x
+          dy = snapped.y - start.y
+          setSnapIndicator(snapped.snap?.point ?? null)
+        } else {
+          if (snapToGrid) {
+            const snappedX = Math.round((start.x + rawDx) / snapGrid) * snapGrid
+            const snappedY = Math.round((start.y + rawDy) / snapGrid) * snapGrid
+            dx = snappedX - start.x
+            dy = snappedY - start.y
+          }
+          setSnapIndicator(null)
+        }
         setPiece((p) => ({
           ...p,
           points: p.points.map((pt) => {
@@ -1991,9 +2067,28 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       if (draggingHandle && selectedPointId) {
         const pt = piece.points.find((p) => p.id === selectedPointId)
         if (pt?.curve) {
+          let hx = x
+          let hy = y
+          if (snapToPoints) {
+            const snapped = applySnap(
+              { x, y },
+              pieces,
+              {
+                maxDistanceMm: snapRadiusMm,
+                gridMm: snapToGrid ? snapGrid : undefined,
+                enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']),
+                excludePointId: null,
+              }
+            )
+            hx = snapped.x
+            hy = snapped.y
+            setSnapIndicator(snapped.snap?.point ?? null)
+          } else {
+            setSnapIndicator(null)
+          }
           setPointCurve(selectedPointId, {
-            in: draggingHandle === 'in' ? { x, y } : pt.curve.in,
-            out: draggingHandle === 'out' ? { x, y } : pt.curve.out,
+            in: draggingHandle === 'in' ? { x: hx, y: hy } : pt.curve.in,
+            out: draggingHandle === 'out' ? { x: hx, y: hy } : pt.curve.out,
           })
         }
         return
@@ -2305,6 +2400,36 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     [grading, isEditingBase, piece.points, pieces, pushSnapshot, selectedPointId, selectedPointIds, setPiece]
   )
 
+  const focusPiece = useCallback(
+    (pieceId: string, options?: { segmentIndex?: number; pointId?: string }) => {
+      const idx = pieces.findIndex((p) => p.id === pieceId)
+      if (idx < 0) return
+      setActivePieceIndex(idx)
+      const p = pieces[idx]
+      setSelection({
+        piece: p,
+        selectedPointIds: options?.pointId ? [options.pointId] : [],
+        selectedSegmentIndex: options?.segmentIndex ?? null,
+        selectedNotchIds: [],
+        selectedGrainlinePieceId: null,
+        selectedInternalPathId: null,
+      })
+    },
+    [pieces, setActivePieceIndex, setSelection]
+  )
+
+  useEffect(() => {
+    setActions({
+      setPiece,
+      piece,
+      pieces,
+      moveSelectionBy: nudgePoints,
+      rotateSelection,
+      focusPiece,
+    })
+    return () => setActions(null)
+  }, [setActions, setPiece, piece, pieces, nudgePoints, rotateSelection, focusPiece])
+
   const rotateActivePiece = useCallback((angleDeg: number) => {
     if (!isEditingBase) return
     if (!piece || piece.points.length < 2) return
@@ -2381,7 +2506,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   }, [grading, isEditingBase, piece, pieces, pushSnapshot, setMessage, setPiece])
 
   return (
-    <div className="flex flex-col gap-4 h-full min-h-0">
+    <div className="flex flex-col h-full min-h-0" style={{ gap: 'var(--space-4)' }}>
       <HeadsUpInput
         x={headsUpScreenPos?.x ?? 0}
         y={headsUpScreenPos?.y ?? 0}
@@ -2390,9 +2515,113 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         onSubmit={commitLineFromHeadsUp}
         onCancel={() => { setLineDraft(null); setHeadsUpScreenPos(null) }}
       />
-      <div className="flex flex-wrap items-center gap-4 shrink-0">
-        <span className="text-panel-title">Visual pattern editor</span>
-        <div className="flex items-center gap-2" role="group" aria-label="History">
+      <div className="flex flex-wrap items-center shrink-0" style={{ gap: 'var(--space-4)', minHeight: 'var(--space-7)' }}>
+        {inEditorShell ? (
+          <>
+            <span className="text-panel-title" style={{ color: 'var(--color-text)' }}>Visual editor</span>
+            <span className="flex items-center shrink-0" style={{ gap: 'var(--space-1)' }}>
+              <button
+                type="button"
+                className="rounded text-xs font-medium shrink-0 focus-outline"
+                style={{
+                  padding: 'var(--space-1) var(--space-2)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: canvasViewMode === 'draft' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+                  color: canvasViewMode === 'draft' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+                }}
+                title="Draft mode"
+                onClick={() => setCanvasViewMode('draft')}
+              >
+                Draft
+              </button>
+              <button
+                type="button"
+                className="rounded text-xs font-medium shrink-0 focus-outline"
+                style={{
+                  padding: 'var(--space-1) var(--space-2)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: canvasViewMode === 'detail' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+                  color: canvasViewMode === 'detail' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+                }}
+                title="Detail mode"
+                onClick={() => setCanvasViewMode('detail')}
+              >
+                Detail
+              </button>
+              <button
+                type="button"
+                className="rounded text-xs font-medium shrink-0 focus-outline"
+                style={{
+                  padding: 'var(--space-1) var(--space-2)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: canvasViewMode === 'grade' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+                  color: canvasViewMode === 'grade' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+                }}
+                title="Grade mode"
+                onClick={() => setCanvasViewMode('grade')}
+              >
+                Grade
+              </button>
+            </span>
+            <label className="text-small font-medium">View size</label>
+            <select
+              value={viewSize}
+              onChange={(e) => setViewSize(e.target.value)}
+              className="input-base px-3 py-2 text-small"
+            >
+              {grading.sizes.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <details className="relative">
+              <summary className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer">Actions</summary>
+              <div className="absolute left-0 top-full z-50 mt-1 w-52 panel-chrome dropdown-menu" role="menu">
+                <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { const result = validateForProduction(pieces, grading); setValidationResult(result); setValidateOpen(true); }} role="menuitem">Validate…</button>
+                <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={!isEditingBase} onClick={() => { setActiveTool('addPoint'); addPoint(); }} role="menuitem">Add point</button>
+                <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setExportOpen(true)} role="menuitem">Export…</button>
+                <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { const printable = pieces.filter((p) => isPieceVisible(p)); if (!printable.some((p) => p.points.length > 0)) { setMessage('Nothing to print yet.', 3000); return }; setPrintOpen(true); }} role="menuitem">Print…</button>
+                <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { const usable = pieces.filter((p) => isPieceVisible(p)).filter((p) => (p.points?.length ?? 0) >= 3); if (!usable.length) { setMessage('Nothing to preview in 3D yet.', 3000); return }; setPreview3dOpen(true); }} role="menuitem">3D…</button>
+                {openedPattern?.id && (
+                  <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { const layoutRecord = openedPattern && { ...openedPattern, visual: { pieces, grading } }; openDocument({ id: `layout-${openedPattern.id}-${Date.now()}`, type: 'layout', name: `${openedPattern.name ?? 'Pattern'} (layout)`, pattern: layoutRecord ?? openedPattern }); setMessage('Opened in layout view.', 3000); }} role="menuitem">Send to Layout</button>
+                )}
+              </div>
+            </details>
+            <label className="btn-secondary px-3 py-1.5 text-small cursor-pointer">
+              Import SVG
+              <input
+                type="file"
+                accept=".svg"
+                className="sr-only"
+                aria-label="Import SVG"
+                onChange={(e) => {
+                  setImportError(null)
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  const reader = new FileReader()
+                  reader.onload = () => {
+                    const text = reader.result as string
+                    const imported = svgStringToPieces(text)
+                    if (imported.length === 0 || imported.every((p) => p.points.length === 0)) {
+                      setImportError('No paths found in SVG.')
+                      return
+                    }
+                    pushSnapshot(pieces, grading)
+                    setPieces(imported)
+                    setActivePieceIndex(0)
+                    setSelectedPointId(null)
+                  }
+                  reader.readAsText(file)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            <button type="button" onClick={() => setSnapToGrid((s) => !s)} className="px-3 py-2 text-small border-b-2 -mb-0.5" style={{ borderColor: snapToGrid ? 'var(--color-accent)' : 'transparent', color: snapToGrid ? 'var(--color-accent)' : 'var(--color-text-muted)' }} title="Snap to grid">Snap</button>
+            <button type="button" onClick={() => setSnapToPoints((s) => !s)} className="px-3 py-2 text-small border-b-2 -mb-0.5" style={{ borderColor: snapToPoints ? 'var(--color-accent)' : 'transparent', color: snapToPoints ? 'var(--color-accent)' : 'var(--color-text-muted)' }} title="Snap to points">Pts</button>
+          </>
+        ) : (
+        <>
+        <span className="text-panel-title" style={{ color: 'var(--color-text)' }}>Visual pattern editor</span>
+        <div className="flex items-center" style={{ gap: 'var(--space-2)' }} role="group" aria-label="History">
           <button
             type="button"
             className="btn-secondary px-3 py-1.5 text-small disabled:opacity-50"
@@ -2424,12 +2653,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
-        <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
-        <span className="flex items-center gap-1">
+        <span className="shrink-0 w-px bg-[var(--color-border)]" style={{ height: 'var(--space-5)' }} aria-hidden />
+        <span className="flex items-center shrink-0" style={{ gap: 'var(--space-1)' }}>
           <button
             type="button"
-            className="px-2 py-1 rounded text-xs font-medium shrink-0 focus-outline"
+            className="rounded text-xs font-medium shrink-0 focus-outline"
             style={{
+              padding: 'var(--space-1) var(--space-2)',
+              borderRadius: 'var(--radius-sm)',
               background: canvasViewMode === 'draft' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
               color: canvasViewMode === 'draft' ? 'var(--color-accent)' : 'var(--color-text-muted)',
             }}
@@ -2440,8 +2671,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           </button>
           <button
             type="button"
-            className="px-2 py-1 rounded text-xs font-medium shrink-0 focus-outline"
+            className="rounded text-xs font-medium shrink-0 focus-outline"
             style={{
+              padding: 'var(--space-1) var(--space-2)',
+              borderRadius: 'var(--radius-sm)',
               background: canvasViewMode === 'detail' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
               color: canvasViewMode === 'detail' ? 'var(--color-accent)' : 'var(--color-text-muted)',
             }}
@@ -2452,8 +2685,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           </button>
           <button
             type="button"
-            className="px-2 py-1 rounded text-xs font-medium shrink-0 focus-outline"
+            className="rounded text-xs font-medium shrink-0 focus-outline"
             style={{
+              padding: 'var(--space-1) var(--space-2)',
+              borderRadius: 'var(--radius-sm)',
               background: canvasViewMode === 'grade' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
               color: canvasViewMode === 'grade' ? 'var(--color-accent)' : 'var(--color-text-muted)',
             }}
@@ -2464,216 +2699,29 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           </button>
         </span>
         <div className="flex items-center gap-0 border-b-2 border-transparent" style={{ borderColor: 'var(--color-border-subtle)' }} role="toolbar" aria-label="Draft tools">
-          <button
-            type="button"
-            onClick={() => setActiveTool('select')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'select' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'select' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'select'}
-            title="Select (V)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconSelect /></span>
-            Select
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('addPoint')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'addPoint' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'addPoint' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'addPoint'}
-            title="Add point (A)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconAddPoint /></span>
-            Add point
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('curve')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'curve' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'curve' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'curve'}
-            title="Curve (C)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconCurve /></span>
-            Curve
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('grainline')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'grainline' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'grainline' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'grainline'}
-            title="Grainline tool (G)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconGrainline /></span>
-            Grainline
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('notch')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'notch' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'notch' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'notch'}
-            title="Notch tool (N)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconNotch /></span>
-            Notch
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('measure')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'measure' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'measure' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'measure'}
-            title="Measure tool (M)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconMeasure /></span>
-            Measure
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('annotate')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'annotate' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'annotate' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'annotate'}
-            title="Annotate (T)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconAnnotate /></span>
-            Annotate
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('rectangle')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'rectangle' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'rectangle' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'rectangle'}
-            title="Rectangle (R) — drag to draw"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconRectangle /></span>
-            Rectangle
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('line')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'line' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'line' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'line'}
-            title="Line (L) — drag to draw"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconLine /></span>
-            Line
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('offset')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'offset' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'offset' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'offset'}
-            title="Offset / Seam allowance (O) — set in Inspector"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconOffset /></span>
-            Offset
-          </button>
-          <button
-            type="button"
-            onClick={() => { setActiveTool('constrainedPoint'); setConstrainedRefPoint(null); }}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'constrainedPoint' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'constrainedPoint' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'constrainedPoint'}
-            title="Distance + angle (D)"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconConstrained /></span>
-            Dist+Angle
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('perpendicular')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'perpendicular' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'perpendicular' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'perpendicular'}
-            title="Perpendicular — select segment first"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconPerpendicular /></span>
-            Perp
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('bisect')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'bisect' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'bisect' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'bisect'}
-            title="Bisect angle — select vertex first"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconBisect /></span>
-            Bisect
-          </button>
-          <button
-            type="button"
-            onClick={() => { setActiveTool('compass'); setCompassState(null); }}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'compass' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'compass' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'compass'}
-            title="Compass — click center, enter radius"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconCompass /></span>
-            Compass
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTool('dart')}
-            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
-            style={{
-              borderColor: activeTool === 'dart' ? 'var(--color-accent)' : 'transparent',
-              color: activeTool === 'dart' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-            }}
-            aria-pressed={activeTool === 'dart'}
-            title="Dart — click segment, enter width and length"
-          >
-            <span className="shrink-0" style={{ color: 'inherit' }}><IconDart /></span>
-            Dart
-          </button>
+          {VISUAL_TOOLS_ORDER.map((tool) => {
+            const IconComponent = VISUAL_TOOL_ICONS[tool]
+            const shortcut = VISUAL_TOOL_SHORTCUTS[tool]
+            const customTitle = VISUAL_TOOL_TITLES[tool]
+            const onClick =
+              tool === 'constrainedPoint'
+                ? () => { setActiveTool('constrainedPoint'); setConstrainedRefPoint(null) }
+                : tool === 'compass'
+                  ? () => { setActiveTool('compass'); setCompassState(null) }
+                  : () => setActiveTool(tool)
+            return (
+              <ToolButton
+                key={tool}
+                icon={IconComponent ? <IconComponent /> : null}
+                label={VISUAL_TOOL_LABELS[tool]}
+                shortcut={shortcut}
+                title={customTitle}
+                pressed={activeTool === tool}
+                onClick={onClick}
+                variant="horizontal"
+              />
+            )
+          })}
         </div>
         <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
         <label className="text-small font-medium">View size</label>
@@ -3006,6 +3054,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               : 'Active layer is locked.'}
           </span>
         )}
+        </>
+        )}
       </div>
       {importError && (
         <div className="rounded px-4 py-2 text-small shrink-0" style={{ background: 'var(--color-warning)', color: 'var(--color-ink)' }}>
@@ -3013,17 +3063,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         </div>
       )}
 
-      <div className="flex gap-4 flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0" style={{ gap: 'var(--space-4)' }}>
         <div className="flex-[0_0_70%] min-w-0 min-h-0 flex flex-col overflow-hidden">
           <CanvasErrorBoundary fallbackTitle="Canvas error">
             <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden relative">
             <div
-              className="absolute top-2 left-2 z-10 px-3 py-1.5 rounded text-sm font-medium pointer-events-none"
+              className="absolute z-10 text-sm font-medium pointer-events-none"
               style={{
+                top: 'var(--space-2)',
+                left: 'var(--space-2)',
+                padding: 'var(--space-1) var(--space-2)',
+                borderRadius: 'var(--radius-sm)',
                 background: 'var(--color-surface-elevated)',
                 color: 'var(--color-text)',
-                border: '1px solid var(--color-border-subtle)',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+                border: 'var(--border-width) solid var(--color-border-subtle)',
+                boxShadow: 'var(--shadow-sm)',
               }}
               aria-live="polite"
             >
@@ -3183,52 +3237,34 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     )
                   })}
                   {(gp.notches ?? []).map((notch) => {
-                    const pts = gp.points
-                    const n = pts.length
-                    const segCount = gp.closed ? n : n - 1
-                    const i = pts.findIndex((p) => p.id === notch.pointId)
-                    if (i < 0 || i >= segCount) return null
-                    const a = pts[i]
-                    const b = pts[(i + 1) % n]
-                    const t = clamp01(notch.t)
-                    const useCurve = !!a.curve?.out && !!b.curve?.in
-                    const at = (() => {
-                      if (useCurve && a.curve && b.curve) {
-                        const ac = a.curve
-                        const bc = b.curve
-                        return (tt: number) => cubicAt(
-                          { x: a.x, y: a.y },
-                          { x: ac.out.x, y: ac.out.y },
-                          { x: bc.in.x, y: bc.in.y },
-                          { x: b.x, y: b.y },
-                          clamp01(tt)
-                        )
-                      }
-                      return (tt: number) => lerpPt({ x: a.x, y: a.y }, { x: b.x, y: b.y }, clamp01(tt))
-                    })()
-                    const p = at(t)
-                    const p2 = at(Math.min(1, t + 0.02))
-                    const tx = p2.x - p.x
-                    const ty = p2.y - p.y
-                    const tl = Math.hypot(tx, ty) || 1
-                    const ux = tx / tl
-                    const uy = ty / tl
-                    const nLeft = { x: -uy, y: ux }
-                    const nRight = { x: uy, y: -ux }
-                    const nn = (notch.side === 'left' ? nLeft : nRight)
-                    const lenMm = 10
-                    const a1 = { x: p.x + nn.x * 2, y: p.y + nn.y * 2 }
-                    const b1 = { x: p.x + nn.x * lenMm, y: p.y + nn.y * lenMm }
+                    const pathD = notchPath(gp, notch)
                     const isSel = idx === activePieceIndex && selectedNotchId === notch.id
                     const isHovered = idx === activePieceIndex && hoveredNotchId === notch.id
+                    const stroke = isSel ? 'var(--color-accent)' : isHovered ? 'var(--color-accent)' : 'var(--pattern-notch)'
+                    if (pathD) {
+                      return (
+                        <path
+                          key={notch.id}
+                          d={pathD}
+                          fill="none"
+                          stroke={stroke}
+                          strokeWidth={isSel ? 2.5 : isHovered ? 2 : 1.5}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          style={{ cursor: idx === activePieceIndex ? 'pointer' : 'default' }}
+                        />
+                      )
+                    }
+                    const seg = notchLine(gp, notch)
+                    if (!seg) return null
                     return (
                       <line
                         key={notch.id}
-                        x1={a1.x}
-                        y1={a1.y}
-                        x2={b1.x}
-                        y2={b1.y}
-                        stroke={isSel ? 'var(--color-accent)' : isHovered ? 'var(--color-accent)' : 'var(--pattern-notch)'}
+                        x1={seg.a.x}
+                        y1={seg.a.y}
+                        x2={seg.b.x}
+                        y2={seg.b.y}
+                        stroke={stroke}
                         strokeWidth={isSel ? 2.5 : isHovered ? 2 : 1.5}
                         strokeLinecap="round"
                         style={{ cursor: idx === activePieceIndex ? 'pointer' : 'default' }}
@@ -4298,7 +4334,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   type="button"
                   className="btn-secondary px-2 py-1 text-small"
                   onClick={() => setActiveTool('grainline')}
-                  title="Grainline tool (G)"
+                  title="Grainline (G)"
                 >
                   Set grainline
                 </button>
@@ -4306,7 +4342,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   type="button"
                   className="btn-secondary px-2 py-1 text-small"
                   onClick={() => setActiveTool('notch')}
-                  title="Notch tool (N)"
+                  title="Notch (N)"
                 >
                   Add notch
                 </button>
@@ -4405,7 +4441,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         pushSnapshot(pieces, grading)
                         setPiece((p) => ({
                           ...p,
-                          notches: [...(p.notches ?? []), { id, pointId: a0.id, t, side: 'left' }],
+                          notches: [...(p.notches ?? []), { id, pointId: a0.id, t, side: 'left', type: 'v', depthMm: 5 }],
                         }))
                         setNotchAtDistanceMm('')
                         setMessage('Notch added.', 1200)
@@ -5116,7 +5152,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         if (issue.pieceId) {
                           const piece = pieces.find((p) => p.id === issue.pieceId)
                           if (piece) {
-                            setSelection({ piece, selectedPointIds: [], selectedSegmentIndex: null, selectedNotchIds: [], selectedGrainlinePieceId: null, selectedInternalPathId: null })
+                            setSelection({
+                              piece,
+                              selectedPointIds: issue.targetId ? [issue.targetId] : [],
+                              selectedSegmentIndex: issue.segmentIndex ?? null,
+                              selectedNotchIds: [],
+                              selectedGrainlinePieceId: null,
+                              selectedInternalPathId: null,
+                            })
                             const idx = pieces.indexOf(piece)
                             if (idx >= 0) setActivePieceIndex(idx)
                           }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PatternRecord } from '../services/repository'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { EmptyState } from '../components/EmptyState'
 import {
   listPatterns,
   removePattern,
@@ -14,6 +15,7 @@ import {
 } from '../services/repository'
 import { useSettings } from '../context/SettingsContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
+import { useRecentDocuments } from '../hooks/useRecentDocuments'
 import { generateThumbnailForRecord } from '../services/thumbnailRefresh'
 import { exportBulkPatterns } from '../services/bundle'
 import { tauriWriteBinaryFile } from '../services/tauriBinary'
@@ -181,6 +183,12 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
     }
   }
 
+  const { recent } = useRecentDocuments()
+  const recentPatterns = useMemo(() => {
+    const byId = new Map(patterns.map((p) => [p.id, p]))
+    return recent.map((e) => byId.get(e.id)).filter((p): p is PatternRecord => p != null)
+  }, [recent, patterns])
+
   const filtered = searchPatterns(patterns, search).filter((p) => {
     if (folderFilter === 'All') return true
     return (p.folderPath ?? '').trim() === folderFilter
@@ -196,21 +204,23 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
   }, [search, folderFilter, settings.repositorySort])
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden">
-      <h2 className="text-window-title mb-4">Repository</h2>
-      <div className="flex items-center gap-4 mb-4">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden" style={{ gap: 'var(--space-4)' }}>
+      <h2 className="text-window-title" style={{ color: 'var(--color-text)', marginBottom: 0 }}>Repository</h2>
+      <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-4)' }}>
         <input
           type="search"
           placeholder="Search patterns..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="input-base flex-1 max-w-sm px-3 py-2 text-small"
+          className="input-base flex-1 min-w-0 max-w-sm px-3 py-2 text-small focus-outline"
+          style={{ maxWidth: 320 }}
           aria-label="Search patterns"
+          id="projects-search"
         />
         <select
           value={folderFilter}
           onChange={(e) => setFolderFilter(e.target.value)}
-          className="input-base px-3 py-2 text-small"
+          className="input-base px-3 py-2 text-small focus-outline"
           aria-label="Folder filter"
           title="Filter by folder"
         >
@@ -224,13 +234,46 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
           type="button"
           onClick={() => setShowAdd(true)}
           className="btn-primary px-4 py-2 text-small"
+          aria-label="Add new pattern"
         >
           Add pattern
         </button>
       </div>
 
+      {recentPatterns.length > 0 && (
+        <section className="panel-chrome" style={{ padding: 'var(--space-4)' }} aria-label="Recent">
+          <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Recent</h3>
+          <div className="flex flex-wrap gap-2">
+            {recentPatterns.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onOpenPattern?.(p)}
+                className="btn-secondary px-3 py-2 text-small"
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="panel-chrome" style={{ padding: 'var(--space-4)' }} aria-label="Templates">
+        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Templates</h3>
+        <p className="text-small mb-3" style={{ color: 'var(--color-text-muted)' }}>
+          Start from a block or garment template (visual editor).
+        </p>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-open-template-picker'))}
+          className="btn-secondary px-3 py-2 text-small"
+        >
+          New from template…
+        </button>
+      </section>
+
       {selectedIds.size > 0 && (
-        <div className="mb-4 panel-chrome p-3 flex flex-wrap items-center gap-2">
+        <div className="panel-chrome flex flex-wrap items-center focus-outline" style={{ padding: 'var(--space-3)', gap: 'var(--space-2)' }}>
           <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Selected: {selectedIds.size}
           </span>
@@ -313,15 +356,15 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
       )}
 
       {error && (
-        <div className="mb-4 panel-chrome px-4 py-2 text-small" style={{ color: 'var(--color-error)' }}>
+        <div className="panel-chrome text-small" style={{ padding: 'var(--space-3) var(--space-4)', color: 'var(--color-error)' }} role="alert">
           {error}
         </div>
       )}
 
       {showAdd && (
-        <div className="mb-4 panel-chrome p-4">
-          <h3 className="text-panel-title mb-2">New pattern</h3>
-          <div className="flex flex-col gap-2 mb-3">
+        <div className="panel-chrome" style={{ padding: 'var(--space-4)' }}>
+          <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>New pattern</h3>
+          <div className="flex flex-col" style={{ gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
             <label className="block text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>
               Pattern name
             </label>
@@ -330,9 +373,11 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
               placeholder="Pattern name"
               value={newName}
               onChange={(e) => { setNewName(e.target.value); setAddNameError(false) }}
-              className={`input-base px-3 py-2 text-small w-48 ${addNameError ? 'error' : ''}`}
+              className={`input-base px-3 py-2 text-small focus-outline ${addNameError ? 'error' : ''}`}
+              style={{ width: 192 }}
               aria-invalid={addNameError}
               aria-describedby={addNameError ? 'new-pattern-name-error' : undefined}
+              aria-label="Pattern name"
             />
             {addNameError && (
               <p id="new-pattern-name-error" className="text-small" style={{ color: 'var(--color-error)' }}>
@@ -347,18 +392,20 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
               placeholder="e.g. Womens/Tops"
               value={newFolder}
               onChange={(e) => setNewFolder(e.target.value)}
-              className="input-base px-3 py-2 text-small w-72"
+              className="input-base px-3 py-2 text-small focus-outline"
+              style={{ width: 288 }}
               aria-label="New pattern folder"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
+            <label className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }} htmlFor="new-pattern-type">
               Type
             </label>
             <select
+              id="new-pattern-type"
               value={newType}
               onChange={(e) => setNewType(e.target.value as 'parametric' | 'visual' | 'formula')}
-              className="input-base px-3 py-2 text-small"
+              className="input-base px-3 py-2 text-small focus-outline"
               aria-label="Pattern type"
             >
               <option value="parametric">Parametric</option>
@@ -381,41 +428,28 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
 
       <div className="flex-1 min-h-0 overflow-auto">
         {loading ? (
-          <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>Loading…</p>
+          <div style={{ padding: 'var(--space-6)' }} role="status" aria-live="polite">
+            <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>Loading…</p>
+          </div>
         ) : sorted.length === 0 ? (
           patterns.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-6 py-12 px-4 text-center">
-              <h3 className="text-panel-title" style={{ fontSize: '1.125rem' }}>No patterns yet</h3>
-              <p className="text-small max-w-sm" style={{ color: 'var(--color-text-muted)' }}>
-                Create a new pattern, open one from a file, or try a sample project to get started.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  className="btn-primary px-4 py-2 text-small"
-                  onClick={() => onAddPattern?.()}
-                >
-                  Add pattern
-                </button>
-                {onTrySample && (
-                  <button
-                    type="button"
-                    className="btn-secondary px-4 py-2 text-small"
-                    onClick={() => onTrySample()}
-                  >
-                    Try a sample project
-                  </button>
-                )}
-              </div>
-            </div>
+            <EmptyState
+              title="No patterns yet"
+              description="Create a new pattern, open one from a file, or try a sample project to get started."
+              action={{ label: 'Add pattern', onClick: () => onAddPattern?.() }}
+              secondaryAction={onTrySample ? { label: 'Try a sample project', onClick: () => onTrySample() } : undefined}
+            />
           ) : (
-            <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>No patterns match your search.</p>
+            <EmptyState
+              compact
+              title="No patterns match your search."
+            />
           )
         ) : (
           <>
-          <ul className="space-y-2">
+          <ul className="list-none p-0 m-0 flex flex-col" style={{ gap: 'var(--space-2)' }}>
             {visibleSorted.map((p) => (
-              <li key={p.id} className="panel-chrome px-4 py-3">
+              <li key={p.id} className="panel-chrome" style={{ padding: 'var(--space-3) var(--space-4)' }}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex items-start gap-3">
                     <div

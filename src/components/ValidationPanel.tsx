@@ -1,15 +1,21 @@
-import type { ValidationResult } from '../services/validation'
+import type { ValidationResult, ValidationIssue } from '../services/validation'
 
 interface ValidationPanelProps {
   result: ValidationResult | null
   onValidate?: () => void
   /** When set, show a button that runs validation (e.g. from parent). */
   showValidateButton?: boolean
+  /** When set, issue rows are clickable and call this with the issue (jump to issue). */
+  onJumpToIssue?: (issue: ValidationIssue) => void
 }
 
-export function ValidationPanel({ result, onValidate, showValidateButton = true }: ValidationPanelProps) {
+export function ValidationPanel({ result, onValidate, showValidateButton = true, onJumpToIssue }: ValidationPanelProps) {
   const errors = result?.issues.filter((i) => i.severity === 'error') ?? []
   const warnings = result?.issues.filter((i) => i.severity === 'warning') ?? []
+
+  const handleIssueClick = (issue: ValidationIssue) => {
+    if (issue.pieceId && onJumpToIssue) onJumpToIssue(issue)
+  }
 
   return (
     <div className="panel-chrome p-3 space-y-2">
@@ -34,14 +40,38 @@ export function ValidationPanel({ result, onValidate, showValidateButton = true 
       ) : (
         <ul className="space-y-1.5 text-small">
           {errors.map((issue) => (
-            <li key={`${issue.pieceId ?? ''}-${issue.code}-${issue.message}`} className="flex items-start gap-2">
+            <li
+              key={`${issue.pieceId ?? ''}-${issue.code}-${issue.message}`}
+              className={`flex items-start gap-2 ${issue.pieceId && onJumpToIssue ? 'cursor-pointer hover:underline' : ''}`}
+              role={issue.pieceId && onJumpToIssue ? 'button' : undefined}
+              tabIndex={issue.pieceId && onJumpToIssue ? 0 : undefined}
+              onClick={() => handleIssueClick(issue)}
+              onKeyDown={(e) => {
+                if (issue.pieceId && onJumpToIssue && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault()
+                  handleIssueClick(issue)
+                }
+              }}
+            >
               <span className="shrink-0 font-medium" style={{ color: 'var(--color-error)' }}>Error:</span>
               <span>{issue.message}</span>
               {issue.pieceId && <span className="font-mono text-xs" style={{ color: 'var(--color-text-muted)' }}>{issue.pieceId.slice(0, 8)}…</span>}
             </li>
           ))}
           {warnings.map((issue) => (
-            <li key={`${issue.pieceId ?? ''}-${issue.code}-${issue.message}`} className="flex items-start gap-2">
+            <li
+              key={`${issue.pieceId ?? ''}-${issue.code}-${issue.message}`}
+              className={`flex items-start gap-2 ${issue.pieceId && onJumpToIssue ? 'cursor-pointer hover:underline' : ''}`}
+              role={issue.pieceId && onJumpToIssue ? 'button' : undefined}
+              tabIndex={issue.pieceId && onJumpToIssue ? 0 : undefined}
+              onClick={() => handleIssueClick(issue)}
+              onKeyDown={(e) => {
+                if (issue.pieceId && onJumpToIssue && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault()
+                  handleIssueClick(issue)
+                }
+              }}
+            >
               <span className="shrink-0 font-medium" style={{ color: 'var(--color-warning)' }}>Warning:</span>
               <span>{issue.message}</span>
               {issue.pieceId && <span className="font-mono text-xs" style={{ color: 'var(--color-text-muted)' }}>{issue.pieceId.slice(0, 8)}…</span>}

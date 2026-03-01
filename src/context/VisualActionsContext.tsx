@@ -1,10 +1,21 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { PatternPiece } from '../types/visual'
 
+export interface FocusPieceOptions {
+  segmentIndex?: number
+  pointId?: string
+}
+
 export interface VisualActions {
   setPiece: (updater: PatternPiece | ((prev: PatternPiece) => PatternPiece)) => void
   piece: PatternPiece
   pieces: PatternPiece[]
+  /** Move selected points by (dx, dy) in mm; pushes undo snapshot. */
+  moveSelectionBy: (dx: number, dy: number) => void
+  /** Rotate selected points (2+) by angle in degrees about their centroid; pushes undo snapshot. */
+  rotateSelection: (angleDeg: number) => void
+  /** Focus a piece by id (e.g. jump to validation issue); optionally select segment or point. */
+  focusPiece: (pieceId: string, options?: FocusPieceOptions) => void
 }
 
 const VisualActionsContext = createContext<{
