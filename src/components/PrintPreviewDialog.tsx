@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { GradingTable, PatternPiece } from '../types/visual'
 import { buildPrintSvgFromPieces, buildTiledPrintSvgsFromPieces, printPatternFromPieces, printPatternTiledFromPieces } from '../services/printPattern'
 import { DEFAULT_EXPORT_PRINT_OPTIONS } from '../services/exportPrintOptions'
+import { DialogShell } from './DialogShell'
 
 export function PrintPreviewDialog({
   open,
@@ -31,37 +32,10 @@ export function PrintPreviewDialog({
   const [includeNotches, setIncludeNotches] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
   const [includePieceLabels, setIncludePieceLabels] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
   const [includeCutLines, setIncludeCutLines] = useState<boolean>(false)
+  const [includeRegistrationMarks, setIncludeRegistrationMarks] = useState<boolean>(true)
+  const [includeTilePieceLabels, setIncludeTilePieceLabels] = useState<boolean>(true)
+  const [overlapMm, setOverlapMm] = useState<number>(15)
   const [pageIndex, setPageIndex] = useState(0)
-
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const previousActiveRef = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    previousActiveRef.current = document.activeElement as HTMLElement | null
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
-        previousActiveRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    const raf = requestAnimationFrame(() => {
-      const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      )
-      firstFocusable?.focus()
-    })
-    return () => {
-      cancelAnimationFrame(raf)
-      window.removeEventListener('keydown', onKeyDown)
-      previousActiveRef.current?.focus()
-    }
-  }, [onClose, open])
 
   useEffect(() => {
     if (!open) return
@@ -74,6 +48,9 @@ export function PrintPreviewDialog({
     setIncludeNotches(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
     setIncludePieceLabels(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
     setIncludeCutLines(false)
+    setIncludeRegistrationMarks(true)
+    setIncludeTilePieceLabels(true)
+    setOverlapMm(15)
     setPageIndex(0)
   }, [defaultPaperSize, defaultScalePercent, open])
 
@@ -103,6 +80,9 @@ export function PrintPreviewDialog({
       includeNotches,
       includePieceLabels,
       includeCutLines,
+      includeRegistrationMarks,
+      includeTilePieceLabels,
+      overlapMm,
     })
     return { kind: 'tiled' as const, ...res }
   }, [
@@ -112,7 +92,10 @@ export function PrintPreviewDialog({
     includeNotches,
     includePieceLabels,
     includeSeamAllowance,
+    includeRegistrationMarks,
+    includeTilePieceLabels,
     marginMm,
+    overlapMm,
     paperSize,
     pieces,
     scalePercent,
@@ -121,11 +104,6 @@ export function PrintPreviewDialog({
   ])
 
   if (!open) return null
-
-  const close = () => {
-    onClose()
-    previousActiveRef.current?.focus()
-  }
 
   const doPrint = () => {
     if (tiled) {
@@ -142,6 +120,9 @@ export function PrintPreviewDialog({
         includeNotches,
         includePieceLabels,
         includeCutLines,
+        includeRegistrationMarks,
+        includeTilePieceLabels,
+        overlapMm,
       })
     } else {
       printPatternFromPieces({
@@ -163,36 +144,23 @@ export function PrintPreviewDialog({
     : preview.svgs[Math.max(0, Math.min(pageIndex, preview.svgs.length - 1))] ?? ''
   const totalPages = preview.kind === 'tiled' ? preview.svgs.length : 1
 
-  return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Print preview"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) close()
-      }}
-      style={{ background: 'rgba(0,0,0,0.35)' }}
-    >
-      <div ref={dialogRef} className="panel-chrome w-full max-w-5xl overflow-auto" style={{ background: 'var(--color-surface)' }}>
-        <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--color-border-subtle)' }}>
-          <div>
-            <div className="text-panel-title">Print preview</div>
-            <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-              {title}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" className="btn-secondary px-3 py-1.5 text-small" onClick={close}>
-              Close
-            </button>
-            <button type="button" className="btn-primary px-3 py-1.5 text-small" onClick={doPrint}>
-              Print…
-            </button>
-          </div>
+  const printHeader = (
+    <div className="flex items-center justify-between gap-4 w-full">
+      <div>
+        <div className="text-panel-title">Print preview</div>
+        <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+          {title}
         </div>
+      </div>
+      <button type="button" className="btn-primary px-3 py-1.5 text-small" onClick={doPrint}>
+        Print…
+      </button>
+    </div>
+  )
 
-        <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)]">
+  return (
+    <DialogShell open={open} onClose={onClose} header={printHeader} maxWidth="max-w-5xl" ariaLabel="Print preview">
+      <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)]">
           <div className="border-r p-4 space-y-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
             <label className="flex items-center gap-2 text-small cursor-pointer">
               <input type="checkbox" checked={tiled} onChange={(e) => { setTiled(e.target.checked); setPageIndex(0) }} />
@@ -265,6 +233,27 @@ export function PrintPreviewDialog({
                 <input type="checkbox" checked={includeCutLines} onChange={(e) => setIncludeCutLines(e.target.checked)} disabled={!tiled} />
                 Cut/trim lines
               </label>
+              <label className="flex items-center gap-2 text-small cursor-pointer">
+                <input type="checkbox" checked={includeRegistrationMarks} onChange={(e) => setIncludeRegistrationMarks(e.target.checked)} disabled={!tiled} />
+                Registration marks
+              </label>
+              <label className="flex items-center gap-2 text-small cursor-pointer">
+                <input type="checkbox" checked={includeTilePieceLabels} onChange={(e) => setIncludeTilePieceLabels(e.target.checked)} disabled={!tiled} />
+                Tile &amp; piece labels
+              </label>
+              {tiled && (
+                <label className="block text-small">
+                  <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Overlap (mm)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={overlapMm}
+                    onChange={(e) => setOverlapMm(Math.max(0, Math.min(30, Number(e.target.value) || 0)))}
+                    className="input-base w-full px-3 py-2 text-small font-mono"
+                  />
+                </label>
+              )}
             </div>
 
             {preview.kind === 'tiled' && (
@@ -305,8 +294,7 @@ export function PrintPreviewDialog({
             />
           </div>
         </div>
-      </div>
-    </div>
+    </DialogShell>
   )
 }
 

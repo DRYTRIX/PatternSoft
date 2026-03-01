@@ -3,7 +3,9 @@ import { useSave } from '../../context/SaveContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TemplatePickerModal } from '../TemplatePickerModal'
 import { NewDocumentModal } from '../NewDocumentModal'
-import { HelpContent } from '../HelpContent'
+import { BiasStripCalculator } from '../BiasStripCalculator'
+import { useHelp } from '../../context/HelpContext'
+import { FirstPatternTutorialModal } from '../FirstPatternTutorialModal'
 import { loadTemplateSvg, type TemplateManifestEntry } from '../../services/templateLibrary'
 import { svgStringToPieces } from '../../services/svgImport'
 import { createEmptyGrading } from '../../services/visualDefaults'
@@ -14,15 +16,23 @@ import { exportPatternBundle, importPatternBundle } from '../../services/bundle'
 import { tauriReadBinaryFile, tauriWriteBinaryFile } from '../../services/tauriBinary'
 
 export function QuickAccessBar() {
-  const { leftPanelOpen, rightPanelOpen, toggleLeftPanel, toggleRightPanel, setLeftPanelOpen, setActiveDocument, newDocument, openDocument, updateDocument, activeDocument } = useAppLayout()
+  const { leftPanelOpen, rightPanelOpen, toggleLeftPanel, toggleRightPanel, setLeftPanelOpen, setActiveDocument, newDocument, openDocument, updateDocument, activeDocument, newDocumentModalOpen, setNewDocumentModalOpen, kioskMode, setKioskMode } = useAppLayout()
   const { requestSave, canSave, saving, dirty } = useSave()
   const { setMessage } = useStatusBarActions()
   const openMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openFileRef = useRef<HTMLInputElement | null>(null)
   const openBundleRef = useRef<HTMLInputElement | null>(null)
-  const [newDocumentModalOpen, setNewDocumentModalOpen] = useState(false)
+  const { openHelp, setHelpOpen, setOnStartTutorial } = useHelp()
   const [templateOpen, setTemplateOpen] = useState(false)
-  const [helpOpen, setHelpOpen] = useState(false)
+  const [tutorialOpen, setTutorialOpen] = useState(false)
+  const [biasCalcOpen, setBiasCalcOpen] = useState(false)
+  useEffect(() => {
+    setOnStartTutorial(() => {
+      setHelpOpen(false)
+      setTutorialOpen(true)
+    })
+    return () => setOnStartTutorial(() => {})
+  }, [setHelpOpen, setOnStartTutorial])
 
   const createId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 
@@ -232,7 +242,7 @@ export function QuickAccessBar() {
       const mod = isMac ? e.metaKey : e.ctrlKey
       if (e.key === '?' && !mod) {
         e.preventDefault()
-        setHelpOpen(true)
+        openHelp()
         return
       }
       if (!mod) return
@@ -250,47 +260,16 @@ export function QuickAccessBar() {
         if (isTauri()) void handleOpenFileTauri()
         else openFileRef.current?.click()
       }
+      if (e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        window.dispatchEvent(new CustomEvent('patternsoft-request-print'))
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [requestSave, handleOpenFileTauri])
 
-  const helpDialogRef = useRef<HTMLDivElement>(null)
-  const helpCloseButtonRef = useRef<HTMLButtonElement>(null)
   const helpTriggerRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    if (!helpOpen) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        setHelpOpen(false)
-        helpTriggerRef.current?.focus()
-        return
-      }
-      if (e.key !== 'Tab' || !helpDialogRef.current) return
-      const focusable = helpDialogRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      )
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        }
-      } else {
-        if (document.activeElement === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    helpCloseButtonRef.current?.focus()
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [helpOpen])
 
   return (
     <header
@@ -390,12 +369,60 @@ export function QuickAccessBar() {
         >
           Settings
         </button>
+        <details className="relative">
+          <summary
+            className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer"
+            title="Tools"
+            aria-label="Tools"
+          >
+            Tools
+          </summary>
+          <div
+            className="absolute z-50 mt-2 w-52 panel-chrome p-2"
+            style={{ background: 'var(--color-surface)' }}
+            role="menu"
+          >
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() => setBiasCalcOpen(true)}
+              role="menuitem"
+            >
+              Bias strip calculator
+            </button>
+          </div>
+        </details>
+        <button
+          type="button"
+          className="btn-secondary px-3 py-1.5 text-small"
+          title="Fullscreen canvas (kiosk mode)"
+          onClick={() => {
+            setKioskMode(!kioskMode)
+            if (!kioskMode && document.documentElement.requestFullscreen) {
+              document.documentElement.requestFullscreen().catch(() => {})
+            } else if (kioskMode && document.exitFullscreen) {
+              document.exitFullscreen().catch(() => {})
+            }
+          }}
+          aria-label={kioskMode ? 'Exit fullscreen' : 'Fullscreen'}
+        >
+          {kioskMode ? 'Exit fullscreen' : 'Fullscreen'}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-3 py-1.5 text-small"
+          title="Print at home (Ctrl/Cmd+P) — opens print preview for the current pattern"
+          onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-print'))}
+          aria-label="Print"
+        >
+          Print
+        </button>
         <button
           ref={helpTriggerRef}
           type="button"
           className="btn-secondary px-3 py-1.5 text-small"
           title="Keyboard shortcuts (?)"
-          onClick={() => setHelpOpen(true)}
+          onClick={() => openHelp()}
           aria-label="Help"
         >
           Help
@@ -518,6 +545,12 @@ export function QuickAccessBar() {
         </button>
       </span>
 
+      <BiasStripCalculator open={biasCalcOpen} onClose={() => setBiasCalcOpen(false)} />
+      <FirstPatternTutorialModal
+        open={tutorialOpen}
+        onClose={() => setTutorialOpen(false)}
+        onOpenNewDocument={() => { setTutorialOpen(false); setNewDocumentModalOpen(true) }}
+      />
       <NewDocumentModal
         open={newDocumentModalOpen}
         onClose={() => setNewDocumentModalOpen(false)}
@@ -548,49 +581,6 @@ export function QuickAccessBar() {
         }}
       />
 
-      {helpOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-          style={{ background: 'rgba(0,0,0,0.35)' }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Help"
-          onMouseDown={() => {
-            setHelpOpen(false)
-            helpTriggerRef.current?.focus()
-          }}
-        >
-          <div
-            ref={helpDialogRef}
-            className="panel-chrome p-5 w-full max-w-2xl max-h-[85vh] flex flex-col"
-            style={{ background: 'var(--color-surface)' }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 shrink-0 mb-2">
-              <div>
-                <h3 className="text-panel-title">Help</h3>
-                <p className="text-small mt-1" style={{ color: 'var(--color-text-muted)' }}>
-                  Press <span className="font-mono">?</span> to open this help.
-                </p>
-              </div>
-              <button
-                ref={helpCloseButtonRef}
-                type="button"
-                className="btn-secondary px-3 py-1.5 text-small"
-                onClick={() => {
-                  setHelpOpen(false)
-                  helpTriggerRef.current?.focus()
-                }}
-              >
-                Close
-              </button>
-            </div>
-            <div className="flex-1 min-h-0">
-              <HelpContent />
-            </div>
-          </div>
-        </div>
-      )}
     </header>
   )
 }

@@ -128,6 +128,15 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
   }), [closed, evalRes.points])
 
   const bounds = useMemo(() => getBounds(piece), [piece])
+
+  useEffect(() => {
+    const onRequestPrint = () => {
+      if (piece.points.length) setPrintOpen(true)
+    }
+    window.addEventListener('patternsoft-request-print', onRequestPrint)
+    return () => window.removeEventListener('patternsoft-request-print', onRequestPrint)
+  }, [piece.points.length])
+
   const viewBox = useMemo(() => {
     const pad = 60
     const w = Math.max(1, bounds.maxX - bounds.minX + pad * 2)
@@ -282,11 +291,13 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
       </div>
 
       {evalRes.errors.length > 0 && (
-        <div className="panel-chrome px-4 py-2 text-small" style={{ color: 'var(--color-error)' }}>
+        <div className="panel-chrome px-4 py-3 text-small" style={{ color: 'var(--color-error)', borderColor: 'var(--color-error)' }}>
+          <div className="font-medium mb-1">Check formula</div>
           {evalRes.errors.slice(0, 6).map((e) => (
             <div key={e}>{e}</div>
           ))}
           {evalRes.errors.length > 6 && <div>…and {evalRes.errors.length - 6} more</div>}
+          <p className="mt-2 text-small" style={{ color: 'var(--color-text-muted)' }}>Fix the x/y expressions in the points table above.</p>
         </div>
       )}
 

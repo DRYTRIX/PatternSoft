@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from 'react'
+import { useHelp, type HelpTab } from '../../context/HelpContext'
 
 interface PanelProps {
   title: string
   children: ReactNode
   defaultCollapsed?: boolean
   side: 'left' | 'right'
+  /** When set, show a "?" button that opens Help to this tab. */
+  helpTab?: HelpTab
 }
 
-export function Panel({ title, children, defaultCollapsed = false, side }: PanelProps) {
+export function Panel({ title, children, defaultCollapsed = false, side, helpTab }: PanelProps) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const { openHelp } = useHelp()
 
   return (
     <div
@@ -29,23 +33,36 @@ export function Panel({ title, children, defaultCollapsed = false, side }: Panel
         <span className="text-panel-title truncate" style={{ color: 'var(--color-text)' }}>
           {title}
         </span>
-        <button
-          type="button"
-          onClick={() => setCollapsed(!collapsed)}
-          className="w-8 h-8 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 text-[var(--color-text-muted)] focus-outline"
-          aria-label={collapsed ? `Expand ${title} panel` : `Collapse ${title} panel`}
-          aria-expanded={!collapsed}
-        >
-          {collapsed ? (
-            side === 'left' ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-            )
-          ) : (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        <span className="flex items-center gap-1 shrink-0">
+          {helpTab && !collapsed && (
+            <button
+              type="button"
+              onClick={() => openHelp(helpTab)}
+              className="w-8 h-8 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 text-[var(--color-text-muted)] focus-outline"
+              aria-label="Help for this panel"
+              title="Help"
+            >
+              ?
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            className="w-8 h-8 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 text-[var(--color-text-muted)] focus-outline"
+            aria-label={collapsed ? `Expand ${title} panel` : `Collapse ${title} panel`}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? (
+              side === 'left' ? (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
+              ) : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
+              )
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><line x1="5" y1="12" x2="19" y2="12" /></svg>
+            )}
+          </button>
+        </span>
       </div>
       {!collapsed && (
         <div

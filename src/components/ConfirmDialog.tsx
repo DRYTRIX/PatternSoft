@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
+import { DialogShell } from './DialogShell'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -6,8 +7,14 @@ export interface ConfirmDialogProps {
   message: string
   confirmLabel: string
   variant?: 'destructive' | 'primary'
+  /** Optional second confirm button (e.g. "Use second" for two-intersection choice). */
+  secondaryConfirmLabel?: string
+  /** Called when secondary button is clicked. */
+  onSecondaryConfirm?: () => void
   onConfirm: () => void
   onCancel: () => void
+  /** Optional icon: 'warning' (destructive), 'info' (primary). */
+  icon?: 'warning' | 'info'
 }
 
 export function ConfirmDialog({
@@ -16,91 +23,86 @@ export function ConfirmDialog({
   message,
   confirmLabel,
   variant = 'destructive',
+  secondaryConfirmLabel,
+  onSecondaryConfirm,
   onConfirm,
   onCancel,
+  icon,
 }: ConfirmDialogProps) {
-  const dialogRef = useRef<HTMLDivElement>(null)
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onCancel()
-        return
-      }
-      if (e.key !== 'Tab' || !dialogRef.current) return
-      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      )
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        }
-      } else {
-        if (document.activeElement === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    cancelButtonRef.current?.focus()
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onCancel])
+  const handleConfirm = () => {
+    onConfirm()
+    onCancel()
+  }
 
-  if (!open) return null
+  const handleSecondary = () => {
+    onSecondaryConfirm?.()
+    onCancel()
+  }
+
+  const iconSvg =
+    icon === 'warning' ? (
+      <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="var(--color-warning)" aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+      </svg>
+    ) : icon === 'info' ? (
+      <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="var(--color-info)" aria-hidden>
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    ) : null
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+    <DialogShell
+      open={open}
+      onClose={onCancel}
+      titleId="confirm-dialog-title"
+      descriptionId="confirm-dialog-desc"
       role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="confirm-dialog-title"
-      aria-describedby="confirm-dialog-desc"
-      style={{ background: 'rgba(0,0,0,0.35)' }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onCancel()
-      }}
+      maxWidth="max-w-md"
+      blurBackdrop={true}
     >
-      <div
-        ref={dialogRef}
-        className="panel-chrome p-5 w-full max-w-md"
-        style={{ background: 'var(--color-surface)' }}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <h3 id="confirm-dialog-title" className="text-panel-title mb-2">
-          {title}
-        </h3>
-        <p id="confirm-dialog-desc" className="text-small mb-4" style={{ color: 'var(--color-text-muted)' }}>
-          {message}
-        </p>
-        <div className="flex justify-end gap-2">
-          <button
-            ref={cancelButtonRef}
-            type="button"
-            className="btn-secondary px-3 py-2 text-small"
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={variant === 'destructive' ? 'btn-destructive px-3 py-2 text-small' : 'btn-primary px-3 py-2 text-small'}
-            onClick={() => {
-              onConfirm()
-              onCancel()
-            }}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+      {!open ? null : (
+        <>
+          <div className="flex gap-3">
+            {iconSvg && <div className="mt-0.5">{iconSvg}</div>}
+            <div className="min-w-0 flex-1">
+              <h3 id="confirm-dialog-title" className="text-panel-title mb-2">
+                {title}
+              </h3>
+              <p id="confirm-dialog-desc" className="text-small mb-4" style={{ color: 'var(--color-text-muted)' }}>
+                {message}
+              </p>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 flex-wrap">
+            <button
+              type="button"
+              className={variant === 'destructive' ? 'btn-destructive px-3 py-2 text-small' : 'btn-primary px-3 py-2 text-small'}
+              onClick={handleConfirm}
+            >
+              {confirmLabel}
+            </button>
+            {secondaryConfirmLabel != null && onSecondaryConfirm != null && (
+              <button
+                type="button"
+                className="btn-secondary px-3 py-2 text-small"
+                onClick={handleSecondary}
+              >
+                {secondaryConfirmLabel}
+              </button>
+            )}
+            <button
+              ref={cancelButtonRef}
+              type="button"
+              className="btn-secondary px-3 py-2 text-small"
+              onClick={onCancel}
+            >
+              Cancel
+            </button>
+          </div>
+        </>
+      )}
+    </DialogShell>
   )
 }

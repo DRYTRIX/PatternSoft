@@ -12,6 +12,22 @@ export async function exportPatternBundle(record: PatternRecord): Promise<Uint8A
   return await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }
 
+/** Export multiple patterns as a zip (one project file per pattern). */
+export async function exportBulkPatterns(records: PatternRecord[]): Promise<Uint8Array> {
+  const zip = new JSZip()
+  const usedNames = new Set<string>()
+  for (const record of records) {
+    let base = (record.name || record.id).replace(/[<>:"/\\|?*]/g, '_').trim().slice(0, 60) || 'pattern'
+    while (usedNames.has(base)) {
+      base = `${base}-${record.id.slice(-6)}`
+    }
+    usedNames.add(base)
+    const filename = `${base}.patternsoft.json`
+    zip.file(filename, JSON.stringify({ version: 1 as const, record }, null, 2))
+  }
+  return await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+}
+
 export async function importPatternBundle(bytes: Uint8Array): Promise<PatternRecord> {
   const zip = await JSZip.loadAsync(bytes)
   const project = zip.file('project.patternsoft.json')

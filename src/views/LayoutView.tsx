@@ -7,6 +7,7 @@ import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import { useSettings } from '../context/SettingsContext'
+import { mmToUnit, unitToMm } from '../utils/units'
 
 type XY = { x: number; y: number }
 
@@ -41,6 +42,8 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   const { settings } = useSettings()
   const visual = (openedPattern?.visual ?? null) as { pieces?: unknown } | null
   const pieces = useMemo<PatternPiece[]>(() => (Array.isArray(visual?.pieces) ? (visual?.pieces as PatternPiece[]) : []), [visual?.pieces])
+  const [hiddenPieceIds, setHiddenPieceIds] = useState<Set<string>>(() => new Set())
+  const visiblePieces = useMemo(() => pieces.filter((p) => !hiddenPieceIds.has(p.id)), [pieces, hiddenPieceIds])
 
   const [sheetWidthMm, setSheetWidthMm] = useState<number>(1400)
   const [gapMm, setGapMm] = useState<number>(10)
@@ -53,12 +56,18 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   const [printOpen, setPrintOpen] = useState(false)
 
   useEffect(() => {
-    if (!pieces.length) {
+    const onRequestPrint = () => setPrintOpen(true)
+    window.addEventListener('patternsoft-request-print', onRequestPrint)
+    return () => window.removeEventListener('patternsoft-request-print', onRequestPrint)
+  }, [])
+
+  useEffect(() => {
+    if (!visiblePieces.length) {
       setPlacements([])
       return
     }
-    setPlacements(autoNestBottomLeft({ pieces, sheetWidthMm, gapMm }))
-  }, [gapMm, pieces, sheetWidthMm])
+    setPlacements(autoNestBottomLeft({ pieces: visiblePieces, sheetWidthMm, gapMm }))
+  }, [gapMm, visiblePieces, sheetWidthMm])
 
   const placementById = useMemo(() => {
     const m = new Map<string, Placement>()
@@ -67,11 +76,11 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   }, [placements])
 
   const placedPieces = useMemo(() => {
-    return pieces.map((p) => {
+    return visiblePieces.map((p) => {
       const pl = placementById.get(p.id) ?? { pieceId: p.id, x: 0, y: 0, rotationDeg: 0 as const }
       return applyPlacement(p, pl)
     })
-  }, [pieces, placementById])
+  }, [visiblePieces, placementById])
 
   const layoutBounds = useMemo(() => {
     let minX = 0
@@ -162,7 +171,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
         <div>
           <h2 className="text-window-title">Layout / Marker</h2>
           <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-            Sheet width: {sheetWidthMm} mm · Used height: {usedHeight.toFixed(0)} mm · Utilization: {(utilization * 100).toFixed(0)}%
+            Sheet width: {mmToUnit(sheetWidthMm, settings.units).toFixed(settings.units === 'in' ? 2 : 0)} {settings.units} · Used height: {mmToUnit(usedHeight, settings.units).toFixed(settings.units === 'in' ? 2 : 0)} {settings.units} · Utilization: {(utilization * 100).toFixed(0)}%
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -179,20 +188,50 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
         <div className="panel-chrome p-4 space-y-3 overflow-auto">
           <div className="grid grid-cols-2 gap-2">
             <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Sheet width (mm)</span>
-              <input type="number" value={sheetWidthMm} onChange={(e) => setSheetWidthMm(Number(e.target.value) || 1400)} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Sheet width ({settings.units})</span>
+              <input
+                type="number"
+                min={1}
+                step={settings.units === 'in' ? 0.5 : 1}
+                value={mmToUnit(sheetWidthMm, settings.units)}
+                onChange={(e) => setSheetWidthMm(Math.max(1, unitToMm(Number(e.target.value) || 0, settings.units)))}
+                className="input-base w-full px-3 py-2 text-small font-mono"
+              />
             </label>
             <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Gap (mm)</span>
-              <input type="number" value={gapMm} onChange={(e) => setGapMm(Math.max(0, Number(e.target.value) || 0))} className="input-base w-full px-3 py-2 text-small font-mono" />
+              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Gap ({settings.units})</span>
+              <input
+                type="number"
+                min={0}
+                step={settings.units === 'in' ? 0.1 : 1}
+                value={mmToUnit(gapMm, settings.units)}
+                onChange={(e) => setGapMm(Math.max(0, unitToMm(Number(e.target.value) || 0, settings.units)))}
+                className="input-base w-full px-3 py-2 text-small font-mono"
+              />
             </label>
+          </div>
+          <div className="space-y-2">
+            <div className="text-small font-medium">Pieces</div>
+            {pieces.map((p) => (
+              <div key={p.id} className="flex items-center gap-2">
+                <span className="text-small truncate flex-1 min-w-0">{p.name || p.id}</span>
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  onClick={() => setHiddenPieceIds((prev) => { const next = new Set(prev); if (next.has(p.id)) next.delete(p.id); else next.add(p.id); return next })}
+                  title={hiddenPieceIds.has(p.id) ? 'Show piece' : 'Hide piece'}
+                >
+                  {hiddenPieceIds.has(p.id) ? 'Show' : 'Hide'}
+                </button>
+              </div>
+            ))}
           </div>
           <button
             type="button"
             className="btn-secondary px-3 py-2 text-small w-full"
-            onClick={() => setPlacements(autoNestBottomLeft({ pieces, sheetWidthMm, gapMm }))}
+            onClick={() => setPlacements(autoNestBottomLeft({ pieces: visiblePieces, sheetWidthMm, gapMm }))}
           >
-            Auto nest (bottom-left)
+            Re-nest
           </button>
 
           {selectedPlacement && (
@@ -229,7 +268,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
             style={{ touchAction: 'none' }}
           >
             <rect x={0} y={0} width={sheetWidthMm} height={usedHeight} fill="none" stroke="var(--color-border)" strokeWidth={1} />
-            {pieces.map((p) => {
+            {placedPieces.map((p) => {
               const pl = placementById.get(p.id)
               if (!pl) return null
               const b = getBounds(p)

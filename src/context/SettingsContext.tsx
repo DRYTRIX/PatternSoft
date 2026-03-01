@@ -7,10 +7,12 @@ export type PaperSize = 'A4' | 'Letter'
 
 export interface AppSettings {
   version: 1
-  theme: 'light' | 'dark' | 'system'
+  theme: 'light' | 'dark' | 'dark-dim' | 'system'
   units: Units
   repositorySort: RepositorySort
   language: string
+  /** When true, show Formula draft, DXF/OBJ/EPS/PS in export, and other advanced options. */
+  expertMode: boolean
   /** Optional workspace folder path (desktop). When set, project files can be stored here for sync/backup. */
   workspaceDir?: string | null
   templateLocations: string[]
@@ -33,6 +35,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   units: 'mm',
   repositorySort: 'updated',
   language: 'en',
+  expertMode: false,
   workspaceDir: null,
   templateLocations: ['templates'],
   canvas: {
@@ -56,10 +59,11 @@ function parseSettings(raw: unknown): AppSettings {
   if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS
   const r = raw as Partial<AppSettings>
 
-  const theme = r.theme === 'light' || r.theme === 'dark' || r.theme === 'system' ? r.theme : DEFAULT_SETTINGS.theme
+  const theme = (r.theme === 'light' || r.theme === 'dark' || r.theme === 'dark-dim' || r.theme === 'system') ? r.theme : DEFAULT_SETTINGS.theme
   const units = r.units === 'mm' || r.units === 'cm' || r.units === 'in' ? r.units : DEFAULT_SETTINGS.units
   const repositorySort = r.repositorySort === 'updated' || r.repositorySort === 'name' ? r.repositorySort : DEFAULT_SETTINGS.repositorySort
   const language = typeof r.language === 'string' && r.language.trim() ? r.language.trim() : DEFAULT_SETTINGS.language
+  const expertMode = typeof r.expertMode === 'boolean' ? r.expertMode : DEFAULT_SETTINGS.expertMode
   const workspaceDir =
     r.workspaceDir == null
       ? DEFAULT_SETTINGS.workspaceDir
@@ -88,6 +92,7 @@ function parseSettings(raw: unknown): AppSettings {
     units,
     repositorySort,
     language,
+    expertMode,
     workspaceDir,
     templateLocations: normalizedTemplateLocations,
     canvas: { defaultSnapToGrid, gridSize, showRulers },

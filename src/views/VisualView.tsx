@@ -10,7 +10,7 @@ import {
   SNAP_POINT_R,
   SVG_PADDING,
 } from '../constants/visual'
-import { pieceToPathD, pieceToSeamAllowancePathD, applyGradingToPiece, getBounds, getBoundsForPieces } from '../services/visualEngine'
+import { pieceToPathD, pieceToSeamAllowancePathD, applyGradingToPiece, getBounds, getBoundsForPieces, blendPieces, pathLengthThroughPointIds, arcLengthToT, scalePieceAlongAxis } from '../services/visualEngine'
 import { addPattern, getPattern, updatePattern, type PatternRecord } from '../services/repository'
 import { svgStringToPieces } from '../services/svgImport'
 import { createDefaultPiece, createEmptyGrading, createEmptyPiece } from '../services/visualDefaults'
@@ -22,6 +22,7 @@ import { useStatusBarActions } from '../context/StatusBarContext'
 import { useSettings } from '../context/SettingsContext'
 import { formatLengthMm, unitToMm, mmToUnit } from '../utils/units'
 import { useAppLayout } from '../context/AppLayoutContext'
+import { useVisualSelection } from '../context/VisualSelectionContext'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
 import { visualThumbnailDataUrl } from '../services/thumbnail'
 import { defaultProjectPathForRecord } from '../services/workspace'
@@ -29,11 +30,15 @@ import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { ThreeDPreviewDialog } from '../components/ThreeDPreviewDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { PromptDialog } from '../components/PromptDialog'
 import { CanvasErrorBoundary } from '../components/CanvasErrorBoundary'
-import { IconSelect, IconAddPoint, IconCurve, IconGrainline, IconNotch, IconMeasure, IconAnnotate, IconRectangle, IconLine } from '../components/Icons/ToolIcons'
+import { IconSelect, IconAddPoint, IconCurve, IconGrainline, IconNotch, IconMeasure, IconAnnotate, IconRectangle, IconLine, IconConstrained, IconPerpendicular, IconBisect, IconCompass, IconDart } from '../components/Icons/ToolIcons'
 import { pointsForRectangle, pointsForLine } from '../services/shapeTools'
+import { pointFromDistanceAngle, perpendicularFromSegment, bisectAnglePoint } from '../services/geometryTools'
+import { arcIntersection } from '../services/compassTools'
 import { computeBoundRulesDeltaMm, createGradeRuleId, getBoundRuleIds } from '../services/gradingRules'
 import { pdfFirstPageToDataUrl } from '../services/pdfToImage'
+import { dartWedge } from '../services/pieceRendering'
 
 function eventToPatternCoords(e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>): { x: number; y: number } {
   const svg = e.currentTarget
@@ -87,7 +92,7 @@ function cubicAt(p0: XY, p1: XY, p2: XY, p3: XY, t: number): XY {
   }
 }
 
-type VisualTool = 'select' | 'addPoint' | 'curve' | 'grainline' | 'notch' | 'measure' | 'annotate' | 'rectangle' | 'line'
+type VisualTool = 'select' | 'addPoint' | 'curve' | 'grainline' | 'notch' | 'measure' | 'annotate' | 'rectangle' | 'line' | 'constrainedPoint' | 'perpendicular' | 'bisect' | 'compass' | 'dart'
 
 const VISUAL_TOOL_LABELS: Record<VisualTool, string> = {
   select: 'Select',
@@ -99,6 +104,11 @@ const VISUAL_TOOL_LABELS: Record<VisualTool, string> = {
   annotate: 'Annotate',
   rectangle: 'Rectangle',
   line: 'Line',
+  constrainedPoint: 'Distance + angle',
+  perpendicular: 'Perpendicular',
+  bisect: 'Bisect angle',
+  compass: 'Compass',
+  dart: 'Dart',
 }
 
 function createAnnotationId(): string {
@@ -107,6 +117,12 @@ function createAnnotationId(): string {
 
 function createSeamId(): string {
   return `seam_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+}
+
+const DEFAULT_PIECE_NAMES = ['Front', 'Back', 'Sleeve L', 'Sleeve R', 'Collar', 'Cuff', 'Pocket', 'Piece']
+
+function suggestedPieceName(pieceCount: number): string {
+  return DEFAULT_PIECE_NAMES[pieceCount % DEFAULT_PIECE_NAMES.length] || `Piece ${pieceCount + 1}`
 }
 
 interface VisualViewProps {
@@ -314,48 +330,71 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [canvasBackground, setCanvasBackground] = useState<CanvasBackground | null>(initialCanvasBackground)
   const [calibrationMmInput, setCalibrationMmInput] = useState('')
 
+  const performSaveWithName = useCallback(
+    async (name: string) => {
+      setSaveError(null)
+      const nameInput = document.getElementById('visual-pattern-name') as HTMLInputElement | null
+      if (nameInput) nameInput.value = name
+
+      const id = openedPattern?.id ?? `pattern-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+      const projectPath =
+        openedPattern?.projectPath ??
+        (await defaultProjectPathForRecord({
+          workspaceDir: settings.workspaceDir,
+          record: { id, name, type: 'visual' },
+        }))
+
+      const record: PatternRecord = {
+        id,
+        type: 'visual',
+        name,
+        description: '',
+        notes: openedPattern?.notes ?? '',
+        tags: ['visual'],
+        sizes: grading.sizes,
+        thumbnailPath: visualThumbnailDataUrl({ pieces, grading, sizeName: grading.baseSize }),
+        projectPath,
+        createdAt: openedPattern?.createdAt ?? new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        visual: { pieces, grading, layers, annotations, seams, canvasBackground: canvasBackground ?? undefined },
+      }
+
+      if (openedPattern?.id) {
+        const existing = await getPattern(openedPattern.id)
+        if (existing) await updatePattern(openedPattern.id, record)
+        else await addPattern(record)
+      } else {
+        await addPattern(record)
+      }
+
+      return { record, message: openedPattern?.id ? `Updated “${name}”.` : `Saved “${name}”.` }
+    },
+    [annotations, canvasBackground, grading, layers, openedPattern?.createdAt, openedPattern?.id, openedPattern?.notes, openedPattern?.projectPath, pieces, seams, settings.workspaceDir]
+  )
+
   const saveToRepository = useCallback(async () => {
     setSaveError(null)
     const nameInput = document.getElementById('visual-pattern-name') as HTMLInputElement | null
     let name = nameInput?.value?.trim() || openedPattern?.name || ''
     if (!name) {
-      name = window.prompt('Pattern name', 'Untitled')?.trim() || 'Untitled'
-      if (nameInput) nameInput.value = name
+      return new Promise<{ record: PatternRecord; message: string } | void>((resolve) => {
+        setPromptState({
+          title: 'Pattern name',
+          defaultValue: 'Untitled',
+          submitLabel: 'Save',
+          onSubmit: (v) => {
+            setPromptState(null)
+            performSaveWithName(v?.trim() || 'Untitled').then(resolve).catch(() => resolve(undefined))
+          },
+          onCancel: () => {
+            setPromptState(null)
+            resolve(undefined)
+          },
+        })
+      })
     }
-
-    const id = openedPattern?.id ?? `pattern-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-    const projectPath =
-      openedPattern?.projectPath ??
-      (await defaultProjectPathForRecord({
-        workspaceDir: settings.workspaceDir,
-        record: { id, name, type: 'visual' },
-      }))
-
-    const record: PatternRecord = {
-      id,
-      type: 'visual',
-      name,
-      description: '',
-      notes: openedPattern?.notes ?? '',
-      tags: ['visual'],
-      sizes: grading.sizes,
-      thumbnailPath: visualThumbnailDataUrl({ pieces, grading, sizeName: grading.baseSize }),
-      projectPath,
-      createdAt: openedPattern?.createdAt ?? new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      visual: { pieces, grading, layers, annotations, seams, canvasBackground: canvasBackground ?? undefined },
-    }
-
-    if (openedPattern?.id) {
-      const existing = await getPattern(openedPattern.id)
-      if (existing) await updatePattern(openedPattern.id, record)
-      else await addPattern(record)
-    } else {
-      await addPattern(record)
-    }
-
-    return { record, message: openedPattern?.id ? `Updated “${name}”.` : `Saved “${name}”.` }
-  }, [annotations, canvasBackground, grading, layers, openedPattern?.createdAt, openedPattern?.id, openedPattern?.name, openedPattern?.notes, openedPattern?.projectPath, pieces, seams, settings.workspaceDir])
+    return performSaveWithName(name)
+  }, [openedPattern?.name, performSaveWithName])
 
   useEffect(() => {
     registerSaveHandler(saveToRepository)
@@ -377,7 +416,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
   const [selectedPointIds, setSelectedPointIds] = useState<string[]>([])
   const [selectedSegment, setSelectedSegment] = useState<{ index: number; t: number } | null>(null)
+  const [selectedSegmentIndices, setSelectedSegmentIndices] = useState<number[]>([])
+  const [batchLengthMm, setBatchLengthMm] = useState<string>('')
+  const [stretchAxis, setStretchAxis] = useState<'H' | 'V'>('V')
+  const [stretchFactor, setStretchFactor] = useState<string>('0.95')
   const [selectedNotchId, setSelectedNotchId] = useState<string | null>(null)
+  const [selectedDartId, setSelectedDartId] = useState<string | null>(null)
   const [grainlineDraft, setGrainlineDraft] = useState<NonNullable<PatternPiece['grainLine']> | null>(null)
   const grainlineDragRef = useRef<{ from: XY } | null>(null)
   const grainlineDraftRef = useRef<NonNullable<PatternPiece['grainLine']> | null>(null)
@@ -402,6 +446,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [snapIndicator, setSnapIndicator] = useState<{ x: number; y: number } | null>(null)
   const [showDimensions, setShowDimensions] = useState(true)
   const [measureLine, setMeasureLine] = useState<{ a: XY; b: XY } | null>(null)
+  const [measureChainMode, setMeasureChainMode] = useState(false)
+  const [measureChainIds, setMeasureChainIds] = useState<string[]>([])
+  const [notchAtDistanceMm, setNotchAtDistanceMm] = useState<string>('')
   const [confirmAction, setConfirmAction] = useState<'mirror-h' | 'mirror-v' | 'remove-piece' | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
@@ -411,7 +458,28 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [newRuleName, setNewRuleName] = useState('')
   const [newRuleDx, setNewRuleDx] = useState('')
   const [newRuleDy, setNewRuleDy] = useState('')
+  const [newRuleStepThreshold, setNewRuleStepThreshold] = useState<string>('')
+  const [newRuleDxAbove, setNewRuleDxAbove] = useState('')
+  const [newRuleDyAbove, setNewRuleDyAbove] = useState('')
   const [assignRuleId, setAssignRuleId] = useState<string>('')
+  const [blendSizeA, setBlendSizeA] = useState<string>('')
+  const [blendSizeB, setBlendSizeB] = useState<string>('')
+  const [blendT, setBlendT] = useState<number>(0.5)
+  const [gradeRulePreset, setGradeRulePreset] = useState<'custom' | 'linear' | 'quadratic'>('custom')
+  const [constrainedRefPoint, setConstrainedRefPoint] = useState<string | null>(null)
+  const [compassState, setCompassState] = useState<{ center: XY; radius: number } | { center: XY; radius: number; center2: XY; radius2: number } | null>(null)
+  const [compassIntersectionChoice, setCompassIntersectionChoice] = useState<{ pt0: XY; pt1: XY } | null>(null)
+  type PromptState = {
+    title: string
+    message?: string
+    defaultValue: string
+    placeholder?: string
+    submitLabel?: string
+    validate?: (v: string) => string | null
+    onSubmit: (value: string | null) => void
+    onCancel: () => void
+  }
+  const [promptState, setPromptState] = useState<PromptState | null>(null)
   const layerMap = useMemo(() => new Map(layers.map((l) => [l.id, l])), [layers])
   const getLayer = useCallback((layerId: string | undefined) => {
     if (layerId && layerMap.has(layerId)) return layerMap.get(layerId) ?? null
@@ -419,10 +487,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   }, [layerMap])
   const activeLayer = getLayer(piece.layerId)
   const isEditingBase = viewSize === grading.baseSize && !activeLayer?.locked
+  const [hiddenPieceIds, setHiddenPieceIds] = useState<Set<string>>(() => new Set())
   const isPieceVisible = useCallback((p: PatternPiece) => {
+    if (hiddenPieceIds.has(p.id)) return false
     const l = getLayer(p.layerId)
     return l ? l.visible : true
-  }, [getLayer])
+  }, [getLayer, hiddenPieceIds])
   const snapGrid = settings.canvas.gridSize
 
   useEffect(() => {
@@ -432,6 +502,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   useEffect(() => {
     setSnapToGrid(settings.canvas.defaultSnapToGrid)
   }, [settings.canvas.defaultSnapToGrid])
+
+  useEffect(() => {
+    const onRequestPrint = () => setPrintOpen(true)
+    window.addEventListener('patternsoft-request-print', onRequestPrint)
+    return () => window.removeEventListener('patternsoft-request-print', onRequestPrint)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -454,8 +530,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         grainlineDragRef.current = null
         setMeasureLine(null)
         measurePlacingRef.current = false
+        setMeasureChainIds([])
         setRectangleDraft(null)
         setLineDraft(null)
+        setConstrainedRefPoint(null)
+        setCompassState(null)
+        setSelectedDartId(null)
+        setSelectedSegmentIndices([])
       }
       const isMac = navigator.platform.toLowerCase().includes('mac')
       const mod = isMac ? e.metaKey : e.ctrlKey
@@ -522,6 +603,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       if (!mod && key === 'l') {
         e.preventDefault()
         setActiveTool('line')
+        return
+      }
+      if (!mod && key === 'd') {
+        e.preventDefault()
+        setActiveTool('constrainedPoint')
+        setConstrainedRefPoint(null)
         return
       }
       if (!mod && (key === 'delete' || key === 'backspace')) {
@@ -658,6 +745,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   )
   const visibleGradedPieces = gradedPieces.filter((_, idx) => isPieceVisible(pieces[idx] as PatternPiece))
   const gradedPiece = gradedPieces[activePieceIndex] ?? gradedPieces[0]
+  const { setSelection } = useVisualSelection()
+  useEffect(() => {
+    setSelection({
+      piece,
+      selectedPointIds: selectedPointIds.length ? selectedPointIds : (selectedPointId ? [selectedPointId] : []),
+      selectedSegmentIndex: selectedSegment?.index ?? null,
+    })
+    return () => setSelection({ piece: null, selectedPointIds: [], selectedSegmentIndex: null })
+  }, [piece, selectedPointId, selectedPointIds, selectedSegment, setSelection])
   const pieceBounds = getBoundsForPieces(visibleGradedPieces)
   const bounds = useMemo(() => {
     if (!canvasBackground) return pieceBounds
@@ -960,6 +1056,20 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     (e: React.PointerEvent<SVGSVGElement>) => {
       const { x, y } = eventToPatternCoords(e)
       if (activeTool === 'measure') {
+        if (measureChainMode) {
+          const hit = gradedPiece.points.find((p) => Math.hypot(p.x - x, p.y - y) <= SNAP_POINT_R)
+          if (hit) {
+            setMeasureChainIds((prev) => [...prev, hit.id])
+            const next = [...measureChainIds, hit.id]
+            if (next.length >= 2) {
+              const len = pathLengthThroughPointIds(gradedPiece, next)
+              setMessage(`Chain: ${next.length} points, length ${len.toFixed(2)} mm`, 2500)
+            } else {
+              setMessage('Chain: click more points along the path.', 1600)
+            }
+          }
+          return
+        }
         let mx = x
         let my = y
         if (snapToGrid) {
@@ -987,11 +1097,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           ax = Math.round(ax / snapGrid) * snapGrid
           ay = Math.round(ay / snapGrid) * snapGrid
         }
-        const text = window.prompt('Annotation text')
-        if (!text) return
-        pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
-        setAnnotations((prev) => [...prev, { id: createAnnotationId(), kind: 'text', x: ax, y: ay, text }])
-        setActiveTool('select')
+        setPromptState({
+          title: 'Annotation text',
+          defaultValue: '',
+          onSubmit: (text) => {
+            setPromptState(null)
+            if (!text) return
+            pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
+            setAnnotations((prev) => [...prev, { id: createAnnotationId(), kind: 'text', x: ax, y: ay, text }])
+            setActiveTool('select')
+          },
+          onCancel: () => setPromptState(null),
+        })
         return
       }
 
@@ -1016,6 +1133,254 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           py = Math.round(py / snapGrid) * snapGrid
         }
         setLineDraft({ from: { x: px, y: py }, to: { x: px, y: py } })
+        return
+      }
+
+      // Constrained point (distance + angle from reference)
+      if (activeTool === 'constrainedPoint' && isEditingBase && piece.points.length > 0) {
+        const refId = constrainedRefPoint ?? selectedPointId ?? (piece.points[piece.points.length - 1]?.id ?? null)
+        const refPt = refId ? piece.points.find((p) => p.id === refId) : null
+        if (!refPt) {
+          const hit = piece.points.find((p) => Math.hypot(p.x - x, p.y - y) <= SNAP_POINT_R)
+          if (hit) {
+            setConstrainedRefPoint(hit.id)
+            setMessage('Reference set. Enter distance and angle (e.g. 50 45).', 2000)
+            return
+          }
+          setMessage('Select a reference point first, or add points to the piece.', 2500)
+          return
+        }
+        setPromptState({
+          title: 'Constrained point',
+          message: 'Distance (mm), Angle (degrees, 0=right, 90=up). e.g. 50 45',
+          defaultValue: '',
+          validate: (raw) => {
+            const parts = raw.trim().split(/[\s,]+/)
+            const dist = Number(parts[0])
+            if (!Number.isFinite(dist) || dist < 0) return 'Invalid distance.'
+            return null
+          },
+          onSubmit: (raw) => {
+            setPromptState(null)
+            if (raw == null) return
+            const parts = raw.trim().split(/[\s,]+/)
+            const dist = Number(parts[0])
+            const angle = Number(parts[1] ?? 0)
+            if (!Number.isFinite(dist) || dist < 0) {
+              setMessage('Invalid distance.', 2000)
+              return
+            }
+            const pt = pointFromDistanceAngle({ x: refPt.x, y: refPt.y }, dist, angle)
+            pushSnapshot(pieces, grading)
+            const newId = createPointId()
+            setPiece((p) => ({ ...p, points: [...p.points, { id: newId, x: pt.x, y: pt.y }] }))
+            setSelectedPointId(newId)
+            setSelectedPointIds([newId])
+            setMessage('Point added.', 1200)
+          },
+          onCancel: () => setPromptState(null),
+        })
+        return
+      }
+
+      // Perpendicular: from selected segment, distance along normal
+      if (activeTool === 'perpendicular' && isEditingBase && selectedSegment != null && piece.points.length >= 2) {
+        const pts = piece.points
+        const n = pts.length
+        const segCount = piece.closed ? n : n - 1
+        if (selectedSegment.index < 0 || selectedSegment.index >= segCount) return
+        const a0 = pts[selectedSegment.index]
+        const b0 = pts[(selectedSegment.index + 1) % n]
+        setPromptState({
+          title: 'Perpendicular point',
+          message: 'Distance from segment (mm), Side (L or R)',
+          defaultValue: '10 L',
+          validate: (raw) => {
+            const parts = raw.trim().split(/[\s,]+/)
+            const dist = Number(parts[0])
+            if (!Number.isFinite(dist)) return 'Invalid distance.'
+            return null
+          },
+          onSubmit: (raw) => {
+            setPromptState(null)
+            if (raw == null) return
+            const parts = raw.trim().split(/[\s,]+/)
+            const dist = Number(parts[0])
+            const side = (parts[1] ?? 'L').toUpperCase().startsWith('R') ? 'right' : 'left'
+            if (!Number.isFinite(dist)) {
+              setMessage('Invalid distance.', 2000)
+              return
+            }
+            const t = Math.max(0, Math.min(1, selectedSegment.t))
+            const pt = perpendicularFromSegment({ x: a0.x, y: a0.y }, { x: b0.x, y: b0.y }, t, dist, side)
+            pushSnapshot(pieces, grading)
+            const newId = createPointId()
+            setPiece((p) => ({ ...p, points: [...p.points, { id: newId, x: pt.x, y: pt.y }] }))
+            setSelectedPointId(newId)
+            setSelectedPointIds([newId])
+            setMessage('Point added.', 1200)
+          },
+          onCancel: () => setPromptState(null),
+        })
+        return
+      }
+
+      // Bisect angle: at selected vertex
+      if (activeTool === 'bisect' && isEditingBase && selectedPointId && piece.points.length >= 3) {
+        const idx = piece.points.findIndex((p) => p.id === selectedPointId)
+        if (idx < 0) return
+        const n = piece.points.length
+        const prev = piece.points[(idx - 1 + n) % n]
+        const curr = piece.points[idx]
+        const next = piece.points[(idx + 1) % n]
+        setPromptState({
+          title: 'Bisector point',
+          message: 'Distance along bisector (mm)',
+          defaultValue: '30',
+          validate: (raw) => {
+            const dist = Number(raw.trim())
+            if (!Number.isFinite(dist) || dist < 0) return 'Invalid distance.'
+            return null
+          },
+          onSubmit: (raw) => {
+            setPromptState(null)
+            if (raw == null) return
+            const dist = Number(raw.trim())
+            if (!Number.isFinite(dist) || dist < 0) {
+              setMessage('Invalid distance.', 2000)
+              return
+            }
+            const pt = bisectAnglePoint({ x: prev.x, y: prev.y }, { x: curr.x, y: curr.y }, { x: next.x, y: next.y }, dist)
+            pushSnapshot(pieces, grading)
+            const newId = createPointId()
+            setPiece((p) => ({ ...p, points: [...p.points, { id: newId, x: pt.x, y: pt.y }] }))
+            setSelectedPointId(newId)
+            setSelectedPointIds([newId])
+            setMessage('Point added.', 1200)
+          },
+          onCancel: () => setPromptState(null),
+        })
+        return
+      }
+
+      // Compass: center (click) -> radius (prompt) -> angle (prompt) or second arc for intersection
+      if (activeTool === 'compass') {
+        if (!compassState) {
+          let cx = x
+          let cy = y
+          if (snapToGrid) {
+            cx = Math.round(cx / snapGrid) * snapGrid
+            cy = Math.round(cy / snapGrid) * snapGrid
+          }
+          setPromptState({
+            title: 'Compass radius',
+            message: 'Radius (mm)',
+            defaultValue: '50',
+            validate: (rStr) => {
+              const r = Number(rStr.trim())
+              if (!Number.isFinite(r) || r < 0) return 'Invalid radius.'
+              return null
+            },
+            onSubmit: (rStr) => {
+              setPromptState(null)
+              if (rStr == null) return
+              const r = Number(rStr.trim())
+              if (!Number.isFinite(r) || r < 0) {
+                setMessage('Invalid radius.', 2000)
+                return
+              }
+              setCompassState({ center: { x: cx, y: cy }, radius: r })
+              setMessage('Enter angle (deg) for point, or "2" for arc intersection.', 3000)
+            },
+            onCancel: () => setPromptState(null),
+          })
+          return
+        }
+        if ('center2' in compassState) {
+          const pts = arcIntersection(compassState.center, compassState.radius, compassState.center2, compassState.radius2)
+          if (pts.length === 0) {
+            setMessage('No intersection.', 2000)
+            setCompassState(null)
+            return
+          }
+          if (pts.length === 2) {
+            setCompassIntersectionChoice({ pt0: pts[0], pt1: pts[1] })
+            return
+          }
+          const pt = pts[0]
+          if (isEditingBase) {
+            pushSnapshot(pieces, grading)
+            const newId = createPointId()
+            setPiece((p) => ({ ...p, points: [...p.points, { id: newId, x: pt.x, y: pt.y }] }))
+            setSelectedPointId(newId)
+            setSelectedPointIds([newId])
+          }
+          setCompassState(null)
+          setMessage('Point added.', 1200)
+          return
+        }
+        setPromptState({
+          title: 'Compass angle',
+          message: 'Angle (degrees) for point, or "2" for arc intersection',
+          defaultValue: '0',
+          validate: (angleStr) => {
+            if (angleStr.trim() === '2') return null
+            const angle = Number(angleStr.trim())
+            if (!Number.isFinite(angle)) return 'Invalid angle.'
+            return null
+          },
+          onSubmit: (angleStr) => {
+            setPromptState(null)
+            if (angleStr == null) return
+            if (angleStr.trim() === '2') {
+              setPromptState({
+                title: 'Second arc',
+                message: 'Center X,Y and radius (e.g. 100,50,40)',
+                defaultValue: '',
+                validate: (second) => {
+                  const parts = second.trim().split(/[\s,]+/)
+                  const x2 = Number(parts[0])
+                  const y2 = Number(parts[1])
+                  const r2 = Number(parts[2])
+                  if (!Number.isFinite(x2) || !Number.isFinite(y2) || !Number.isFinite(r2)) return 'Invalid second arc.'
+                  return null
+                },
+                onSubmit: (second) => {
+                  setPromptState(null)
+                  if (second == null) return
+                  const parts = second.trim().split(/[\s,]+/)
+                  const x2 = Number(parts[0])
+                  const y2 = Number(parts[1])
+                  const r2 = Number(parts[2])
+                  if (!Number.isFinite(x2) || !Number.isFinite(y2) || !Number.isFinite(r2)) {
+                    setMessage('Invalid second arc.', 2000)
+                    return
+                  }
+                  setCompassState({ ...compassState, center2: { x: x2, y: y2 }, radius2: r2 })
+                  setMessage('Click to place point at intersection.', 2000)
+                },
+                onCancel: () => setPromptState(null),
+              })
+              return
+            }
+            const angle = Number(angleStr.trim())
+            if (!Number.isFinite(angle)) {
+              setCompassState(null)
+              return
+            }
+            const pt = pointFromDistanceAngle(compassState.center, compassState.radius, angle)
+            if (isEditingBase) {
+              pushSnapshot(pieces, grading)
+              const newId = createPointId()
+              setPiece((p) => ({ ...p, points: [...p.points, { id: newId, x: pt.x, y: pt.y }] }))
+              setSelectedPointId(newId)
+              setSelectedPointIds([newId])
+            }
+            setCompassState(null)
+            setMessage('Point added.', 1200)
+          },
+          onCancel: () => setPromptState(null),
+        })
         return
       }
 
@@ -1108,6 +1473,34 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           return
         }
       }
+      function pointInWedge(w: { apex: XY; dartPoint: XY; leg1: XY; leg2: XY }, px: number, py: number): boolean {
+        const vs = [w.apex, w.leg1, w.dartPoint, w.leg2]
+        let sign = 0
+        for (let i = 0; i < 4; i++) {
+          const a = vs[i]
+          const b = vs[(i + 1) % 4]
+          const cross = (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)
+          if (cross !== 0) {
+            if (sign === 0) sign = cross
+            else if ((sign > 0 && cross < 0) || (sign < 0 && cross > 0)) return false
+          }
+        }
+        return true
+      }
+      if (activeTool === 'select' && (gradedPiece.darts ?? []).length > 0) {
+        for (const dart of gradedPiece.darts ?? []) {
+          const w = dartWedge(gradedPiece, dart)
+          if (w && pointInWedge(w, x, y)) {
+            setSelectedDartId(dart.id)
+            setSelectedNotchId(null)
+            setSelectedPointId(null)
+            setSelectedPointIds([])
+            setSelectedSegment(null)
+            setMarquee(null)
+            return
+          }
+        }
+      }
       const hit = gradedPiece.points.find(
         (pt) => Math.hypot(pt.x - x, pt.y - y) <= HANDLE_R * 2
       )
@@ -1135,6 +1528,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setSelectedSegment(null)
         setMarquee(null)
         setSelectedNotchId(null)
+        setSelectedDartId(null)
         // If the user is dragging a point that is part of the multi-selection, move all selected points together.
         const selIds = (selectedPointIds.length ? selectedPointIds : (selectedPointId ? [selectedPointId] : []))
         const movingIds = selIds.includes(hit.id) && selIds.length > 1 ? selIds : [hit.id]
@@ -1267,8 +1661,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setSelectedPointId(null)
         setSelectedPointIds([])
         setSelectedSegment(seg)
+        setSelectedSegmentIndices((prev) => {
+          if (e.shiftKey) {
+            const set = new Set(prev)
+            if (set.has(seg.index)) set.delete(seg.index)
+            else set.add(seg.index)
+            return Array.from(set).sort((a, b) => a - b)
+          }
+          return [seg.index]
+        })
         setMarquee(null)
         setSelectedNotchId(null)
+        setSelectedDartId(null)
         if (activeTool === 'addPoint') {
           addPoint(seg)
         } else if (activeTool === 'notch') {
@@ -1293,6 +1697,68 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             setSelectedNotchId(id)
             setMessage('Notch added.', 1200)
           }
+        } else if (activeTool === 'dart') {
+          const pts2 = piece.points
+          const n2 = pts2.length
+          const segCount2 = piece.closed ? n2 : n2 - 1
+          if (seg.index >= 0 && seg.index < segCount2) {
+            const a0 = pts2[seg.index]
+            const b0 = pts2[(seg.index + 1) % n2]
+            const a: XY = { x: a0.x, y: a0.y }
+            const b: XY = { x: b0.x, y: b0.y }
+            const v: XY = { x: b.x - a.x, y: b.y - a.y }
+            const rel: XY = { x: x - a.x, y: y - a.y }
+            const cross = v.x * rel.y - v.y * rel.x
+            const side: 'left' | 'right' = cross >= 0 ? 'left' : 'right'
+            setPromptState({
+              title: 'Dart width',
+              message: 'Width (mm)',
+              defaultValue: '10',
+              validate: (raw) => {
+                const w = Number(raw.trim())
+                if (!Number.isFinite(w) || w <= 0) return 'Invalid width.'
+                return null
+              },
+              onSubmit: (widthStr) => {
+                setPromptState(null)
+                if (widthStr == null) return
+                const widthMm = Number(widthStr.trim())
+                if (!Number.isFinite(widthMm) || widthMm <= 0) {
+                  setMessage('Invalid width.', 2000)
+                  return
+                }
+                setPromptState({
+                  title: 'Dart length',
+                  message: 'Length (mm)',
+                  defaultValue: '30',
+                  validate: (raw) => {
+                    const len = Number(raw.trim())
+                    if (!Number.isFinite(len) || len <= 0) return 'Invalid length.'
+                    return null
+                  },
+                  onSubmit: (lengthStr) => {
+                    setPromptState(null)
+                    if (lengthStr == null) return
+                    const lengthMm = Number(lengthStr.trim())
+                    if (!Number.isFinite(lengthMm) || lengthMm <= 0) {
+                      setMessage('Invalid length.', 2000)
+                      return
+                    }
+                    const id = `dart-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+                    pushSnapshot(pieces, grading)
+                    setPiece((p) => ({
+                      ...p,
+                      darts: [...(p.darts ?? []), { id, pointId: a0.id, t: seg.t, widthMm, lengthMm, side }],
+                    }))
+                    setSelectedDartId(id)
+                    setMessage('Dart added.', 1200)
+                  },
+                  onCancel: () => setPromptState(null),
+                })
+              },
+              onCancel: () => setPromptState(null),
+            })
+          }
         }
         return
       }
@@ -1300,6 +1766,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setSelectedPointId(null)
       setSelectedPointIds([])
       setSelectedSegment(null)
+      setSelectedSegmentIndices([])
       setSelectedNotchId(null)
       setMarquee(null)
     },
@@ -1443,7 +1910,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       const minDist = 2
       if (Math.hypot(to.x - from.x, to.y - from.y) >= minDist) {
         pushSnapshot(pieces, grading)
-        const newPiece = createEmptyPiece(`Piece ${pieces.length + 1}`)
+        const newPiece = createEmptyPiece(suggestedPieceName(pieces.length))
         newPiece.points = pointsForLine(from.x, from.y, to.x, to.y)
         newPiece.closed = false
         setPieces((prev) => [...prev, newPiece])
@@ -1584,6 +2051,47 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       }),
     }))
   }, [dimValue, grading, isEditingBase, piece.closed, piece.points, pieces, pushSnapshot, selectedDimSeg, setPiece])
+
+  const applyBatchLength = useCallback(() => {
+    if (!isEditingBase || selectedSegmentIndices.length === 0) return
+    const nextLen = Number(batchLengthMm)
+    if (!Number.isFinite(nextLen) || nextLen <= 0) return
+    const pts = piece.points
+    const n = pts.length
+    const segs = piece.closed ? n : n - 1
+    if (segs <= 0) return
+    const updates = new Map<string, { x: number; y: number; curve?: { in: XY; out: XY } }>()
+    for (const segIdx of selectedSegmentIndices) {
+      if (segIdx < 0 || segIdx >= segs) continue
+      const a = pts[segIdx]
+      const b = pts[(segIdx + 1) % n]
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      const curr = Math.hypot(dx, dy)
+      if (curr <= 1e-6) continue
+      const scale = nextLen / curr
+      const nx = a.x + dx * scale
+      const ny = a.y + dy * scale
+      const curve = b.curve
+        ? {
+            in: { x: a.x + (b.curve.in.x - a.x) * scale, y: a.y + (b.curve.in.y - a.y) * scale },
+            out: { x: a.x + (b.curve.out.x - a.x) * scale, y: a.y + (b.curve.out.y - a.y) * scale },
+          }
+        : undefined
+      updates.set(b.id, { x: nx, y: ny, curve })
+    }
+    if (updates.size === 0) return
+    pushSnapshot(pieces, grading)
+    setPiece((p) => ({
+      ...p,
+      points: p.points.map((pt) => {
+        const u = updates.get(pt.id)
+        if (!u) return pt
+        return { ...pt, x: u.x, y: u.y, curve: u.curve ?? pt.curve }
+      }),
+    }))
+    setMessage(`Set ${selectedSegmentIndices.length} segment(s) to ${nextLen} mm.`, 2000)
+  }, [batchLengthMm, grading, isEditingBase, piece.points, piece.closed, pieces, pushSnapshot, selectedSegmentIndices, setPiece])
 
   const rotateSelection = useCallback(
     (angleDeg: number) => {
@@ -1861,6 +2369,76 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             <span className="shrink-0" style={{ color: 'inherit' }}><IconLine /></span>
             Line
           </button>
+          <button
+            type="button"
+            onClick={() => { setActiveTool('constrainedPoint'); setConstrainedRefPoint(null); }}
+            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
+            style={{
+              borderColor: activeTool === 'constrainedPoint' ? 'var(--color-accent)' : 'transparent',
+              color: activeTool === 'constrainedPoint' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            aria-pressed={activeTool === 'constrainedPoint'}
+            title="Distance + angle (D)"
+          >
+            <span className="shrink-0" style={{ color: 'inherit' }}><IconConstrained /></span>
+            Dist+Angle
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTool('perpendicular')}
+            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
+            style={{
+              borderColor: activeTool === 'perpendicular' ? 'var(--color-accent)' : 'transparent',
+              color: activeTool === 'perpendicular' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            aria-pressed={activeTool === 'perpendicular'}
+            title="Perpendicular — select segment first"
+          >
+            <span className="shrink-0" style={{ color: 'inherit' }}><IconPerpendicular /></span>
+            Perp
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTool('bisect')}
+            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
+            style={{
+              borderColor: activeTool === 'bisect' ? 'var(--color-accent)' : 'transparent',
+              color: activeTool === 'bisect' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            aria-pressed={activeTool === 'bisect'}
+            title="Bisect angle — select vertex first"
+          >
+            <span className="shrink-0" style={{ color: 'inherit' }}><IconBisect /></span>
+            Bisect
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveTool('compass'); setCompassState(null); }}
+            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
+            style={{
+              borderColor: activeTool === 'compass' ? 'var(--color-accent)' : 'transparent',
+              color: activeTool === 'compass' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            aria-pressed={activeTool === 'compass'}
+            title="Compass — click center, enter radius"
+          >
+            <span className="shrink-0" style={{ color: 'inherit' }}><IconCompass /></span>
+            Compass
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTool('dart')}
+            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
+            style={{
+              borderColor: activeTool === 'dart' ? 'var(--color-accent)' : 'transparent',
+              color: activeTool === 'dart' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            aria-pressed={activeTool === 'dart'}
+            title="Dart — click segment, enter width and length"
+          >
+            <span className="shrink-0" style={{ color: 'inherit' }}><IconDart /></span>
+            Dart
+          </button>
         </div>
         <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
         <label className="text-small font-medium">View size</label>
@@ -1928,16 +2506,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             type="button"
             className="btn-secondary px-4 py-2 text-small"
             onClick={() => {
+              const layoutRecord = openedPattern && { ...openedPattern, visual: { pieces, grading } }
               openDocument({
-                id: `layout-${openedPattern.id}`,
+                id: `layout-${openedPattern.id}-${Date.now()}`,
                 type: 'layout',
-                name: `Layout: ${openedPattern.name ?? 'Pattern'}`,
-                pattern: openedPattern,
+                name: `${openedPattern.name ?? 'Pattern'} (layout)`,
+                pattern: layoutRecord ?? openedPattern,
               })
+              setMessage('Opened in layout view. Arrange pieces and export or print.', 3000)
             }}
-            title="Open layout / marker view"
+            title="Arrange for print — open in Layout view"
           >
-            Layout…
+            Send to Layout
           </button>
         )}
         <label className="btn-secondary px-4 py-2 text-small cursor-pointer">
@@ -2342,6 +2922,23 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       />
                     )
                   })}
+                  {(gp.darts ?? []).map((dart) => {
+                    const wedge = dartWedge(gp, dart)
+                    if (!wedge) return null
+                    const d = `M ${wedge.apex.x} ${wedge.apex.y} L ${wedge.leg1.x} ${wedge.leg1.y} L ${wedge.dartPoint.x} ${wedge.dartPoint.y} L ${wedge.leg2.x} ${wedge.leg2.y} Z`
+                    const isSel = idx === activePieceIndex && selectedDartId === dart.id
+                    return (
+                      <path
+                        key={dart.id}
+                        d={d}
+                        fill={isSel ? 'var(--color-accent)' : 'var(--color-surface)'}
+                        fillOpacity={0.4}
+                        stroke={isSel ? 'var(--color-accent)' : 'var(--color-ink)'}
+                        strokeWidth={isSel ? 2 : 1}
+                        style={{ cursor: idx === activePieceIndex ? 'pointer' : 'default' }}
+                      />
+                    )
+                  })}
                 </g>
               )
             })}
@@ -2436,6 +3033,34 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 >
                   {formatLengthMm(Math.hypot(measureLine.b.x - measureLine.a.x, measureLine.b.y - measureLine.a.y), settings.units)}
                 </text>
+              </g>
+            )}
+            {compassState && (
+              <g aria-hidden style={{ pointerEvents: 'none' }}>
+                <circle
+                  cx={compassState.center.x}
+                  cy={compassState.center.y}
+                  r={compassState.radius}
+                  fill="none"
+                  stroke="var(--color-accent)"
+                  strokeWidth={1.5}
+                  strokeDasharray="6 4"
+                />
+                <circle cx={compassState.center.x} cy={compassState.center.y} r={3} fill="var(--color-accent)" />
+                {'center2' in compassState && (
+                  <>
+                    <circle
+                      cx={compassState.center2.x}
+                      cy={compassState.center2.y}
+                      r={compassState.radius2}
+                      fill="none"
+                      stroke="var(--color-accent)"
+                      strokeWidth={1}
+                      strokeDasharray="4 3"
+                    />
+                    <circle cx={compassState.center2.x} cy={compassState.center2.y} r={2} fill="var(--color-accent)" />
+                  </>
+                )}
               </g>
             )}
             {rectangleDraft && (
@@ -2624,8 +3249,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               type="button"
               onClick={() => {
                 pushSnapshot(pieces, grading)
-                const newPiece = createEmptyPiece()
-                newPiece.name = `Piece ${pieces.length + 1}`
+                const newPiece = createEmptyPiece(suggestedPieceName(pieces.length))
                 setPieces((prev) => [...prev, newPiece])
                 setActivePieceIndex(pieces.length)
               }}
@@ -2703,6 +3327,67 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             )}
           </div>
 
+          <h3 className="text-panel-title mb-2">Pieces</h3>
+          <div className="panel-chrome p-3 mb-4 space-y-2">
+            {pieces.map((p, idx) => (
+              <div key={p.id} className="flex items-center gap-2">
+                <span className="text-small truncate flex-1 min-w-0" title={p.name}>{p.name || `Piece ${idx + 1}`}</span>
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  onClick={() => {
+                    setHiddenPieceIds((prev) => {
+                      const next = new Set(prev)
+                      if (next.has(p.id)) next.delete(p.id)
+                      else next.add(p.id)
+                      return next
+                    })
+                  }}
+                  title={hiddenPieceIds.has(p.id) ? 'Show piece' : 'Hide piece'}
+                >
+                  {hiddenPieceIds.has(p.id) ? 'Show' : 'Hide'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  disabled={idx === 0}
+                  onClick={() => {
+                    if (idx === 0) return
+                    pushSnapshot(pieces, grading)
+                    setPieces((prev) => {
+                      const next = [...prev]
+                      const tmp = next[idx - 1]
+                      next[idx - 1] = next[idx]
+                      next[idx] = tmp
+                      return next
+                    })
+                  }}
+                  title="Move up"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  disabled={idx === pieces.length - 1}
+                  onClick={() => {
+                    if (idx >= pieces.length - 1) return
+                    pushSnapshot(pieces, grading)
+                    setPieces((prev) => {
+                      const next = [...prev]
+                      const tmp = next[idx + 1]
+                      next[idx + 1] = next[idx]
+                      next[idx] = tmp
+                      return next
+                    })
+                  }}
+                  title="Move down"
+                >
+                  ↓
+                </button>
+              </div>
+            ))}
+          </div>
           <h3 className="text-panel-title mb-2">Layers</h3>
           <div className="panel-chrome p-3 mb-4 space-y-2">
             {(layers.length ? layers : [{ id: 'layer-default', name: 'Default', visible: true, locked: false }]).map((l, idx) => (
@@ -2904,6 +3589,43 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 Flip ↕
               </button>
             </div>
+            {isEditingBase && piece.points.length > 0 && (
+              <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Stretch reduction</span>
+                <select
+                  className="input-base px-2 py-1 text-small"
+                  value={stretchAxis}
+                  onChange={(e) => setStretchAxis(e.target.value as 'H' | 'V')}
+                  aria-label="Axis"
+                >
+                  <option value="H">Horizontal</option>
+                  <option value="V">Vertical</option>
+                </select>
+                <input
+                  type="number"
+                  min={0.01}
+                  max={1}
+                  step={0.05}
+                  value={stretchFactor}
+                  onChange={(e) => setStretchFactor(e.target.value)}
+                  className="input-base w-16 px-2 py-1 text-small font-mono"
+                  aria-label="Scale factor (e.g. 0.95 = 5% reduction)"
+                />
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  onClick={() => {
+                    const f = Number(stretchFactor)
+                    if (!Number.isFinite(f) || f <= 0 || f > 1) return
+                    pushSnapshot(pieces, grading)
+                    setPiece((p) => scalePieceAlongAxis(p, stretchAxis, f))
+                    setMessage(`${stretchAxis === 'H' ? 'Horizontal' : 'Vertical'} stretch ${((1 - f) * 100).toFixed(0)}% applied.`, 2000)
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+            )}
             {piece.points.length >= 2 && (
               <label className="flex items-center gap-2 mt-3 text-small cursor-pointer">
                 <input
@@ -3252,8 +3974,152 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   Remove selected notch
                 </button>
               </div>
+              <div className="flex items-center justify-between mt-2">
+                <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                  Darts: {(piece.darts ?? []).length}
+                </span>
+                <button
+                  type="button"
+                  className="text-xs hover:underline"
+                  style={{ color: 'var(--color-error)' }}
+                  disabled={!selectedDartId}
+                  onClick={() => {
+                    if (!selectedDartId) return
+                    pushSnapshot(pieces, grading)
+                    setPiece((p) => ({ ...p, darts: (p.darts ?? []).filter((d) => d.id !== selectedDartId) }))
+                    setSelectedDartId(null)
+                    setMessage('Dart removed.', 1200)
+                  }}
+                >
+                  Remove selected dart
+                </button>
+              </div>
+              {selectedSegment != null && (
+                <>
+                  <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                    <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (this edge)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={piece.segmentSeamAllowances?.[selectedSegment.index] ?? ''}
+                      onChange={(e) => {
+                        const v = e.target.value === '' ? undefined : Number(e.target.value)
+                        pushSnapshot(pieces, grading)
+                        setPiece((p) => ({
+                          ...p,
+                          segmentSeamAllowances:
+                            v != null && Number.isFinite(v)
+                              ? { ...(p.segmentSeamAllowances ?? {}), [selectedSegment.index]: v }
+                              : (() => {
+                                  const next = { ...(p.segmentSeamAllowances ?? {}) }
+                                  delete next[selectedSegment.index]
+                                  return Object.keys(next).length ? next : undefined
+                                })(),
+                        }))
+                      }}
+                      placeholder={String(piece.seamAllowanceMm ?? 0)}
+                      className="input-base w-20 px-2 py-1 text-small font-mono"
+                      aria-label="Seam allowance for this segment (mm)"
+                    />
+                    <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
+                  </div>
+                  <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                    <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Add notch at distance</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={notchAtDistanceMm}
+                      onChange={(e) => setNotchAtDistanceMm(e.target.value)}
+                      className="input-base w-20 px-2 py-1 text-small font-mono"
+                      placeholder="mm"
+                      aria-label="Distance along segment (mm)"
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary px-2 py-1 text-small"
+                      onClick={() => {
+                        const mm = Number(notchAtDistanceMm)
+                        if (!Number.isFinite(mm) || mm < 0 || selectedSegment == null) return
+                        const t = arcLengthToT(piece, selectedSegment.index, mm)
+                        const a0 = piece.points[selectedSegment.index]
+                        const id = `notch-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+                        pushSnapshot(pieces, grading)
+                        setPiece((p) => ({
+                          ...p,
+                          notches: [...(p.notches ?? []), { id, pointId: a0.id, t, side: 'left' }],
+                        }))
+                        setNotchAtDistanceMm('')
+                        setMessage('Notch added.', 1200)
+                      }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
+          {activeTool === 'measure' && (
+            <div className="mb-4 panel-chrome p-3">
+              <p className="text-small font-medium mb-2">Measure</p>
+              <label className="flex items-center gap-2 text-small mb-2">
+                <input
+                  type="checkbox"
+                  checked={measureChainMode}
+                  onChange={(e) => {
+                    setMeasureChainMode(e.target.checked)
+                    if (!e.target.checked) setMeasureChainIds([])
+                  }}
+                  aria-label="Chain measure mode"
+                />
+                Chain (click points along path for seam length)
+              </label>
+              {measureChainMode && measureChainIds.length >= 2 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-small font-mono">
+                    Seam length: {pathLengthThroughPointIds(gradedPiece, measureChainIds).toFixed(2)} mm
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary px-2 py-1 text-small"
+                    onClick={() => setMeasureChainIds([])}
+                  >
+                    Clear chain
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {selectedSegmentIndices.length >= 1 && isEditingBase && (
+            <div className="mb-4 panel-chrome p-3">
+              <p className="text-small font-medium mb-2">Batch adjust</p>
+              <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
+                {selectedSegmentIndices.length} segment(s) selected (Shift+click to add/remove).
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0.1}
+                  step={1}
+                  value={batchLengthMm}
+                  onChange={(e) => setBatchLengthMm(e.target.value)}
+                  className="input-base w-24 px-2 py-1 text-small font-mono"
+                  placeholder="mm"
+                  aria-label="Target length (mm)"
+                />
+                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
+                <button
+                  type="button"
+                  className="btn-primary px-3 py-1.5 text-small"
+                  onClick={applyBatchLength}
+                >
+                  Set all to length
+                </button>
+              </div>
+            </div>
+          )}
           {selectedDimSeg != null && isEditingBase && (
             <div className="mb-4 panel-chrome p-3">
               <p className="text-small font-medium mb-2">Dimension</p>
@@ -3320,6 +4186,67 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           <p className="text-small mb-2" style={{ color: 'var(--color-text-muted)' }}>
             Base size: {grading.baseSize}. Select a point and set dx/dy for other sizes.
           </p>
+          {grading.sizes.length >= 2 && (
+            <div className="panel-chrome p-3 mb-3">
+              <h4 className="text-small font-medium mb-2">Interpolate between sizes</h4>
+              <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
+                Blend two graded sizes and apply to base piece. t=0 → size A, t=1 → size B.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <select
+                  className="input-base px-2 py-1.5 text-small"
+                  value={blendSizeA}
+                  onChange={(e) => setBlendSizeA(e.target.value)}
+                  aria-label="Size A"
+                >
+                  <option value="">Size A</option>
+                  {grading.sizes.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+                <select
+                  className="input-base px-2 py-1.5 text-small"
+                  value={blendSizeB}
+                  onChange={(e) => setBlendSizeB(e.target.value)}
+                  aria-label="Size B"
+                >
+                  <option value="">Size B</option>
+                  {grading.sizes.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+                <label className="flex items-center gap-1.5 text-small">
+                  <span style={{ color: 'var(--color-text-muted)' }}>t</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={blendT}
+                    onChange={(e) => setBlendT(Number(e.target.value))}
+                    className="w-20"
+                  />
+                  <span className="font-mono w-8">{blendT.toFixed(2)}</span>
+                </label>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary px-3 py-1.5 text-small"
+                disabled={!blendSizeA || !blendSizeB || blendSizeA === blendSizeB}
+                onClick={() => {
+                  if (!blendSizeA || !blendSizeB || blendSizeA === blendSizeB) return
+                  const pa = applyGradingToPiece(piece, grading, blendSizeA)
+                  const pb = applyGradingToPiece(piece, grading, blendSizeB)
+                  const blended = blendPieces(pa, pb, blendT)
+                  pushSnapshot(pieces, grading)
+                  setPiece((p) => ({ ...p, points: blended.points }))
+                  setMessage('Blend applied to base piece.', 2000)
+                }}
+              >
+                Apply blend to base
+              </button>
+            </div>
+          )}
           {selectedPoint && (
             <div className="space-y-2">
               <p className="text-small font-medium">Point {selectedPoint.id.slice(0, 8)}…</p>
@@ -3387,6 +4314,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         <div className="text-small font-medium truncate">{r.name}</div>
                         <div className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
                           dx: {r.dxExpr || '0'} · dy: {r.dyExpr || '0'}
+                          {r.stepThreshold != null && ((r.dxExprAbove ?? '').trim() || (r.dyExprAbove ?? '').trim()) ? (
+                            <span className="block mt-0.5" style={{ color: 'var(--color-accent)' }}>+ above step {r.stepThreshold}</span>
+                          ) : null}
                         </div>
                       </div>
                       <button
@@ -3423,18 +4353,64 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 value={newRuleName}
                 onChange={(e) => setNewRuleName(e.target.value)}
               />
+              <label className="text-small">
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Preset</span>
+                <select
+                  className="input-base px-3 py-2 text-small w-full"
+                  value={gradeRulePreset}
+                  onChange={(e) => {
+                    const v = e.target.value as 'custom' | 'linear' | 'quadratic'
+                    setGradeRulePreset(v)
+                    if (v === 'linear') {
+                      setNewRuleDx('step * 4')
+                      setNewRuleDy('0')
+                    } else if (v === 'quadratic') {
+                      setNewRuleDx('sign * 4 * step * step')
+                      setNewRuleDy('0')
+                    }
+                  }}
+                  aria-label="Grade rule preset"
+                >
+                  <option value="custom">Custom</option>
+                  <option value="linear">Linear (e.g. step * 4)</option>
+                  <option value="quadratic">Quadratic (e.g. sign * 4 * step²)</option>
+                </select>
+              </label>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   className="input-base px-3 py-2 text-small font-mono"
                   placeholder="dx expr (e.g. 4*step)"
                   value={newRuleDx}
-                  onChange={(e) => setNewRuleDx(e.target.value)}
+                  onChange={(e) => { setNewRuleDx(e.target.value); setGradeRulePreset('custom'); }}
                 />
                 <input
                   className="input-base px-3 py-2 text-small font-mono"
                   placeholder="dy expr (e.g. 0)"
                   value={newRuleDy}
-                  onChange={(e) => setNewRuleDy(e.target.value)}
+                  onChange={(e) => { setNewRuleDy(e.target.value); setGradeRulePreset('custom'); }}
+                />
+              </div>
+              <div className="text-xs mb-1" style={{ color: 'var(--color-text-muted)' }}>Plus-size: use larger increments above a step</div>
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                <input
+                  type="number"
+                  className="input-base px-3 py-2 text-small"
+                  placeholder="Above step"
+                  value={newRuleStepThreshold}
+                  onChange={(e) => setNewRuleStepThreshold(e.target.value)}
+                  title="When step > this value, dx/dy above are used"
+                />
+                <input
+                  className="input-base px-3 py-2 text-small font-mono"
+                  placeholder="dx above"
+                  value={newRuleDxAbove}
+                  onChange={(e) => setNewRuleDxAbove(e.target.value)}
+                />
+                <input
+                  className="input-base px-3 py-2 text-small font-mono"
+                  placeholder="dy above"
+                  value={newRuleDyAbove}
+                  onChange={(e) => setNewRuleDyAbove(e.target.value)}
                 />
               </div>
               <button
@@ -3443,12 +4419,24 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 onClick={() => {
                   const name = newRuleName.trim()
                   if (!name) return
-                  const rule = { id: createGradeRuleId(), name, dxExpr: newRuleDx.trim(), dyExpr: newRuleDy.trim() }
+                  const stepThreshold = newRuleStepThreshold.trim() ? Math.max(0, parseInt(newRuleStepThreshold, 10) || 0) : undefined
+                  const dxAbove = newRuleDxAbove.trim() || undefined
+                  const dyAbove = newRuleDyAbove.trim() || undefined
+                  const rule = {
+                    id: createGradeRuleId(),
+                    name,
+                    dxExpr: newRuleDx.trim(),
+                    dyExpr: newRuleDy.trim(),
+                    ...(stepThreshold != null && (dxAbove ?? dyAbove) ? { stepThreshold, dxExprAbove: dxAbove, dyExprAbove: dyAbove } : {}),
+                  }
                   pushSnapshot(pieces, grading)
                   setGrading((g) => ({ ...g, rules: [...(g.rules ?? []), rule], bindings: g.bindings ?? {} }))
                   setNewRuleName('')
                   setNewRuleDx('')
                   setNewRuleDy('')
+                  setNewRuleStepThreshold('')
+                  setNewRuleDxAbove('')
+                  setNewRuleDyAbove('')
                   setAssignRuleId(rule.id)
                 }}
               >
@@ -3651,14 +4639,70 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         }}
         onCancel={() => setConfirmAction(null)}
       />
+      <ConfirmDialog
+        open={compassIntersectionChoice !== null}
+        title="Two intersections"
+        message="Which intersection do you want to use?"
+        confirmLabel="Use first"
+        secondaryConfirmLabel="Use second"
+        variant="primary"
+        onConfirm={() => {
+          if (compassIntersectionChoice == null) return
+          const { pt0 } = compassIntersectionChoice
+          if (isEditingBase) {
+            pushSnapshot(pieces, grading)
+            const newId = createPointId()
+            setPiece((p) => ({ ...p, points: [...p.points, { id: newId, x: pt0.x, y: pt0.y }] }))
+            setSelectedPointId(newId)
+            setSelectedPointIds([newId])
+          }
+          setCompassState(null)
+          setMessage('Point added.', 1200)
+          setCompassIntersectionChoice(null)
+        }}
+        onSecondaryConfirm={() => {
+          if (compassIntersectionChoice == null) return
+          const { pt1 } = compassIntersectionChoice
+          if (isEditingBase) {
+            pushSnapshot(pieces, grading)
+            const newId = createPointId()
+            setPiece((p) => ({ ...p, points: [...p.points, { id: newId, x: pt1.x, y: pt1.y }] }))
+            setSelectedPointId(newId)
+            setSelectedPointIds([newId])
+          }
+          setCompassState(null)
+          setMessage('Point added.', 1200)
+          setCompassIntersectionChoice(null)
+        }}
+        onCancel={() => {
+          setCompassState(null)
+          setCompassIntersectionChoice(null)
+        }}
+      />
+      {promptState != null && (
+        <PromptDialog
+          open={true}
+          title={promptState.title}
+          message={promptState.message}
+          defaultValue={promptState.defaultValue}
+          placeholder={promptState.placeholder}
+          submitLabel={promptState.submitLabel}
+          onSubmit={(v) => promptState.onSubmit(v)}
+          onCancel={() => promptState.onCancel()}
+          validate={promptState.validate}
+        />
+      )}
       <ExportDialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         title={openedPattern?.name ?? 'Pattern'}
         pieces={(viewSize === grading.baseSize ? pieces : gradedPieces).filter((_, idx) => isPieceVisible(pieces[idx] as PatternPiece))}
+        grading={grading}
+        basePieces={pieces.filter((p) => isPieceVisible(p))}
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}
         defaultIncludeSeamAllowance={true}
+        patternNotes={openedPattern?.notes}
       />
       <PrintPreviewDialog
         open={printOpen}

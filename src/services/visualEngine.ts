@@ -265,18 +265,115 @@ function offsetPolylineWithTangentHints(
 }
 
 /**
- * Returns SVG path `d` for the seam allowance outline (offset by seamAllowanceMm). Units: mm.
+ * Like offsetPolylineWithTangentHints but with per-vertex offset (in/out) for per-segment seam allowance.
+ */
+function offsetPolylineWithTangentHintsPerSegment(
+  pts: XY[],
+  closed: boolean,
+  getOffsetIn: (flatIndex: number) => number,
+  getOffsetOut: (flatIndex: number) => number,
+  getTangentIn: (flatIndex: number) => XY | null,
+  getTangentOut: (flatIndex: number) => XY | null
+): XY[] {
+  if (pts.length < 2) return pts
+  const n = pts.length
+  const result: XY[] = []
+  const winding = closed && n >= 3 ? polygonArea(pts) : 1
+  const outwardSign = winding >= 0 ? 1 : -1
+  const normalAt = (e: XY | null) => (e ? unit(perpRight(e)) : null)
+
+  if (!closed) {
+    for (let i = 0; i < n; i++) {
+      const prev = pts[Math.max(0, i - 1)]
+      const curr = pts[i]
+      const next = pts[Math.min(n - 1, i + 1)]
+      const oIn = getOffsetIn(i) * outwardSign
+      const oOut = getOffsetOut(i) * outwardSign
+      const e1 = getTangentIn(i) ?? sub(curr, prev)
+      const e2 = getTangentOut(i) ?? sub(next, curr)
+      const n1 = normalAt(unit(e1))
+      const n2 = normalAt(unit(e2))
+      if (i === 0 && n2) {
+        result.push(add(curr, mul(n2, oOut)))
+      } else if (i === n - 1 && n1) {
+        result.push(add(curr, mul(n1, oIn)))
+      } else if (n1 && n2) {
+        result.push(add(curr, add(mul(n1, oIn), mul(n2, oOut))))
+      } else {
+        result.push(curr)
+      }
+    }
+    return result
+  }
+
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n]
+    const curr = pts[i]
+    const next = pts[(i + 1) % n]
+    const oIn = getOffsetIn(i) * outwardSign
+    const oOut = getOffsetOut(i) * outwardSign
+    const ePrev = unit(getTangentIn(i) ?? sub(curr, prev))
+    const eNext = unit(getTangentOut(i) ?? sub(next, curr))
+    if (!ePrev || !eNext) {
+      result.push(curr)
+      continue
+    }
+    const n1 = unit(perpRight(ePrev))
+    const n2 = unit(perpRight(eNext))
+    if (!n1 || !n2) {
+      result.push(curr)
+      continue
+    }
+    const a1 = add(prev, mul(n1, oIn))
+    const a2 = add(curr, mul(n1, oIn))
+    const b1 = add(curr, mul(n2, oOut))
+    const b2 = add(next, mul(n2, oOut))
+    const ix = lineIntersection(a1, a2, b1, b2)
+    if (ix) {
+      result.push(ix)
+    } else {
+      result.push(add(curr, add(mul(n1, oIn), mul(n2, oOut))))
+    }
+  }
+  return result
+}
+
+/**
+ * Returns SVG path `d` for the seam allowance outline (offset by seamAllowanceMm and segment overrides). Units: mm.
  * Uses true Bezier tangents at curve-to-straight junctions so the seam stays smooth at curved corners.
  */
 export function pieceToSeamAllowancePathD(
   piece: PatternPiece,
   seamAllowanceMm: number | undefined = piece.seamAllowanceMm
 ): string {
-  const sa = typeof seamAllowanceMm === 'number' ? seamAllowanceMm : 0
-  if (!Number.isFinite(sa) || sa <= 0) return ''
+  const defaultSa = typeof seamAllowanceMm === 'number' ? seamAllowanceMm : 0
+  if (!Number.isFinite(defaultSa) || defaultSa < 0) return ''
   if (piece.points.length < 2) return ''
   const { pts: flat, originalVertexAt } = flattenPointsForSeam(piece.points, piece.closed)
   if (flat.length < 2) return ''
+  const n = piece.points.length
+  const segCount = piece.closed ? n : n - 1
+  const segAllow = piece.segmentSeamAllowances ?? {}
+  const getOffsetForSegment = (segIdx: number) =>
+    (segAllow[segIdx] != null ? Number(segAllow[segIdx]) : defaultSa)
+  const getOffsetIn = (flatIdx: number) => {
+    const ov = originalVertexAt[flatIdx]
+    if (ov >= 0) return getOffsetForSegment((ov - 1 + n) % n)
+    let j = flatIdx
+    while (j >= 0 && originalVertexAt[j] < 0) j--
+    const seg = j >= 0 ? originalVertexAt[j] : 0
+    return getOffsetForSegment(seg)
+  }
+  const getOffsetOut = (flatIdx: number) => {
+    const ov = originalVertexAt[flatIdx]
+    if (ov >= 0) return getOffsetForSegment(ov < segCount ? ov : 0)
+    let j = flatIdx
+    while (j >= 0 && originalVertexAt[j] < 0) j--
+    const seg = j >= 0 ? originalVertexAt[j] : 0
+    return getOffsetForSegment(seg)
+  }
+  const maxOffset = Math.max(defaultSa, ...Object.values(segAllow).map(Number).filter(Number.isFinite))
+  if (maxOffset <= 0) return ''
   const { inTangent, outTangent } = pathVertexTangents(piece.points, piece.closed)
   const getTangentIn = (i: number) => {
     const ov = originalVertexAt[i]
@@ -286,7 +383,14 @@ export function pieceToSeamAllowancePathD(
     const ov = originalVertexAt[i]
     return ov >= 0 ? outTangent(ov) : null
   }
-  const off = offsetPolylineWithTangentHints(flat, piece.closed, sa, getTangentIn, getTangentOut)
+  const off = offsetPolylineWithTangentHintsPerSegment(
+    flat,
+    piece.closed,
+    getOffsetIn,
+    getOffsetOut,
+    getTangentIn,
+    getTangentOut
+  )
   if (off.length < 2) return ''
   const first = off[0]
   let d = `M ${first.x} ${first.y}`
@@ -348,6 +452,243 @@ export function getBoundsForPieces(pieces: PatternPiece[]): { minX: number; minY
     maxY = Math.max(maxY, b.maxY)
   }
   return { minX, minY, maxX, maxY }
+}
+
+/**
+ * Blend two pieces by interpolating points by index. P_result = P_A + t * (P_B - P_A).
+ * Curve handles are interpolated when both points have curves.
+ * Pieces must have the same number of points; otherwise returns pieceA.
+ */
+export function blendPieces(
+  pieceA: PatternPiece,
+  pieceB: PatternPiece,
+  t: number
+): PatternPiece {
+  const n = pieceA.points.length
+  if (pieceB.points.length !== n || n === 0) return pieceA
+  const tt = Math.max(0, Math.min(1, t))
+  return {
+    ...pieceA,
+    points: pieceA.points.map((pa, i) => {
+      const pb = pieceB.points[i]
+      const x = pa.x + tt * (pb.x - pa.x)
+      const y = pa.y + tt * (pb.y - pa.y)
+      const curve =
+        pa.curve && pb.curve
+          ? {
+              in: {
+                x: pa.curve.in.x + tt * (pb.curve.in.x - pa.curve.in.x),
+                y: pa.curve.in.y + tt * (pb.curve.in.y - pa.curve.in.y),
+              },
+              out: {
+                x: pa.curve.out.x + tt * (pb.curve.out.x - pa.curve.out.x),
+                y: pa.curve.out.y + tt * (pb.curve.out.y - pa.curve.out.y),
+              },
+            }
+          : pa.curve
+      return { ...pa, x, y, curve }
+    }),
+  }
+}
+
+const CUBIC_LENGTH_SAMPLES = 32
+
+/** Arc length of one segment (line or cubic) in mm. */
+function segmentLengthMm(points: PathPoint[], closed: boolean, segmentIndex: number): number {
+  const n = points.length
+  const segCount = closed ? n : n - 1
+  if (segmentIndex < 0 || segmentIndex >= segCount) return 0
+  const a = points[segmentIndex]
+  const b = points[(segmentIndex + 1) % n]
+  const useCurve = !!a.curve?.out && !!b.curve?.in
+  if (useCurve && a.curve && b.curve) {
+    const p0 = { x: a.x, y: a.y }
+    const p1 = { x: a.curve.out.x, y: a.curve.out.y }
+    const p2 = { x: b.curve.in.x, y: b.curve.in.y }
+    const p3 = { x: b.x, y: b.y }
+    let len = 0
+    let prev = p0
+    for (let s = 1; s <= CUBIC_LENGTH_SAMPLES; s++) {
+      const t = s / CUBIC_LENGTH_SAMPLES
+      const pt = cubicAt(p0, p1, p2, p3, t)
+      len += Math.hypot(pt.x - prev.x, pt.y - prev.y)
+      prev = pt
+    }
+    return len
+  }
+  return Math.hypot(b.x - a.x, b.y - a.y)
+}
+
+/**
+ * Total path length (mm) through consecutive segments from startSeg/startT to endSeg/endT.
+ * startT/endT in [0,1] along segment.
+ */
+export function pathLengthBetween(
+  piece: PatternPiece,
+  startSeg: number,
+  startT: number,
+  endSeg: number,
+  endT: number
+): number {
+  const { points, closed } = piece
+  const n = points.length
+  const segCount = closed ? n : n - 1
+  if (startSeg < 0 || endSeg < 0 || startSeg >= segCount || endSeg >= segCount) return 0
+  const st = Math.max(0, Math.min(1, startT))
+  const et = Math.max(0, Math.min(1, endT))
+  if (startSeg === endSeg) {
+    const full = segmentLengthMm(points, closed, startSeg)
+    return Math.abs(et - st) * full
+  }
+  let total = 0
+  let seg = startSeg
+  const step = startSeg <= endSeg ? 1 : -1
+  while (seg !== endSeg) {
+    const full = segmentLengthMm(points, closed, seg)
+    if (seg === startSeg) total += (1 - st) * full
+    else total += full
+    seg = (seg + step + segCount) % segCount
+  }
+  const fullEnd = segmentLengthMm(points, closed, endSeg)
+  total += et * fullEnd
+  return total
+}
+
+/**
+ * Path length (mm) along piece through consecutive points by id order.
+ * Sums segment lengths from pointIds[k] to pointIds[k+1] along the path.
+ */
+export function pathLengthThroughPointIds(piece: PatternPiece, pointIds: string[]): number {
+  if (pointIds.length < 2) return 0
+  const pts = piece.points
+  const n = pts.length
+  const segCount = piece.closed ? n : n - 1
+  const idToIndex = new Map(pts.map((p, i) => [p.id, i]))
+  let total = 0
+  for (let k = 0; k < pointIds.length - 1; k++) {
+    const i = idToIndex.get(pointIds[k])
+    const j = idToIndex.get(pointIds[k + 1])
+    if (i == null || j == null) continue
+    if (i === j) continue
+    if (i < j) {
+      for (let seg = i; seg < j && seg < segCount; seg++) total += segmentLengthMm(pts, piece.closed, seg)
+    } else {
+      if (piece.closed) {
+        for (let seg = i; seg < segCount; seg++) total += segmentLengthMm(pts, piece.closed, seg)
+        for (let seg = 0; seg < j; seg++) total += segmentLengthMm(pts, piece.closed, seg)
+      }
+    }
+  }
+  return total
+}
+
+/** Length of one segment in mm (line or curve). */
+export function getSegmentLengthMm(piece: PatternPiece, segmentIndex: number): number {
+  return pathLengthBetween(piece, segmentIndex, 0, segmentIndex, 1)
+}
+
+/** Angle at vertex (between prev->point and point->next) in degrees. */
+export function angleAtPointDeg(points: PathPoint[], closed: boolean, index: number): number | null {
+  const n = points.length
+  if (n < 2) return null
+  const prevIdx = index === 0 ? (closed ? n - 1 : -1) : index - 1
+  const nextIdx = index === n - 1 ? (closed ? 0 : -1) : index + 1
+  if (prevIdx < 0 || nextIdx < 0) return null
+  const a = points[prevIdx]
+  const b = points[index]
+  const c = points[nextIdx]
+  const v1 = { x: b.x - a.x, y: b.y - a.y }
+  const v2 = { x: c.x - b.x, y: c.y - b.y }
+  const len1 = Math.hypot(v1.x, v1.y)
+  const len2 = Math.hypot(v2.x, v2.y)
+  if (len1 < 1e-9 || len2 < 1e-9) return null
+  const dot = v1.x * v2.x + v1.y * v2.y
+  const det = v1.x * v2.y - v1.y * v2.x
+  const rad = Math.atan2(det, dot)
+  return (180 * Math.abs(rad)) / Math.PI
+}
+
+/**
+ * Find t in [0,1] such that arc length from segment start to t equals lengthMm.
+ * Returns t or 1 if lengthMm >= segment length.
+ */
+export function arcLengthToT(piece: PatternPiece, segmentIndex: number, lengthMm: number): number {
+  const total = segmentLengthMm(piece.points, piece.closed, segmentIndex)
+  if (total <= 0 || lengthMm <= 0) return 0
+  if (lengthMm >= total) return 1
+  const pts = piece.points
+  const n = pts.length
+  const a = pts[segmentIndex]
+  const b = pts[(segmentIndex + 1) % n]
+  const useCurve = !!a.curve?.out && !!b.curve?.in
+  if (!useCurve || !a.curve || !b.curve) {
+    return lengthMm / total
+  }
+  const p0 = { x: a.x, y: a.y }
+  const p1 = { x: a.curve.out.x, y: a.curve.out.y }
+  const p2 = { x: b.curve.in.x, y: b.curve.in.y }
+  const p3 = { x: b.x, y: b.y }
+  let acc = 0
+  let prev = p0
+  for (let s = 1; s <= CUBIC_LENGTH_SAMPLES; s++) {
+    const t = s / CUBIC_LENGTH_SAMPLES
+    const pt = cubicAt(p0, p1, p2, p3, t)
+    const segLen = Math.hypot(pt.x - prev.x, pt.y - prev.y)
+    if (acc + segLen >= lengthMm) {
+      const frac = (lengthMm - acc) / segLen
+      return (s - 1 + frac) / CUBIC_LENGTH_SAMPLES
+    }
+    acc += segLen
+    prev = pt
+  }
+  return 1
+}
+
+/**
+ * Scale piece along one axis (H or V) by factor. Origin defaults to piece center.
+ * factor < 1 = reduction (e.g. 0.9 = 10% stretch reduction).
+ */
+export function scalePieceAlongAxis(
+  piece: PatternPiece,
+  axis: 'H' | 'V',
+  factor: number,
+  origin?: { x: number; y: number }
+): PatternPiece {
+  const pts = piece.points
+  if (pts.length === 0) return piece
+  const b = getBounds(piece)
+  const cx = (b.minX + b.maxX) / 2
+  const cy = (b.minY + b.maxY) / 2
+  const ox = origin?.x ?? cx
+  const oy = origin?.y ?? cy
+  const scaleX = axis === 'H' ? factor : 1
+  const scaleY = axis === 'V' ? factor : 1
+  return {
+    ...piece,
+    points: pts.map((pt) => {
+      const x = ox + (pt.x - ox) * scaleX
+      const y = oy + (pt.y - oy) * scaleY
+      const curve = pt.curve
+        ? {
+            in: { x: ox + (pt.curve.in.x - ox) * scaleX, y: oy + (pt.curve.in.y - oy) * scaleY },
+            out: { x: ox + (pt.curve.out.x - ox) * scaleX, y: oy + (pt.curve.out.y - oy) * scaleY },
+          }
+        : undefined
+      return { ...pt, x, y, curve }
+    }),
+    grainLine: piece.grainLine
+      ? {
+          from: {
+            x: ox + (piece.grainLine.from.x - ox) * scaleX,
+            y: oy + (piece.grainLine.from.y - oy) * scaleY,
+          },
+          to: {
+            x: ox + (piece.grainLine.to.x - ox) * scaleX,
+            y: oy + (piece.grainLine.to.y - oy) * scaleY,
+          },
+        }
+      : piece.grainLine,
+  }
 }
 
 /** Builds SVG path `d` from points (M/L/C/Z). Coordinates in mm. */

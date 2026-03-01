@@ -1,8 +1,8 @@
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib'
 import svgpath from 'svgpath'
-import type { PatternPiece } from '../../types/visual'
-import { getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from '../visualEngine'
-import { expandBoundsForSeamAllowance, notchLine } from '../pieceRendering'
+import type { GradingTable, PatternPiece } from '../../types/visual'
+import { applyGradingToPiece, getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from '../visualEngine'
+import { expandBoundsForSeamAllowance, notchLine, dartWedge } from '../pieceRendering'
 
 const MM_TO_PT = 72 / 25.4
 
@@ -17,6 +17,9 @@ function mmToPt(mm: number): number {
   return mm * MM_TO_PT
 }
 
+const OVERLAP_MM = 15
+const REG_MARK_MM = 8
+
 export async function exportPdfFromPieces(opts: {
   title: string
   pieces: PatternPiece[]
@@ -28,12 +31,25 @@ export async function exportPdfFromPieces(opts: {
   includeGrainlines?: boolean
   includeNotches?: boolean
   includePieceLabels?: boolean
+  includeRegistrationMarks?: boolean
+  overlapMm?: number
+  /** When true, draw a grid and dimension annotations for paperless transfer to fabric. */
+  paperless?: boolean
+  paperlessGridMm?: number
+  /** Optional sewing notes / instructions to include on a cover page. */
+  notes?: string
+  /** Optional tech pack: materials and cut list for a structured cover page. */
+  techPack?: { materials?: string; cutList?: string }
 }): Promise<Uint8Array> {
   const margin = opts.marginMm ?? 10
   const includeSeamAllowance = opts.includeSeamAllowance ?? true
+  const paperless = opts.paperless ?? false
+  const gridMm = opts.paperlessGridMm ?? 10
   const includeGrainlines = opts.includeGrainlines ?? true
   const includeNotches = opts.includeNotches ?? true
   const includePieceLabels = opts.includePieceLabels ?? false
+  const includeRegistrationMarks = opts.includeRegistrationMarks ?? true
+  const overlapMm = opts.overlapMm ?? OVERLAP_MM
   const tiled = opts.tiled ?? false
   const paper = tiled ? paperSizeMm(opts.paperSize ?? 'A4') : null
 
@@ -51,6 +67,48 @@ export async function exportPdfFromPieces(opts: {
   const pdf = await PDFDocument.create()
   pdf.setTitle(opts.title || 'PatternSoft export')
   const font = await pdf.embedFont(StandardFonts.Helvetica)
+  const notes = (opts.notes ?? '').trim()
+  const techPack = opts.techPack
+  const hasCover = notes || (techPack && ((techPack.materials ?? '').trim() || (techPack.cutList ?? '').trim()))
+
+  if (hasCover) {
+    const coverPage = pdf.addPage([mmToPt(210), mmToPt(297)])
+    let y = 277
+    coverPage.drawText(opts.title || 'Pattern', { x: mmToPt(20), y: mmToPt(y), font, size: 16, color: rgb(0.1, 0.1, 0.1) })
+    y -= 10
+    if (notes) {
+      coverPage.drawText('Instructions / Notes', { x: mmToPt(20), y: mmToPt(y), font, size: 11, color: rgb(0.15, 0.15, 0.15) })
+      y -= 6
+      const noteLines = notes.split(/\r?\n/).slice(0, 25)
+      for (const line of noteLines) {
+        if (y < 40) break
+        coverPage.drawText(line.slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
+        y -= 5
+      }
+      y -= 4
+    }
+    if (techPack?.materials?.trim()) {
+      coverPage.drawText('Materials', { x: mmToPt(20), y: mmToPt(y), font, size: 11, color: rgb(0.15, 0.15, 0.15) })
+      y -= 6
+      const matLines = techPack.materials.trim().split(/\r?\n/).slice(0, 15)
+      for (const line of matLines) {
+        if (y < 40) break
+        coverPage.drawText(line.slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
+        y -= 5
+      }
+      y -= 4
+    }
+    if (techPack?.cutList?.trim()) {
+      coverPage.drawText('Cut list', { x: mmToPt(20), y: mmToPt(y), font, size: 11, color: rgb(0.15, 0.15, 0.15) })
+      y -= 6
+      const cutLines = techPack.cutList.trim().split(/\r?\n/).slice(0, 15)
+      for (const line of cutLines) {
+        if (y < 40) break
+        coverPage.drawText(line.slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
+        y -= 5
+      }
+    }
+  }
 
   const strokeMm = 0.6
   const seamStrokeMm = 0.4
@@ -63,13 +121,13 @@ export async function exportPdfFromPieces(opts: {
 
       const tileX = c * pageWmm
       const tileY = r * pageHmm
+      const overlap = tiled ? overlapMm : 0
 
       const transformPathMm = (d: string): string => {
-        // Normalize to bounds, scale, translate into tile, then flip Y into PDF coordinate system.
         return svgpath(d)
           .translate(-bounds.minX, -bounds.minY)
           .scale(scale, scale)
-          .translate(margin - tileX, margin - tileY)
+          .translate(margin + overlap - tileX, margin + overlap - tileY)
           .scale(1, -1)
           .translate(0, pageHmm)
           .toString()
@@ -130,12 +188,27 @@ export async function exportPdfFromPieces(opts: {
           }
         }
 
+        if ((piece.darts?.length ?? 0) > 0 && piece.darts) {
+          for (const dart of piece.darts) {
+            const w = dartWedge(piece, dart)
+            if (!w) continue
+            const dartD = transformPathMm(`M ${w.apex.x} ${w.apex.y} L ${w.leg1.x} ${w.leg1.y} L ${w.dartPoint.x} ${w.dartPoint.y} L ${w.leg2.x} ${w.leg2.y} Z`)
+            page.drawSvgPath(dartD, {
+              x: 0,
+              y: 0,
+              scale: MM_TO_PT,
+              borderColor: rgb(0, 0, 0),
+              borderWidth: mmToPt(0.5),
+            })
+          }
+        }
+
         if (includePieceLabels && piece.name) {
           const pb = getBoundsForPieces([piece])
           const cx = (pb.minX + pb.maxX) / 2
           const cy = (pb.minY + pb.maxY) / 2
-          const xDown = (cx - bounds.minX) * scale + (margin - tileX)
-          const yDown = (cy - bounds.minY) * scale + (margin - tileY)
+          const xDown = (cx - bounds.minX) * scale + (margin + overlap - tileX)
+          const yDown = (cy - bounds.minY) * scale + (margin + overlap - tileY)
           const xPt = mmToPt(xDown)
           const yPt = mmToPt(pageHmm - yDown)
           page.drawText(piece.name, {
@@ -148,8 +221,35 @@ export async function exportPdfFromPieces(opts: {
         }
       }
 
+      if (paperless && gridMm > 0) {
+        const gridColor = rgb(0.85, 0.85, 0.88)
+        for (let x = 0; x <= pageWmm; x += gridMm) {
+          page.drawLine({
+            start: { x: mmToPt(x), y: 0 },
+            end: { x: mmToPt(x), y: mmToPt(pageHmm) },
+            thickness: 0.3,
+            color: gridColor,
+          })
+        }
+        for (let y = 0; y <= pageHmm; y += gridMm) {
+          page.drawLine({
+            start: { x: 0, y: mmToPt(y) },
+            end: { x: mmToPt(pageWmm), y: mmToPt(y) },
+            thickness: 0.3,
+            color: gridColor,
+          })
+        }
+        page.drawText(`Grid: ${gridMm} mm`, {
+          x: mmToPt(4),
+          y: mmToPt(pageHmm - 6),
+          font,
+          size: 7,
+          color: rgb(0.5, 0.5, 0.5),
+        })
+      }
+
       if (tiled && paper) {
-        const label = `${r + 1}/${rows} · ${c + 1}/${cols}`
+        const label = `Tile ${r + 1}/${rows} · ${c + 1}/${cols}`
         page.drawText(label, {
           x: mmToPt(pageWmm - 8),
           y: mmToPt(6),
@@ -157,8 +257,160 @@ export async function exportPdfFromPieces(opts: {
           size: 7,
           color: rgb(0.4, 0.4, 0.4),
         })
+        if (includeRegistrationMarks) {
+          const reg = REG_MARK_MM
+          const drawLine = (x1: number, y1: number, x2: number, y2: number) => {
+            page.drawLine({
+              start: { x: mmToPt(x1), y: mmToPt(pageHmm - y1) },
+              end: { x: mmToPt(x2), y: mmToPt(pageHmm - y2) },
+              thickness: mmToPt(0.5),
+              color: rgb(0, 0, 0),
+            })
+          }
+          drawLine(0, pageHmm - reg, 0, pageHmm)
+          drawLine(0, pageHmm, reg, pageHmm)
+          drawLine(pageWmm - reg, pageHmm, pageWmm, pageHmm)
+          drawLine(pageWmm, pageHmm, pageWmm, pageHmm - reg)
+          drawLine(pageWmm, reg, pageWmm, 0)
+          drawLine(pageWmm, 0, pageWmm - reg, 0)
+          drawLine(reg, 0, 0, 0)
+          drawLine(0, 0, 0, reg)
+        }
       }
     }
+  }
+
+  return await pdf.save()
+}
+
+/** Export one PDF page per size (graded). No tiling; each page shows the full layout for that size. */
+export async function exportGradedPdfFromPieces(opts: {
+  title: string
+  pieces: PatternPiece[]
+  grading: GradingTable
+  paperSize?: PaperSize
+  scalePercent?: number
+  marginMm?: number
+  includeSeamAllowance?: boolean
+  includeGrainlines?: boolean
+  includeNotches?: boolean
+  includePieceLabels?: boolean
+}): Promise<Uint8Array> {
+  const margin = opts.marginMm ?? 10
+  const includeSeamAllowance = opts.includeSeamAllowance ?? true
+  const includeGrainlines = opts.includeGrainlines ?? true
+  const includeNotches = opts.includeNotches ?? true
+  const includePieceLabels = opts.includePieceLabels ?? false
+  const scale = Math.max(0.1, Math.min(5, (Number(opts.scalePercent ?? 100) || 100) / 100))
+  const paper = paperSizeMm(opts.paperSize ?? 'A4')
+  const sizes = (opts.grading.sizes ?? []).length > 0 ? opts.grading.sizes! : [opts.grading.baseSize ?? 'One']
+
+  const pdf = await PDFDocument.create()
+  pdf.setTitle(opts.title || 'PatternSoft graded export')
+  const font = await pdf.embedFont(StandardFonts.Helvetica)
+  const strokeMm = 0.6
+  const seamStrokeMm = 0.4
+
+  for (const sizeName of sizes) {
+    const sizedPieces = opts.pieces.map((p) =>
+      sizeName === opts.grading.baseSize ? p : applyGradingToPiece(p, opts.grading, sizeName)
+    )
+    const bounds = includeSeamAllowance ? expandBoundsForSeamAllowance(sizedPieces) : getBoundsForPieces(sizedPieces)
+    const baseW = Math.max(1, bounds.maxX - bounds.minX)
+    const baseH = Math.max(1, bounds.maxY - bounds.minY)
+    const pageWmm = paper.w
+    const pageHmm = paper.h
+    const scaleToFit = Math.min(
+      (pageWmm - margin * 2) / baseW,
+      (pageHmm - margin * 2 - 12) / baseH,
+      5
+    )
+    const effectiveScale = Math.max(0.1, Math.min(scaleToFit, scale))
+    const page = pdf.addPage([mmToPt(pageWmm), mmToPt(pageHmm)])
+
+    const transformPathMm = (d: string): string => {
+      return svgpath(d)
+        .translate(-bounds.minX, -bounds.minY)
+        .scale(effectiveScale, effectiveScale)
+        .translate(margin, margin)
+        .scale(1, -1)
+        .translate(0, pageHmm)
+        .toString()
+    }
+
+    for (const piece of sizedPieces) {
+      if (!piece.points?.length) continue
+      const d = transformPathMm(pieceToPathD(piece))
+      page.drawSvgPath(d, {
+        x: 0,
+        y: 0,
+        scale: MM_TO_PT,
+        borderColor: rgb(0, 0, 0),
+        borderWidth: mmToPt(strokeMm),
+      })
+      if (includeSeamAllowance) {
+        const saD0 = pieceToSeamAllowancePathD(piece)
+        if (saD0) {
+          const saD = transformPathMm(saD0)
+          page.drawSvgPath(saD, {
+            x: 0,
+            y: 0,
+            scale: MM_TO_PT,
+            borderColor: rgb(0.86, 0.15, 0.15),
+            borderWidth: mmToPt(seamStrokeMm),
+            borderDashArray: [mmToPt(2.4), mmToPt(1.6)],
+          })
+        }
+      }
+      if (includeGrainlines && piece.grainLine) {
+        const gl = piece.grainLine
+        const glD = transformPathMm(`M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}`)
+        page.drawSvgPath(glD, {
+          x: 0,
+          y: 0,
+          scale: MM_TO_PT,
+          borderColor: rgb(0.05, 0.65, 0.64),
+          borderWidth: mmToPt(0.5),
+          borderDashArray: [mmToPt(2), mmToPt(1.5)],
+        })
+      }
+      if (includeNotches && (piece.notches?.length ?? 0) > 0) {
+        for (const notch of piece.notches) {
+          const seg = notchLine(piece, notch)
+          if (!seg) continue
+          const notchD = transformPathMm(`M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}`)
+          page.drawSvgPath(notchD, {
+            x: 0,
+            y: 0,
+            scale: MM_TO_PT,
+            borderColor: rgb(0, 0, 0),
+            borderWidth: mmToPt(0.5),
+          })
+        }
+      }
+      if (includePieceLabels && piece.name) {
+        const pb = getBoundsForPieces([piece])
+        const cx = (pb.minX + pb.maxX) / 2
+        const cy = (pb.minY + pb.maxY) / 2
+        const xDown = (cx - bounds.minX) * effectiveScale + margin
+        const yDown = (cy - bounds.minY) * effectiveScale + margin
+        page.drawText(piece.name, {
+          x: mmToPt(xDown),
+          y: mmToPt(pageHmm - yDown),
+          font,
+          size: 8,
+          color: rgb(0.2, 0.23, 0.28),
+        })
+      }
+    }
+
+    page.drawText(`Size ${sizeName}`, {
+      x: mmToPt(8),
+      y: mmToPt(pageHmm - 8),
+      font,
+      size: 12,
+      color: rgb(0.2, 0.2, 0.2),
+    })
   }
 
   return await pdf.save()

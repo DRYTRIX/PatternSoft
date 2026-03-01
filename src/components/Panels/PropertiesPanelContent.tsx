@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppLayout } from '../../context/AppLayoutContext'
 import { useStatusBarActions } from '../../context/StatusBarContext'
+import { useVisualSelection } from '../../context/VisualSelectionContext'
+import { useSettings } from '../../context/SettingsContext'
 import { updatePattern } from '../../services/repository'
+import { getSegmentLengthMm, angleAtPointDeg } from '../../services/visualEngine'
+import { formatLengthMm } from '../../utils/units'
 
 export function PropertiesPanelContent() {
   const { activeDocument, updateDocument } = useAppLayout()
   const { setMessage } = useStatusBarActions()
+  const { selection } = useVisualSelection()
+  const { settings } = useSettings()
 
   const pattern = activeDocument?.pattern ?? null
   const canEditNotes = Boolean(pattern?.id)
+  const isVisual = activeDocument?.type === 'visual'
 
   const initialNotes = useMemo(() => pattern?.notes ?? '', [pattern?.id, pattern?.notes])
   const initialTags = useMemo(() => (pattern?.tags ?? []).join(', '), [pattern?.id, pattern?.tags])
@@ -21,7 +28,24 @@ export function PropertiesPanelContent() {
     setTagsDraft(initialTags)
   }, [initialNotes, initialTags])
 
-  if (!canEditNotes) {
+  const segmentLength = useMemo(() => {
+    if (!isVisual || selection.selectedSegmentIndex == null || !selection.piece) return null
+    return getSegmentLengthMm(selection.piece, selection.selectedSegmentIndex)
+  }, [isVisual, selection.piece, selection.selectedSegmentIndex])
+
+  const pointAngle = useMemo(() => {
+    if (!isVisual || selection.selectedPointIds.length !== 1 || !selection.piece) return null
+    const idx = selection.piece.points.findIndex((p) => p.id === selection.selectedPointIds[0])
+    if (idx < 0) return null
+    return angleAtPointDeg(selection.piece.points, selection.piece.closed ?? false, idx)
+  }, [isVisual, selection.piece, selection.selectedPointIds])
+
+  const selectedPoint = useMemo(() => {
+    if (!isVisual || selection.selectedPointIds.length !== 1 || !selection.piece) return null
+    return selection.piece.points.find((p) => p.id === selection.selectedPointIds[0]) ?? null
+  }, [isVisual, selection.piece, selection.selectedPointIds])
+
+  if (!canEditNotes && !(isVisual && (segmentLength != null || pointAngle != null || selectedPoint))) {
     return (
       <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
         Select an object to view properties, grading, or curve handles.
@@ -53,6 +77,33 @@ export function PropertiesPanelContent() {
 
   return (
     <div className="flex flex-col gap-3">
+      {isVisual && (segmentLength != null || pointAngle != null || selectedPoint) && (
+        <div className="panel-chrome p-3 space-y-2">
+          <h3 className="text-panel-title">Selection</h3>
+          {segmentLength != null && (
+            <p className="text-small">
+              <span style={{ color: 'var(--color-text-muted)' }}>Segment length: </span>
+              <span className="font-mono">{formatLengthMm(segmentLength, settings.units)}</span>
+            </p>
+          )}
+          {selectedPoint && (
+            <p className="text-small">
+              <span style={{ color: 'var(--color-text-muted)' }}>Point: </span>
+              <span className="font-mono">
+                x = {formatLengthMm(selectedPoint.x, settings.units)}, y = {formatLengthMm(selectedPoint.y, settings.units)}
+              </span>
+            </p>
+          )}
+          {pointAngle != null && (
+            <p className="text-small">
+              <span style={{ color: 'var(--color-text-muted)' }}>Angle at point: </span>
+              <span className="font-mono">{pointAngle.toFixed(1)}°</span>
+            </p>
+          )}
+        </div>
+      )}
+      {canEditNotes && (
+        <>
       <div>
         <h3 className="text-panel-title">Pattern metadata</h3>
         <p className="text-small mt-1" style={{ color: 'var(--color-text-muted)' }}>
@@ -121,6 +172,8 @@ export function PropertiesPanelContent() {
           Revert
         </button>
       </div>
+        </>
+      )}
     </div>
   )
 }

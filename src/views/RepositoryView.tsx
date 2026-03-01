@@ -13,7 +13,10 @@ import {
   writeProjectFile,
 } from '../services/repository'
 import { useSettings } from '../context/SettingsContext'
+import { useStatusBarActions } from '../context/StatusBarContext'
 import { generateThumbnailForRecord } from '../services/thumbnailRefresh'
+import { exportBulkPatterns } from '../services/bundle'
+import { tauriWriteBinaryFile } from '../services/tauriBinary'
 
 function generateId(): string {
   return `pattern-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
@@ -21,10 +24,13 @@ function generateId(): string {
 
 interface RepositoryViewProps {
   onOpenPattern?: (record: PatternRecord) => void
+  onAddPattern?: () => void
+  onTrySample?: () => void
 }
 
-export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
+export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: RepositoryViewProps) {
   const { settings } = useSettings()
+  const { setMessage } = useStatusBarActions()
   const [patterns, setPatterns] = useState<PatternRecord[]>([])
   const [search, setSearch] = useState('')
   const [folderFilter, setFolderFilter] = useState<string>('All')
@@ -40,6 +46,7 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
   const [folderDraft, setFolderDraft] = useState('')
   const [notesSaving, setNotesSaving] = useState(false)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
+  const [confirmBulkRemoveIds, setConfirmBulkRemoveIds] = useState<string[] | null>(null)
   const [addNameError, setAddNameError] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [bulkFolder, setBulkFolder] = useState('')
@@ -47,6 +54,8 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
   const [historyFiles, setHistoryFiles] = useState<string[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const REPO_PAGE_SIZE = 50
+  const [visibleCount, setVisibleCount] = useState(REPO_PAGE_SIZE)
 
   const load = async () => {
     setLoading(true)
@@ -180,6 +189,11 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
     if (settings.repositorySort === 'name') return a.name.localeCompare(b.name)
     return b.updatedAt.localeCompare(a.updatedAt)
   })
+  const visibleSorted = sorted.slice(0, visibleCount)
+  const hasMore = visibleCount < sorted.length
+  useEffect(() => {
+    setVisibleCount(REPO_PAGE_SIZE)
+  }, [search, folderFilter, settings.repositorySort])
 
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden">
@@ -226,12 +240,7 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
             onClick={() => {
               const ids = Array.from(selectedIds)
               if (ids.length === 1) setConfirmRemoveId(ids[0])
-              else {
-                const ok = window.confirm(`Remove ${ids.length} patterns from the repository? This cannot be undone.`)
-                if (!ok) return
-                Promise.all(ids.map((id) => removePattern(id).catch(() => null))).then(() => void load())
-                setSelectedIds(new Set())
-              }
+              else setConfirmBulkRemoveIds(ids)
             }}
           >
             Remove
@@ -257,6 +266,41 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
             }}
           >
             Move
+          </button>
+          <button
+            type="button"
+            className="btn-secondary px-3 py-2 text-small"
+            onClick={async () => {
+              const selected = patterns.filter((p) => selectedIds.has(p.id))
+              if (!selected.length) return
+              try {
+                const bytes = await exportBulkPatterns(selected)
+                if (isTauri()) {
+                  const { save } = await import('@tauri-apps/plugin-dialog')
+                  const path = await save({
+                    defaultPath: `patterns-export-${Date.now()}.zip`,
+                    filters: [{ name: 'ZIP', extensions: ['zip'] }],
+                  })
+                  if (path) {
+                    await tauriWriteBinaryFile(path, bytes)
+                    setMessage(`Exported ${selected.length} pattern(s).`, 2500)
+                  }
+                } else {
+                  const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: 'application/zip' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = `patterns-export-${Date.now()}.zip`
+                  a.click()
+                  URL.revokeObjectURL(url)
+                  setMessage(`Exported ${selected.length} pattern(s).`, 2500)
+                }
+              } catch (e) {
+                setMessage(e instanceof Error ? e.message : 'Export failed', 3500)
+              }
+            }}
+          >
+            Export selected
           </button>
           <button
             type="button"
@@ -339,12 +383,38 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
         {loading ? (
           <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>Loading…</p>
         ) : sorted.length === 0 ? (
-          <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-            {patterns.length === 0 ? 'No patterns yet. Add one to get started.' : 'No patterns match your search.'}
-          </p>
+          patterns.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-6 py-12 px-4 text-center">
+              <h3 className="text-panel-title" style={{ fontSize: '1.125rem' }}>No patterns yet</h3>
+              <p className="text-small max-w-sm" style={{ color: 'var(--color-text-muted)' }}>
+                Create a new pattern, open one from a file, or try a sample project to get started.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  className="btn-primary px-4 py-2 text-small"
+                  onClick={() => onAddPattern?.()}
+                >
+                  Add pattern
+                </button>
+                {onTrySample && (
+                  <button
+                    type="button"
+                    className="btn-secondary px-4 py-2 text-small"
+                    onClick={() => onTrySample()}
+                  >
+                    Try a sample project
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>No patterns match your search.</p>
+          )
         ) : (
+          <>
           <ul className="space-y-2">
-            {sorted.map((p) => (
+            {visibleSorted.map((p) => (
               <li key={p.id} className="panel-chrome px-4 py-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex items-start gap-3">
@@ -537,6 +607,18 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
               </li>
             ))}
           </ul>
+          {hasMore && sorted.length > 0 && (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                className="btn-secondary px-4 py-2 text-small"
+                onClick={() => setVisibleCount((n) => Math.min(n + REPO_PAGE_SIZE, sorted.length))}
+              >
+                Load more ({sorted.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
+          </>
         )}
       </div>
 
@@ -585,10 +667,14 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
                 <ul className="space-y-2">
                   {historyFiles.slice(0, 50).map((file) => {
                     const base = file.split(/[\\/]/).pop() ?? file
+                                    const stem = base.replace('.patternsoft.json', '')
+                                    const timePart = stem.slice(11).replace(/^(\d{2})-(\d{2})-(\d{2})-(\d{3})Z?$/, '$1:$2:$3.$4')
+                                    const isoLike = stem.length >= 23 ? stem.slice(0, 10) + 'T' + timePart + 'Z' : stem
+                                    const friendlyDate = stem.length >= 19 ? (() => { const d = new Date(isoLike); return isNaN(d.getTime()) ? stem : d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) })() : stem
                     return (
                       <li key={file} className="panel-chrome p-3 flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="text-small font-medium truncate">{base}</div>
+                          <div className="text-small font-medium truncate" title={file}>{friendlyDate}</div>
                         </div>
                         <button
                           type="button"
@@ -634,8 +720,28 @@ export function RepositoryView({ onOpenPattern }: RepositoryViewProps) {
         message={confirmRemoveId ? `Remove "${patterns.find((p) => p.id === confirmRemoveId)?.name ?? 'this pattern'}" from the repository? This cannot be undone.` : ''}
         confirmLabel="Remove"
         variant="destructive"
+        icon="warning"
         onConfirm={() => confirmRemoveId !== null && doRemove(confirmRemoveId)}
         onCancel={() => setConfirmRemoveId(null)}
+      />
+      <ConfirmDialog
+        open={confirmBulkRemoveIds !== null && confirmBulkRemoveIds.length > 0}
+        title="Remove patterns"
+        message={
+          confirmBulkRemoveIds
+            ? `Remove ${confirmBulkRemoveIds.length} patterns from the repository? This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Remove"
+        variant="destructive"
+        icon="warning"
+        onConfirm={() => {
+          if (confirmBulkRemoveIds == null) return
+          Promise.all(confirmBulkRemoveIds.map((id) => removePattern(id).catch(() => null))).then(() => void load())
+          setSelectedIds(new Set())
+          setConfirmBulkRemoveIds(null)
+        }}
+        onCancel={() => setConfirmBulkRemoveIds(null)}
       />
     </div>
   )

@@ -19,8 +19,12 @@ export function computeRuleDeltaMm(rule: GradeRule, step: number): { dx: number;
     absStep: Math.abs(step),
     sign: step === 0 ? 0 : step > 0 ? 1 : -1,
   }
-  const dxExpr = (rule.dxExpr ?? '').trim()
-  const dyExpr = (rule.dyExpr ?? '').trim()
+  const useAbove =
+    rule.stepThreshold != null &&
+    step > rule.stepThreshold &&
+    ((rule.dxExprAbove ?? '').trim() !== '' || (rule.dyExprAbove ?? '').trim() !== '')
+  const dxExpr = useAbove ? (rule.dxExprAbove ?? '').trim() : (rule.dxExpr ?? '').trim()
+  const dyExpr = useAbove ? (rule.dyExprAbove ?? '').trim() : (rule.dyExpr ?? '').trim()
   const dx = dxExpr ? evaluateExpression(dxExpr, vars) : 0
   const dy = dyExpr ? evaluateExpression(dyExpr, vars) : 0
   return {

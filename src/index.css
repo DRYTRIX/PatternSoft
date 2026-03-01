@@ -68,6 +68,22 @@
   color-scheme: dark;
 }
 
+/* Darker dark mode (dim) */
+[data-theme="dark-dim"] {
+  --color-app-bg: #050810;
+  --color-surface: #0B1220;
+  --color-panel: #0B1220;
+  --color-grid: rgba(255, 255, 255, 0.08);
+
+  --color-text: #E2E8F0;
+  --color-text-muted: #94A3B8;
+  --color-border: rgba(255, 255, 255, 0.06);
+  --color-border-subtle: rgba(255, 255, 255, 0.04);
+
+  color-scheme: dark;
+}
+[data-theme="dark-dim"] { --color-accent: #0EA5A4; --color-accent-hover: #14b8a6; }
+
 /* Accent teal unchanged in dark mode */
 .dark { --color-accent: #0EA5A4; --color-accent-hover: #14b8a6; }
 
@@ -158,4 +174,22 @@ body {
   background: var(--color-panel);
   border-radius: var(--panel-radius);
   border: 1px solid var(--color-border-subtle);
+}
+
+/* Dialog shell — enter/exit animation */
+.dialog-backdrop {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.dialog-backdrop.dialog-visible {
+  opacity: 1;
+}
+.dialog-panel {
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+.dialog-backdrop.dialog-visible .dialog-panel {
+  opacity: 1;
+  transform: scale(1);
 }

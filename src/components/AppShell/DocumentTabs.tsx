@@ -1,6 +1,16 @@
 import { useAppLayout } from '../../context/AppLayoutContext'
 import type { OpenDocument } from '../../context/AppLayoutContext'
 
+const DOC_TYPE_LABELS: Record<string, string> = {
+  repository: 'Repository',
+  settings: 'Settings',
+  parametric: 'Parametric',
+  visual: 'Visual',
+  formula: 'Formula',
+  layout: 'Layout',
+  generator: 'Generator',
+}
+
 function Tab({ doc, isActive, onSelect, onClose }: {
   doc: OpenDocument
   isActive: boolean
@@ -8,14 +18,15 @@ function Tab({ doc, isActive, onSelect, onClose }: {
   onClose: () => void
 }) {
   const canClose = doc.id !== 'repository' && doc.id !== 'settings'
+  const typeLabel = DOC_TYPE_LABELS[doc.type] ?? doc.type
 
   return (
     <div
       role="tab"
       tabIndex={0}
       aria-selected={isActive}
-      title={doc.name}
-      className="flex items-center gap-2 h-9 px-3 rounded-t cursor-pointer border border-b-0 min-w-0 max-w-[180px] focus-outline"
+      title={`${doc.name} (${typeLabel})`}
+      className="flex items-center gap-2 h-9 px-3 rounded-t cursor-pointer border border-b-0 min-w-0 max-w-[200px] focus-outline"
       style={{
         background: isActive ? 'var(--color-panel)' : 'transparent',
         borderColor: isActive ? 'var(--color-border-subtle)' : 'transparent',
@@ -41,7 +52,10 @@ function Tab({ doc, isActive, onSelect, onClose }: {
         alt=""
         className="w-4 h-4 shrink-0 opacity-70"
       />
-      <span className="text-small truncate">{doc.name}</span>
+      <span className="text-small truncate flex-1 min-w-0">{doc.name}</span>
+      <span className="text-xs shrink-0 opacity-70" style={{ color: 'inherit' }} aria-hidden>
+        {typeLabel}
+      </span>
       {canClose && (
         <button
           type="button"

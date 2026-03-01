@@ -1,9 +1,14 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 
-type HelpTab = 'getting-started' | 'visual' | 'shortcuts'
+export type HelpTab = 'getting-started' | 'visual' | 'parametric' | 'layout-print' | 'shortcuts'
 
-export function HelpContent() {
-  const [tab, setTab] = useState<HelpTab>('getting-started')
+export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?: () => void; initialTab?: HelpTab }) {
+  const [tab, setTab] = useState<HelpTab>(initialTab ?? 'getting-started')
+  const { t } = useTranslation()
+  useEffect(() => {
+    if (initialTab) setTab(initialTab)
+  }, [initialTab])
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -37,6 +42,32 @@ export function HelpContent() {
         <button
           type="button"
           role="tab"
+          aria-selected={tab === 'parametric'}
+          className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
+          style={{
+            borderColor: tab === 'parametric' ? 'var(--color-accent)' : 'transparent',
+            color: tab === 'parametric' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+          }}
+          onClick={() => setTab('parametric')}
+        >
+          Parametric
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'layout-print'}
+          className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
+          style={{
+            borderColor: tab === 'layout-print' ? 'var(--color-accent)' : 'transparent',
+            color: tab === 'layout-print' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+          }}
+          onClick={() => setTab('layout-print')}
+        >
+          Layout & print
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={tab === 'shortcuts'}
           className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
           style={{
@@ -57,6 +88,11 @@ export function HelpContent() {
               <p>
                 PatternSoft is a pattern-making app for sewing. You can create and edit patterns visually, use parametric (measurement-based) drafts, or work with formula drafts. Projects live in the repository; you can also open and save project files or export bundles.
               </p>
+              {onStartTutorial && (
+                <button type="button" className="btn-primary mt-2 px-3 py-2 text-small" onClick={onStartTutorial}>
+                  {t('help.firstPatternTutorial')}
+                </button>
+              )}
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Opening and creating</h4>
@@ -72,7 +108,66 @@ export function HelpContent() {
                 <li><strong>Visual pattern</strong> — Draw pieces with points and curves, add grainlines and notches. Best for drafting from scratch or tracing a background image.</li>
                 <li><strong>Parametric pattern</strong> — FreeSewing-style drafts driven by measurements. Pick a design, set measurements, generate the pattern.</li>
                 <li><strong>Formula draft (beta)</strong> — Draft from measurement formulas.</li>
+                <li><strong>Generator</strong> — Flounce, circle skirt (quarter, half, three-quarter), and other parametric shapes.</li>
               </ul>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Export and CLO3D</h4>
+              <p>
+                Use <strong>Export…</strong> to save as PDF, SVG, DXF, PNG, and more. For <strong>CLO3D</strong> (virtual fashion / 3D), choose format <strong>DXF (CLO3D)</strong> to export a DXF with sewing line and seam allowance on standard layers. In CLO3D, import the .dxf file; you may need to use the program’s DXF import options (e.g. swap cutting/sewing lines, optimize curves) depending on your workflow.
+              </p>
+            </section>
+          </>
+        )}
+
+        {tab === 'parametric' && (
+          <>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Parametric patterns</h4>
+              <p>
+                Parametric patterns are generated from body measurements using FreeSewing designs. Pick a design (e.g. Florence, Simon), enter or load measurements, then generate the pattern for one size or all size sets.
+              </p>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Workflow</h4>
+              <ul className="list-disc list-inside space-y-1">
+                <li><strong>Design</strong> — Select a FreeSewing design from the dropdown. Use the search to find designs.</li>
+                <li><strong>Size set</strong> — Add or load size sets. Use <strong>Load preset…</strong> for standard S/M/L/XL or plus sizes, or <strong>Import CSV</strong> with a size chart (first column = size name, other columns = measurement keys in mm).</li>
+                <li><strong>Measurements</strong> — Edit values per size set. Required keys depend on the design.</li>
+                <li><strong>Generate</strong> — Click &quot;Generate (one size)&quot; or &quot;Generate all sizes&quot; to preview. Use <strong>Send to Layout</strong> to arrange for print, or <strong>Edit in canvas</strong> to open in the visual editor.</li>
+                <li><strong>Save to repository</strong> — Saves the parametric config (design, size sets, options) so you can reopen and regenerate later.</li>
+              </ul>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Options</h4>
+              <p>Design options (e.g. ease, style) apply to all sizes. Enable <strong>Paperless</strong> to get a pattern with grid and dimensions for cutting without printing.</p>
+            </section>
+          </>
+        )}
+
+        {tab === 'layout-print' && (
+          <>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Layout view</h4>
+              <p>
+                The layout view arranges pattern pieces on a virtual sheet for printing or export. You can open it from a visual pattern (Layout tab) or after generating a parametric pattern via <strong>Send to Layout</strong>.
+              </p>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Controls</h4>
+              <ul className="list-disc list-inside space-y-1">
+                <li><strong>Sheet width</strong> — Width of the fabric or paper (e.g. 1400 mm). Pieces are auto-nested to fit.</li>
+                <li><strong>Gap</strong> — Spacing between pieces in mm.</li>
+                <li><strong>Export / Print</strong> — Export as PDF (tiled for home printers) or open print preview. Use tiled PDF and your printer’s &quot;Poster&quot; or &quot;Tile&quot; option to print across multiple pages.</li>
+              </ul>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Export formats</h4>
+              <p>PDF is best for printing. Use <strong>Export presets</strong> in the Export dialog to save your preferred options (e.g. A4 tiled, with grainlines and notches).</p>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Tech pack</h4>
+              <p>When exporting as PDF, enable <strong>Tech pack page</strong> to add a first page with instructions (from pattern notes), optional <strong>Materials</strong>, and <strong>Cut list</strong> for a complete pack to share or print.</p>
             </section>
           </>
         )}
@@ -92,8 +187,20 @@ export function HelpContent() {
               </ul>
             </section>
             <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Tracing over an image</h4>
+              <p>To trace a pattern from a photo or PDF: use <strong>Import background image or PDF</strong> in the toolbar to load the image. Position and resize it as needed. Switch to the <strong>Measure (M)</strong> tool, draw a line along a known length on the image (e.g. 10 cm), then enter that real length in the prompt. The canvas scale will lock so you can draw pieces on top at the correct size. Remove the background anytime with the remove button next to the import control.</p>
+            </section>
+            <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Workflow</h4>
-              <p>Draw your piece with Add point, then refine with Curve. Use <strong>Import background</strong> to add an image or PDF; draw a line with the Measure tool and enter its real length (in your chosen units in Settings) to set scale. Use layers and groups to organize pieces.</p>
+              <p>Draw your piece with Add point, then refine with Curve. Use layers and the piece list to organize and show/hide pieces.</p>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>3D preview</h4>
+              <p>Use the <strong>3D…</strong> button in the toolbar to preview the active piece in 3D (experimental). The piece needs at least three points. Useful for visualizing how the pattern might look when sewn.</p>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Plus-size grading</h4>
+              <p>When adding a grade rule, you can set an <strong>Above step</strong> and optional <strong>dx above</strong> / <strong>dy above</strong> expressions. For sizes beyond that step (e.g. XL and above), those expressions are used instead, so you can apply larger increments for plus sizes.</p>
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Tips</h4>

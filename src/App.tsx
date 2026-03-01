@@ -10,14 +10,18 @@ import { VisualView } from './views/VisualView'
 import { FormulaView } from './views/FormulaView'
 import { SettingsView } from './views/SettingsView'
 import { LayoutView } from './views/LayoutView'
+import { GeneratorView } from './views/GeneratorView'
+import { WelcomeView, useWelcomeDismissed } from './views/WelcomeView'
 import type { PatternRecord } from './services/repository'
+import { loadSamplePatternRecord } from './services/sampleProject'
+import { useStatusBarActions } from './context/StatusBarContext'
 
 function ThemeSync() {
   const { settings } = useSettings()
   const { setTheme } = useAppLayout()
 
   useEffect(() => {
-    if (settings.theme === 'light' || settings.theme === 'dark') {
+    if (settings.theme === 'light' || settings.theme === 'dark' || settings.theme === 'dark-dim') {
       setTheme(settings.theme)
       return
     }
@@ -32,9 +36,15 @@ function ThemeSync() {
 }
 
 function MainContent() {
-  const { activeDocument, openDocument, setLeftPanelOpen, newDocument } = useAppLayout()
+  const { activeDocument, documents, openDocument, setLeftPanelOpen, newDocument, setNewDocumentModalOpen } = useAppLayout()
+  const { setMessage } = useStatusBarActions()
+  const [welcomeDismissed, setWelcomeDismissed] = useWelcomeDismissed()
+  const showWelcome =
+    !welcomeDismissed &&
+    documents.length === 1 &&
+    activeDocument?.type === 'repository'
 
-  if (activeDocument?.type === 'repository') {
+  if (activeDocument?.type === 'repository' && !showWelcome) {
     return (
       <RepositoryView
         onOpenPattern={(record: PatternRecord) => {
@@ -44,6 +54,34 @@ function MainContent() {
             name: record.name,
             pattern: record,
           })
+        }}
+        onAddPattern={() => setNewDocumentModalOpen(true)}
+        onTrySample={async () => {
+          try {
+            const record = await loadSamplePatternRecord()
+            openDocument({ id: record.id, type: 'visual', name: record.name, pattern: record })
+          } catch (e) {
+            setMessage(e instanceof Error ? e.message : 'Failed to load sample', 4000)
+          }
+        }}
+      />
+    )
+  }
+
+  if (showWelcome) {
+    return (
+      <WelcomeView
+        onDismiss={setWelcomeDismissed}
+        onCreateFirstPattern={() => setNewDocumentModalOpen(true)}
+        onOpenProjects={() => setLeftPanelOpen(true)}
+        onTrySample={async () => {
+          try {
+            const record = await loadSamplePatternRecord()
+            setWelcomeDismissed()
+            openDocument({ id: record.id, type: 'visual', name: record.name, pattern: record })
+          } catch (e) {
+            setMessage(e instanceof Error ? e.message : 'Failed to load sample', 4000)
+          }
         }}
       />
     )
@@ -85,6 +123,10 @@ function MainContent() {
     )
   }
 
+  if (activeDocument?.type === 'generator') {
+    return <GeneratorView />
+  }
+
   return (
     <div className="flex flex-col items-center justify-center gap-6 p-8 text-center min-h-[280px]">
       <h2 className="text-panel-title">No document open</h2>
@@ -114,12 +156,33 @@ function MainContent() {
   )
 }
 
+function KioskEscape() {
+  const { kioskMode, setKioskMode } = useAppLayout()
+  useEffect(() => {
+    if (!kioskMode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setKioskMode(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [kioskMode, setKioskMode])
+  return null
+}
+
+function panelHelpTabForDocument(type: string | undefined): 'getting-started' | 'visual' | 'parametric' | 'layout-print' | undefined {
+  if (type === 'visual') return 'visual'
+  if (type === 'parametric') return 'parametric'
+  if (type === 'layout') return 'layout-print'
+  return 'getting-started'
+}
+
 export default function App() {
-  const { leftPanelOpen, rightPanelOpen, openDocument } = useAppLayout()
+  const { leftPanelOpen, rightPanelOpen, openDocument, kioskMode, setKioskMode, activeDocument } = useAppLayout()
 
   return (
     <>
       <ThemeSync />
+      <KioskEscape />
     <div
       className="h-screen flex flex-col overflow-hidden"
       style={{
@@ -127,12 +190,15 @@ export default function App() {
         color: 'var(--color-text)',
       }}
     >
-      <QuickAccessBar />
-      <DocumentTabs />
-
+      {!kioskMode && (
+        <>
+          <QuickAccessBar />
+          <DocumentTabs />
+        </>
+      )}
       <div className="flex-1 flex min-h-0">
-        {leftPanelOpen && (
-          <Panel title="Projects" side="left">
+        {!kioskMode && leftPanelOpen && (
+          <Panel title="Projects" side="left" helpTab="getting-started">
             <ProjectsPanel onOpenPattern={openDocument} />
           </Panel>
         )}
@@ -140,25 +206,35 @@ export default function App() {
         <main
           className="flex-1 overflow-hidden min-w-0 min-h-0"
           style={{
-            padding: 'var(--panel-padding)',
+            padding: kioskMode ? 0 : 'var(--panel-padding)',
             background: 'var(--color-app-bg)',
           }}
           role="main"
           id="main-content"
         >
-          <div className="h-full min-h-0">
+          <div className="h-full min-h-0 relative">
             <MainContent />
+            {kioskMode && (
+              <button
+                type="button"
+                className="absolute top-2 right-2 z-10 btn-secondary px-3 py-2 text-small"
+                onClick={() => setKioskMode(false)}
+                title="Exit fullscreen (Esc)"
+              >
+                Exit fullscreen
+              </button>
+            )}
           </div>
         </main>
 
-        {rightPanelOpen && (
-          <Panel title="Properties" side="right">
+        {!kioskMode && rightPanelOpen && (
+          <Panel title="Properties" side="right" helpTab={panelHelpTabForDocument(activeDocument?.type)}>
             <PropertiesPanelContent />
           </Panel>
         )}
       </div>
 
-      <StatusBar />
+      {!kioskMode && <StatusBar />}
     </div>
     </>
   )

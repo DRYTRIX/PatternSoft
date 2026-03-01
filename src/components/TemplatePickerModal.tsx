@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { TemplateManifestEntry } from '../services/templateLibrary'
+import { DialogShell } from './DialogShell'
 import { getTemplateManifest, loadTemplateSvg } from '../services/templateLibrary'
 import { useSettings } from '../context/SettingsContext'
 
@@ -71,55 +72,6 @@ export function TemplatePickerModal({
       .finally(() => setLoading(false))
   }, [open, settings.templateLocations])
 
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const previousActiveRef = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    previousActiveRef.current = document.activeElement as HTMLElement | null
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
-        previousActiveRef.current?.focus()
-        return
-      }
-      if (e.key !== 'Tab' || !dialogRef.current) return
-      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      )
-      if (focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        }
-      } else {
-        if (document.activeElement === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    const raf = requestAnimationFrame(() => {
-      const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      )
-      firstFocusable?.focus()
-    })
-    return () => {
-      cancelAnimationFrame(raf)
-      window.removeEventListener('keydown', onKeyDown)
-      previousActiveRef.current?.focus()
-    }
-  }, [onClose, open])
-
   useEffect(() => {
     if (!selected) return
     const sizes = selected.sizes
@@ -155,36 +107,18 @@ export function TemplatePickerModal({
 
   if (!open) return null
 
-  const handleClose = () => {
-    onClose()
-    previousActiveRef.current?.focus()
-  }
+  const headerNode = (
+    <>
+      <div className="text-panel-title">New visual pattern</div>
+      <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+        Start blank, or pick a starter block and load it into the canvas.
+      </div>
+    </>
+  )
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Start a new visual pattern"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) handleClose()
-      }}
-      style={{ background: 'rgba(0,0,0,0.35)' }}
-    >
-      <div ref={dialogRef} className="panel-chrome w-full max-w-5xl overflow-auto" style={{ background: 'var(--color-surface)' }}>
-        <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--color-border-subtle)' }}>
-          <div>
-            <div className="text-panel-title">New visual pattern</div>
-            <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-              Start blank, or pick a starter block and load it into the canvas.
-            </div>
-          </div>
-          <button type="button" className="btn-secondary px-3 py-1.5 text-small" onClick={handleClose}>
-            Close
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] min-h-[520px]">
+    <DialogShell open={open} onClose={onClose} header={headerNode} maxWidth="max-w-5xl" ariaLabel="Start a new visual pattern">
+      <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] min-h-[520px] overflow-auto">
           <div className="border-r p-4 space-y-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
             <button
               type="button"
@@ -342,8 +276,7 @@ export function TemplatePickerModal({
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </DialogShell>
   )
 }
 

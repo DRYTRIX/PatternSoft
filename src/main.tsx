@@ -6,6 +6,8 @@ import { StatusBarProvider } from './context/StatusBarContext'
 import { UndoRedoProvider } from './context/UndoRedoContext'
 import { SaveProvider } from './context/SaveContext'
 import { SettingsProvider } from './context/SettingsContext'
+import { VisualSelectionProvider } from './context/VisualSelectionContext'
+import { HelpProvider } from './context/HelpContext'
 import App from './App'
 import './index.css'
 
@@ -16,7 +18,11 @@ createRoot(document.getElementById('root')!).render(
         <StatusBarProvider>
           <UndoRedoProvider>
             <SaveProvider>
-              <App />
+              <VisualSelectionProvider>
+                <HelpProvider>
+                  <App />
+                </HelpProvider>
+              </VisualSelectionProvider>
             </SaveProvider>
           </UndoRedoProvider>
         </StatusBarProvider>

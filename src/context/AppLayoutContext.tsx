@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
 import type { PatternRecord } from '../services/repository'
 
-export type DocumentType = 'repository' | 'settings' | 'parametric' | 'visual' | 'formula' | 'layout'
+export type DocumentType = 'repository' | 'settings' | 'parametric' | 'visual' | 'formula' | 'layout' | 'generator'
 
 export interface OpenDocument {
   id: string
@@ -13,13 +13,15 @@ export interface OpenDocument {
 interface AppLayoutState {
   documents: OpenDocument[]
   activeId: string | null
-  theme: 'light' | 'dark'
+  theme: 'light' | 'dark' | 'dark-dim'
   leftPanelOpen: boolean
   rightPanelOpen: boolean
+  newDocumentModalOpen: boolean
+  kioskMode: boolean
 }
 
 interface AppLayoutContextValue extends AppLayoutState {
-  setTheme: (theme: 'light' | 'dark') => void
+  setTheme: (theme: 'light' | 'dark' | 'dark-dim') => void
   toggleLeftPanel: () => void
   toggleRightPanel: () => void
   setLeftPanelOpen: (open: boolean) => void
@@ -30,6 +32,8 @@ interface AppLayoutContextValue extends AppLayoutState {
   replaceDocument: (oldId: string, doc: OpenDocument) => void
   newDocument: (type: Exclude<DocumentType, 'repository' | 'settings'>) => void
   setActiveDocument: (id: string) => void
+  setNewDocumentModalOpen: (open: boolean) => void
+  setKioskMode: (on: boolean) => void
   activeDocument: OpenDocument | null
 }
 
@@ -50,21 +54,21 @@ function createId(prefix: string): string {
 
 export function AppLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppLayoutState>(() => {
-    let theme: 'light' | 'dark' = 'light'
+    let theme: 'light' | 'dark' | 'dark-dim' = 'light'
     try {
       const rawSettings = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-settings:v1') : null
       const parsed = rawSettings ? (JSON.parse(rawSettings) as { theme?: unknown }) : null
-      if (parsed?.theme === 'dark' || parsed?.theme === 'light') theme = parsed.theme
+      if (parsed?.theme === 'dark' || parsed?.theme === 'light' || parsed?.theme === 'dark-dim') theme = parsed.theme as 'light' | 'dark' | 'dark-dim'
       else {
         const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-theme') : null
-        theme = saved === 'dark' || saved === 'light' ? saved : 'light'
+        theme = (saved === 'dark' || saved === 'light' || saved === 'dark-dim') ? saved as 'light' | 'dark' | 'dark-dim' : 'light'
       }
     } catch {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-theme') : null
-      theme = saved === 'dark' || saved === 'light' ? saved : 'light'
+      theme = (saved === 'dark' || saved === 'light' || saved === 'dark-dim') ? saved as 'light' | 'dark' | 'dark-dim' : 'light'
     }
     if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', theme === 'dark')
+      document.documentElement.classList.toggle('dark', theme === 'dark' || theme === 'dark-dim')
       document.documentElement.setAttribute('data-theme', theme)
     }
     return {
@@ -73,12 +77,14 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
       theme,
       leftPanelOpen: true,
       rightPanelOpen: false,
+      newDocumentModalOpen: false,
+      kioskMode: false,
     }
   })
 
-  const setTheme = useCallback((theme: 'light' | 'dark') => {
+  const setTheme = useCallback((theme: 'light' | 'dark' | 'dark-dim') => {
     setState((s) => ({ ...s, theme }))
-    document.documentElement.classList.toggle('dark', theme === 'dark')
+    document.documentElement.classList.toggle('dark', theme === 'dark' || theme === 'dark-dim')
     document.documentElement.setAttribute('data-theme', theme)
     try {
       localStorage.setItem('patternsoft-theme', theme)
@@ -176,6 +182,14 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, activeId: id }))
   }, [])
 
+  const setNewDocumentModalOpen = useCallback((open: boolean) => {
+    setState((s) => (s.newDocumentModalOpen === open ? s : { ...s, newDocumentModalOpen: open }))
+  }, [])
+
+  const setKioskMode = useCallback((on: boolean) => {
+    setState((s) => (s.kioskMode === on ? s : { ...s, kioskMode: on }))
+  }, [])
+
   const activeDocument =
     state.documents.find((d) => d.id === state.activeId) ?? defaultDoc
 
@@ -192,6 +206,8 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
     replaceDocument,
     newDocument,
     setActiveDocument,
+    setNewDocumentModalOpen,
+    setKioskMode,
     activeDocument,
   }
 

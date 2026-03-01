@@ -117,6 +117,56 @@ function paperSizeMm(size: 'A4' | 'Letter'): { w: number; h: number; css: string
   return { w: 210, h: 297, css: 'A4' }
 }
 
+const DEFAULT_OVERLAP_MM = 15
+const REG_MARK_SIZE_MM = 8
+
+/** Draw registration mark (L-shape) at corner. pos: 'tl'|'tr'|'br'|'bl'. Origin at corner. */
+function registrationMarkSvg(pos: 'tl' | 'tr' | 'br' | 'bl', x: number, y: number, size: number): string {
+  const s = size
+  let path: string
+  switch (pos) {
+    case 'tl':
+      path = `M ${x} ${y + s} V ${y} H ${x + s}`
+      break
+    case 'tr':
+      path = `M ${x + s} ${y} V ${y + s} H ${x}`
+      break
+    case 'br':
+      path = `M ${x} ${y} V ${y + s} H ${x + s}`
+      break
+    case 'bl':
+      path = `M ${x + s} ${y + s} V ${y} H ${x}`
+      break
+    default:
+      path = ''
+  }
+  return `<path d="${path}" fill="none" stroke="#000" stroke-width="0.5"/>`
+}
+
+/** Which pieces intersect a tile (by bounding box in pattern space). */
+function pieceNamesInTile(
+  sizedPieces: PatternPiece[],
+  tileMinX: number,
+  tileMinY: number,
+  tileMaxX: number,
+  tileMaxY: number
+): string[] {
+  const names: string[] = []
+  for (const p of sizedPieces) {
+    const pb = getBoundsForPieces([p])
+    if (
+      pb.maxX >= tileMinX &&
+      pb.minX <= tileMaxX &&
+      pb.maxY >= tileMinY &&
+      pb.minY <= tileMaxY
+    ) {
+      const name = (p.name ?? '').trim()
+      if (name) names.push(name)
+    }
+  }
+  return names
+}
+
 export function buildTiledPrintSvgsFromPieces(opts: {
   pieces: PatternPiece[]
   grading: GradingTable
@@ -129,6 +179,9 @@ export function buildTiledPrintSvgsFromPieces(opts: {
   includeNotches?: boolean
   includePieceLabels?: boolean
   includeCutLines?: boolean
+  includeRegistrationMarks?: boolean
+  overlapMm?: number
+  includeTilePieceLabels?: boolean
 }): { rows: number; cols: number; paper: { w: number; h: number; css: string }; svgs: string[] } {
   const margin = opts.marginMm ?? 10
   const includeSeamAllowance = opts.includeSeamAllowance ?? true
@@ -136,6 +189,9 @@ export function buildTiledPrintSvgsFromPieces(opts: {
   const includeNotches = opts.includeNotches ?? true
   const includePieceLabels = opts.includePieceLabels ?? false
   const includeCutLines = opts.includeCutLines ?? false
+  const includeRegistrationMarks = opts.includeRegistrationMarks ?? true
+  const overlapMm = opts.overlapMm ?? DEFAULT_OVERLAP_MM
+  const includeTilePieceLabels = opts.includeTilePieceLabels ?? true
   const scale = Math.max(0.1, Math.min(5, (Number(opts.scalePercent) || 100) / 100))
   const paper = paperSizeMm(opts.paperSize)
 
@@ -184,9 +240,26 @@ export function buildTiledPrintSvgsFromPieces(opts: {
     for (let c = 0; c < cols; c++) {
       const tileX = c * paper.w
       const tileY = r * paper.h
-      const gTransform = `translate(${margin - tileX} ${margin - tileY}) scale(${scale}) translate(${-b.minX} ${-b.minY})`
+      const overlap = overlapMm
+      const gTransform = `translate(${margin + overlap - tileX} ${margin + overlap - tileY}) scale(${scale}) translate(${-b.minX} ${-b.minY})`
       const cut = includeCutLines ? `\n  <rect x="5" y="5" width="${paper.w - 10}" height="${paper.h - 10}" fill="none" stroke="#999" stroke-width="0.25" stroke-dasharray="2 2"/>` : ''
-      svgs.push(`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"\n  width="${paper.w}mm" height="${paper.h}mm"\n  viewBox="0 0 ${paper.w} ${paper.h}">\n  <rect x="0" y="0" width="${paper.w}" height="${paper.h}" fill="none" stroke="#ddd" stroke-width="0.2"/>${cut}\n  <g transform="${gTransform}">\n    ${paths}\n  </g>\n  <text x="${paper.w - 6}" y="${paper.h - 6}" font-size="3" text-anchor="end" fill="#666">${r + 1}/${rows} · ${c + 1}/${cols}</text>\n</svg>`)
+      const tileMinX = (tileX - margin - overlap) / scale + b.minX
+      const tileMinY = (tileY - margin - overlap) / scale + b.minY
+      const tileMaxX = (tileX + paper.w - margin - overlap) / scale + b.minX
+      const tileMaxY = (tileY + paper.h - margin - overlap) / scale + b.minY
+      const pieceNames = includeTilePieceLabels ? pieceNamesInTile(sizedPieces, tileMinX, tileMinY, tileMaxX, tileMaxY) : []
+      const tileLabel = pieceNames.length > 0
+        ? `Tile ${r + 1}/${rows} · ${c + 1}/${cols} · ${pieceNames.slice(0, 3).join(', ')}${pieceNames.length > 3 ? '…' : ''}`
+        : `Tile ${r + 1}/${rows} · ${c + 1}/${cols}`
+      const regMarks = includeRegistrationMarks
+        ? [
+            registrationMarkSvg('tl', 0, 0, REG_MARK_SIZE_MM),
+            registrationMarkSvg('tr', paper.w - REG_MARK_SIZE_MM, 0, REG_MARK_SIZE_MM),
+            registrationMarkSvg('br', paper.w - REG_MARK_SIZE_MM, paper.h - REG_MARK_SIZE_MM, REG_MARK_SIZE_MM),
+            registrationMarkSvg('bl', 0, paper.h - REG_MARK_SIZE_MM, REG_MARK_SIZE_MM),
+          ].join('\n  ')
+        : ''
+      svgs.push(`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"\n  width="${paper.w}mm" height="${paper.h}mm"\n  viewBox="0 0 ${paper.w} ${paper.h}">\n  <rect x="0" y="0" width="${paper.w}" height="${paper.h}" fill="none" stroke="#ddd" stroke-width="0.2"/>${cut}\n  <g transform="${gTransform}">\n    ${paths}\n  </g>\n  ${regMarks}\n  <text x="${paper.w - 6}" y="${paper.h - 6}" font-size="3" text-anchor="end" fill="#666">${escapeHtml(tileLabel)}</text>\n</svg>`)
     }
   }
   return { rows, cols, paper, svgs }
@@ -205,6 +278,9 @@ export function printPatternTiledFromPieces(opts: {
   includeNotches?: boolean
   includePieceLabels?: boolean
   includeCutLines?: boolean
+  includeRegistrationMarks?: boolean
+  overlapMm?: number
+  includeTilePieceLabels?: boolean
 }) {
   const { paper, svgs } = buildTiledPrintSvgsFromPieces(opts)
   const pages = svgs.map((svg) => `\n<div class="page">\n${svg}\n</div>\n`)

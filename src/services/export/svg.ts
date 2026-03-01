@@ -1,6 +1,6 @@
 import type { PatternPiece } from '../../types/visual'
 import { getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from '../visualEngine'
-import { expandBoundsForSeamAllowance, notchLine } from '../pieceRendering'
+import { expandBoundsForSeamAllowance, notchLine, dartWedge } from '../pieceRendering'
 
 export function exportSvgFromPieces(opts: {
   title: string
@@ -45,6 +45,15 @@ export function exportSvgFromPieces(opts: {
         const seg = notchLine(piece, notch)
         if (!seg) continue
         paths.push(`<path d="M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}" fill="none" stroke="#000" stroke-width="0.5" />`)
+      }
+    }
+
+    if ((piece.darts?.length ?? 0) > 0 && piece.darts) {
+      for (const dart of piece.darts) {
+        const w = dartWedge(piece, dart)
+        if (!w) continue
+        const d = `M ${w.apex.x} ${w.apex.y} L ${w.leg1.x} ${w.leg1.y} L ${w.dartPoint.x} ${w.dartPoint.y} L ${w.leg2.x} ${w.leg2.y} Z`
+        paths.push(`<path d="${d}" fill="none" stroke="#000" stroke-width="0.5" />`)
       }
     }
 

@@ -141,6 +141,7 @@ export function ProjectsPanel({ onOpenPattern }: ProjectsPanelProps) {
         message={confirmRemoveId ? `Remove "${patterns.find((p) => p.id === confirmRemoveId)?.name ?? 'this pattern'}" from the repository? This cannot be undone.` : ''}
         confirmLabel="Remove"
         variant="destructive"
+        icon="warning"
         onConfirm={() => confirmRemoveId !== null && doRemove(confirmRemoveId)}
         onCancel={() => setConfirmRemoveId(null)}
       />

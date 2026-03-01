@@ -27,6 +27,16 @@ export interface Notch {
   side: 'left' | 'right'
 }
 
+/** Dart: apex on segment at t, with width and length; side selects which normal direction. */
+export interface Dart {
+  id: string
+  pointId: string
+  t: number // 0..1 along segment from point to next (apex position)
+  widthMm: number
+  lengthMm: number
+  side: 'left' | 'right'
+}
+
 export interface PatternPiece {
   id: string
   name: string
@@ -37,9 +47,12 @@ export interface PatternPiece {
    * Editing operations still apply to the base seam line.
    */
   seamAllowanceMm?: number
+  /** Per-segment overrides (mm). Segment index -> allowance. Falls back to seamAllowanceMm when not set. */
+  segmentSeamAllowances?: Record<number, number>
   grainLine?: GrainLine | null
   grainLineLocked?: boolean
   notches: Notch[]
+  darts?: Dart[]
   group?: string
   layerId?: string
   appearance?: {
@@ -100,6 +113,10 @@ export interface GradeRule {
   dxExpr: string
   /** Expression evaluated with vars { step, absStep, sign } returning dy in mm. */
   dyExpr: string
+  /** When step > stepThreshold, use dxExprAbove/dyExprAbove (e.g. for plus-size larger increments). */
+  stepThreshold?: number
+  dxExprAbove?: string
+  dyExprAbove?: string
 }
 
 export interface GradingTable {

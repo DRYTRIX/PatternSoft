@@ -47,20 +47,31 @@ export function SettingsView() {
             className={selectStyle()}
             value={settings.theme}
             onChange={(e) => {
-              const next = e.target.value as 'light' | 'dark' | 'system'
+              const next = e.target.value as 'light' | 'dark' | 'dark-dim' | 'system'
               updateSettings({ theme: next })
-              if (next === 'light' || next === 'dark') setTheme(next)
+              if (next === 'light' || next === 'dark' || next === 'dark-dim') setTheme(next)
             }}
             aria-label="Theme"
           >
             <option value="system">System</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
+            <option value="dark-dim">Dark (dim)</option>
           </select>
           <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Active: {effectiveTheme}
           </span>
         </div>
+        <label className="flex items-center gap-2 text-small cursor-pointer mt-3 pt-3 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <input
+              type="checkbox"
+              className="checkbox-ds"
+              checked={settings.expertMode}
+              onChange={(e) => updateSettings({ expertMode: e.target.checked })}
+              aria-label="Expert mode"
+            />
+            Expert mode — show Formula draft, DXF/OBJ/EPS/PS export, and other advanced options
+          </label>
         <div className="flex flex-wrap items-center gap-3 mt-3 pt-3 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
           <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             {t('settings.language')}

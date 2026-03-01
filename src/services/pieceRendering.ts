@@ -1,4 +1,4 @@
-import type { Notch, PathPoint, PatternPiece } from '../types/visual'
+import type { Dart, Notch, PathPoint, PatternPiece } from '../types/visual'
 import { getBoundsForPieces } from './visualEngine'
 
 export type XY = { x: number; y: number }
@@ -67,6 +67,47 @@ export function notchLine(piece: PatternPiece, notch: Notch): { a: XY; b: XY } |
   return { a, b }
 }
 
+/** Dart wedge: apex on path, dart point inward, two leg endpoints. Returns path for closed wedge. */
+export function dartWedge(piece: PatternPiece, dart: Dart): { apex: XY; dartPoint: XY; leg1: XY; leg2: XY } | null {
+  const pts: PathPoint[] = piece.points
+  const n = pts.length
+  const segCount = piece.closed ? n : n - 1
+  const i = pts.findIndex((pp) => pp.id === dart.pointId)
+  if (i < 0 || i >= segCount) return null
+  const a0 = pts[i]
+  const b0 = pts[(i + 1) % n]
+  const t = clamp01(dart.t)
+  const useCurve = !!a0.curve?.out && !!b0.curve?.in
+  const at = (() => {
+    if (useCurve && a0.curve && b0.curve) {
+      return (tt: number) =>
+        cubicAt(
+          { x: a0.x, y: a0.y },
+          { x: a0.curve!.out.x, y: a0.curve!.out.y },
+          { x: b0.curve!.in.x, y: b0.curve!.in.y },
+          { x: b0.x, y: b0.y },
+          clamp01(tt)
+        )
+    }
+    return (tt: number) => lerpPt({ x: a0.x, y: a0.y }, { x: b0.x, y: b0.y }, clamp01(tt))
+  })()
+  const apex = at(t)
+  const apex2 = at(Math.min(1, t + 0.02))
+  const tx = apex2.x - apex.x
+  const ty = apex2.y - apex.y
+  const tl = Math.hypot(tx, ty) || 1
+  const ux = tx / tl
+  const uy = ty / tl
+  const nLeft = { x: -uy, y: ux }
+  const nRight = { x: uy, y: -ux }
+  const nn = dart.side === 'left' ? nLeft : nRight
+  const halfW = dart.widthMm / 2
+  const dartPoint = { x: apex.x + nn.x * dart.lengthMm, y: apex.y + nn.y * dart.lengthMm }
+  const leg1 = { x: apex.x + nLeft.x * halfW, y: apex.y + nLeft.y * halfW }
+  const leg2 = { x: apex.x + nRight.x * halfW, y: apex.y + nRight.y * halfW }
+  return { apex, dartPoint, leg1, leg2 }
+}
+
 export function expandBoundsForSeamAllowance(pieces: PatternPiece[]): {
   minX: number
   minY: number
@@ -75,7 +116,12 @@ export function expandBoundsForSeamAllowance(pieces: PatternPiece[]): {
 } {
   const b = getBoundsForPieces(pieces)
   let maxSa = 0
-  for (const p of pieces) maxSa = Math.max(maxSa, Number(p.seamAllowanceMm ?? 0) || 0)
+  for (const p of pieces) {
+    const def = Number(p.seamAllowanceMm ?? 0) || 0
+    maxSa = Math.max(maxSa, def)
+    for (const v of Object.values(p.segmentSeamAllowances ?? {}))
+      maxSa = Math.max(maxSa, Number(v) || 0)
+  }
   if (maxSa <= 0) return b
   return {
     minX: b.minX - maxSa,

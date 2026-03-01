@@ -91,3 +91,48 @@ export function IconLine() {
     </svg>
   )
 }
+
+export function IconConstrained() {
+  return (
+    <svg {...svgProps}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 4v2M12 18v2M4 12h2M18 12h2" />
+      <path d="M7.5 7.5l2 2M14.5 14.5l2 2M14.5 7.5l-2 2M7.5 14.5l-2 2" />
+    </svg>
+  )
+}
+
+export function IconPerpendicular() {
+  return (
+    <svg {...svgProps}>
+      <line x1="6" y1="18" x2="18" y2="6" />
+      <line x1="12" y1="4" x2="12" y2="20" />
+    </svg>
+  )
+}
+
+export function IconBisect() {
+  return (
+    <svg {...svgProps}>
+      <path d="M5 19L12 5l7 14" />
+      <path d="M12 5v14" />
+    </svg>
+  )
+}
+
+export function IconCompass() {
+  return (
+    <svg {...svgProps}>
+      <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+      <circle cx="12" cy="12" r="8" />
+    </svg>
+  )
+}
+
+export function IconDart() {
+  return (
+    <svg {...svgProps}>
+      <path d="M12 4l-4 8h4l-2 6 6-8h-4l4-6z" />
+    </svg>
+  )
+}

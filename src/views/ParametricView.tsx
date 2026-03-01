@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import {
   ALL_PARAMETRIC_DESIGNS,
   PARAMETRIC_DESIGNS,
@@ -21,11 +21,13 @@ import { piecesToDxf } from '../services/dxfExport'
 import { useSettings } from '../context/SettingsContext'
 import { svgStringToDataUrl, visualThumbnailDataUrl } from '../services/thumbnail'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { PromptDialog } from '../components/PromptDialog'
 import { defaultProjectPathForRecord } from '../services/workspace'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { parseCsv } from '../services/measurements/csv'
 import { labelForMeasurementKey } from '../services/measurements/labels'
+import { STANDARD_PRESET_OPTIONS, buildPresetRows } from '../services/measurements/standardPresets'
 
 const DEFAULT_SIZE_PRESETS = [
   { name: 'S', factor: 0.94 },
@@ -56,6 +58,90 @@ function prettyKey(key: string): string {
     .replace(/^./, (c) => c.toUpperCase())
 }
 
+function ParametricOptionGroup({
+  groupName,
+  defs,
+  designOptions,
+  setDesignOptions,
+}: {
+  groupName: string
+  defs: ParametricOptionDef[]
+  designOptions: Record<string, unknown>
+  setDesignOptions: Dispatch<SetStateAction<Record<string, unknown>>>
+}) {
+  const [collapsed, setCollapsed] = useState(false)
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setCollapsed((c) => !c)}
+        className="flex items-center gap-2 w-full text-left text-xs font-medium mb-2 focus-outline"
+        style={{ color: 'var(--color-text-muted)' }}
+        aria-expanded={!collapsed}
+      >
+        <span className="inline-block w-4" aria-hidden>{collapsed ? '▶' : '▼'}</span>
+        {groupName}
+      </button>
+      {!collapsed && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {defs.map((d) => {
+            const label = prettyKey(d.key)
+            const value = designOptions[d.key]
+            if (d.kind === 'boolean') {
+              return (
+                <label key={d.key} className="flex items-center gap-2 text-small cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(value)}
+                    onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: e.target.checked }))}
+                    aria-label={label}
+                  />
+                  {label}
+                </label>
+              )
+            }
+            if (d.kind === 'select') {
+              return (
+                <label key={d.key} className="block">
+                  <span className="block text-small font-medium mb-1">{label}</span>
+                  <select
+                    className="input-base px-3 py-2 text-small w-full"
+                    value={typeof value === 'string' ? value : d.defaultValue}
+                    onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: e.target.value }))}
+                    aria-label={label}
+                  >
+                    {d.options.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </label>
+              )
+            }
+            const unitSuffix = d.unit === 'pct' ? '%' : d.unit === 'mm' ? 'mm' : ''
+            return (
+              <label key={d.key} className="block">
+                <span className="block text-small font-medium mb-1">
+                  {label} {unitSuffix ? `(${unitSuffix})` : ''}
+                </span>
+                <input
+                  type="number"
+                  value={typeof value === 'number' ? value : d.defaultValue}
+                  min={d.min}
+                  max={d.max}
+                  step={d.step ?? 0.1}
+                  onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: Number(e.target.value) }))}
+                  className="input-base px-3 py-2 text-small w-full font-mono"
+                  aria-label={label}
+                />
+              </label>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function generateId(): string {
   return `pattern-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
@@ -80,6 +166,14 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
   const [error, setError] = useState<string | null>(null)
   const [patternName, setPatternName] = useState('')
   const [confirmRemoveSetIndex, setConfirmRemoveSetIndex] = useState<number | null>(null)
+  type SavePromptState = {
+    title: string
+    defaultValue: string
+    submitLabel?: string
+    onSubmit: (value: string | null) => void
+    onCancel: () => void
+  }
+  const [savePromptState, setSavePromptState] = useState<SavePromptState | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportTitle, setExportTitle] = useState<string>('Pattern')
   const [exportPieces, setExportPieces] = useState<PatternPiece[]>([])
@@ -220,7 +314,8 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
 
   const openSvgInCanvas = useCallback(
     (svgContent: string, opts: { title: string; sizes: string[]; baseSize: string }) => {
-      let pieces = svgStringToPieces(svgContent)
+      const clean = stripFreesewingBranding(svgContent)
+      let pieces = svgStringToPieces(clean)
       pieces = layoutPiecesWithSpacing(pieces, FREESEWING_LAYOUT_GAP_MM)
       if (!pieces.length || pieces.every((p) => p.points.length === 0)) {
         setError('Generated SVG contains no usable <path> elements for editing.')
@@ -249,6 +344,38 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
     [designId, openDocument, setMessage]
   )
 
+  const sendToLayout = useCallback(
+    (svgContent: string, title: string) => {
+      const clean = stripFreesewingBranding(svgContent)
+      let pieces = svgStringToPieces(clean)
+      pieces = layoutPiecesWithSpacing(pieces, FREESEWING_LAYOUT_GAP_MM)
+      if (!pieces.length || pieces.every((p) => p.points.length === 0)) {
+        setMessage('No paths found to send to layout.', 2500)
+        return
+      }
+      const grading = SINGLE_SIZE_GRADING
+      const now = new Date().toISOString()
+      const id = `parametric-layout-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+      const record: PatternRecord = {
+        id,
+        type: 'visual',
+        name: title,
+        description: `Print layout from parametric ${designId}`,
+        notes: '',
+        tags: ['visual', 'from-parametric', 'layout', designId],
+        sizes: ['One'],
+        thumbnailPath: visualThumbnailDataUrl({ pieces, grading, sizeName: 'One' }),
+        projectPath: null,
+        createdAt: now,
+        updatedAt: now,
+        visual: { pieces, grading },
+      }
+      openDocument({ id, type: 'layout', name: record.name, pattern: record })
+      setMessage('Opened in layout view. Arrange pieces and export or print.', 3000)
+    },
+    [designId, openDocument, setMessage]
+  )
+
   const handleGenerateOne = () => {
     setError(null)
     setMultiSvg(null)
@@ -258,7 +385,12 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
       const out = generateParametricSvg(designId, { measurements: set.measurements, options: designOptions, paperless })
       setSvg(out)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Generate failed')
+      const msg = e instanceof Error ? e.message : 'Generate failed'
+      const lower = msg.toLowerCase()
+      const hint = lower.includes('measurement') || lower.includes('required') || msg.includes('No size set')
+        ? ' Check measurements below and try again.'
+        : ''
+      setError(msg + hint)
       setSvg(null)
     }
   }
@@ -271,41 +403,68 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
       const out = generateParametricSvgs(designId, sets, { options: designOptions, paperless })
       setMultiSvg(out)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Generate failed')
+      const msg = e instanceof Error ? e.message : 'Generate failed'
+      const lower = msg.toLowerCase()
+      const hint = lower.includes('measurement') || lower.includes('required') || msg.includes('No size set')
+        ? ' Check measurements below and try again.'
+        : ''
+      setError(msg + hint)
       setMultiSvg(null)
     }
   }
 
+  const performSaveWithName = useCallback(
+    async (name: string) => {
+      setError(null)
+      setPatternName(name)
+      const sets = measurementSets.length ? measurementSets : DEFAULT_SIZE_PRESETS.map((p) => ({ name: p.name, measurements: {} }))
+      const id = generateId()
+      const projectPath = await defaultProjectPathForRecord({
+        workspaceDir: settings.workspaceDir,
+        record: { id, name, type: 'parametric' },
+      })
+      const record: PatternRecord = {
+        id,
+        type: 'parametric',
+        name,
+        description: `${designId} parametric pattern`,
+        notes: '',
+        tags: ['parametric', designId],
+        sizes: sets.map((s) => s.name),
+        thumbnailPath: svgStringToDataUrl(stripFreesewingBranding(generateParametricSvg(designId, { measurements: activeMeasurements, options: designOptions, paperless }))),
+        projectPath,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        parametric: { designId, measurementSets: sets, options: designOptions, paperless },
+      }
+      await addPattern(record)
+    return { record, message: `Saved “${name}”.` }
+    },
+    [activeMeasurements, designId, designOptions, measurementSets, paperless, settings.workspaceDir]
+  )
+
   const saveToRepository = useCallback(async () => {
     setError(null)
-    let name = patternName.trim()
+    const name = patternName.trim()
     if (!name) {
-      name = window.prompt('Pattern name', `Parametric ${designId}`)?.trim() || `Parametric ${designId}`
-      setPatternName(name)
+      return new Promise<{ record: PatternRecord; message: string } | void>((resolve) => {
+        setSavePromptState({
+          title: 'Pattern name',
+          defaultValue: `Parametric ${designId}`,
+          submitLabel: 'Save',
+          onSubmit: (v) => {
+            setSavePromptState(null)
+            performSaveWithName(v?.trim() || `Parametric ${designId}`).then(resolve).catch(() => resolve(undefined))
+          },
+          onCancel: () => {
+            setSavePromptState(null)
+            resolve(undefined)
+          },
+        })
+      })
     }
-    const sets = measurementSets.length ? measurementSets : DEFAULT_SIZE_PRESETS.map((p) => ({ name: p.name, measurements: {} }))
-    const id = generateId()
-    const projectPath = await defaultProjectPathForRecord({
-      workspaceDir: settings.workspaceDir,
-      record: { id, name, type: 'parametric' },
-    })
-    const record: PatternRecord = {
-      id,
-      type: 'parametric',
-      name,
-      description: `${designId} parametric pattern`,
-      notes: '',
-      tags: ['parametric', designId],
-      sizes: sets.map((s) => s.name),
-      thumbnailPath: svgStringToDataUrl(stripFreesewingBranding(generateParametricSvg(designId, { measurements: activeMeasurements, options: designOptions, paperless }))),
-      projectPath,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      parametric: { designId, measurementSets: sets, options: designOptions, paperless },
-    }
-    await addPattern(record)
-    return { record, message: `Saved “${name}”.` }
-  }, [activeMeasurements, designId, designOptions, measurementSets, paperless, patternName, settings.workspaceDir])
+    return performSaveWithName(name)
+  }, [designId, patternName, performSaveWithName])
 
   useEffect(() => {
     registerSaveHandler(saveToRepository)
@@ -346,6 +505,15 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [design?.name, designId, multiSvg, openPrintPreview, patternName, setMessage, svg])
+
+  useEffect(() => {
+    const onRequestPrint = () => {
+      const content = svg ?? multiSvg?.find((x) => x.sizeName.toUpperCase() === 'M')?.svg ?? multiSvg?.[0]?.svg
+      if (content) openPrintPreview(content, `${patternName?.trim() || design?.name || designId}`)
+    }
+    window.addEventListener('patternsoft-request-print', onRequestPrint)
+    return () => window.removeEventListener('patternsoft-request-print', onRequestPrint)
+  }, [design?.name, designId, multiSvg, openPrintPreview, patternName, svg])
 
   const handleExportSvg = (svgContent: string, filename: string) => {
     try {
@@ -527,6 +695,51 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
               type="button"
               className="btn-secondary px-3 py-2 text-small"
               onClick={() => {
+                const headers = ['Size', ...measurementKeys]
+                const sampleRow = ['M', ...measurementKeys.map((k) => String(activeMeasurements[k] ?? defaultMeasurementMm(k)))]
+                const rows = [headers.join(','), sampleRow.join(',')]
+                const csv = rows.join('\r\n')
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = 'measurements-template.csv'
+                a.click()
+                URL.revokeObjectURL(url)
+                setMessage('Template downloaded.', 1800)
+              }}
+              title="Download CSV template with current measurement keys"
+            >
+              CSV template
+            </button>
+            <select
+              className="input-base px-3 py-2 text-small w-40"
+              aria-label="Load standard size preset"
+              value=""
+              onChange={(e) => {
+                const id = e.target.value
+                if (!id) return
+                e.target.value = ''
+                const opt = STANDARD_PRESET_OPTIONS.find((o) => o.id === id)
+                if (!opt) return
+                const rows = buildPresetRows(opt.sizes, measurementKeys)
+                setMeasurementSets(rows)
+                const mIdx = rows.findIndex((r) => r.name.toUpperCase() === 'M')
+                setActiveSetIndex(mIdx >= 0 ? mIdx : 0)
+                setMessage(`Loaded preset: ${opt.label}`, 2000)
+              }}
+            >
+              <option value="">Load preset…</option>
+              {STANDARD_PRESET_OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-secondary px-3 py-2 text-small"
+              onClick={() => {
                 const set = measurementSets[activeSetIndex]
                 if (!set) return
                 const base = (set.name || 'measurements').trim() || 'measurements'
@@ -583,67 +796,7 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
           ) : (
             <div className="space-y-4">
               {optionGroups.map((g) => (
-                <div key={g.name}>
-                  <div className="text-xs font-medium mb-2" style={{ color: 'var(--color-text-muted)' }}>
-                    {g.name}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {g.defs.map((d) => {
-                      const label = prettyKey(d.key)
-                      const value = designOptions[d.key]
-                      if (d.kind === 'boolean') {
-                        return (
-                          <label key={d.key} className="flex items-center gap-2 text-small cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(value)}
-                              onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: e.target.checked }))}
-                              aria-label={label}
-                            />
-                            {label}
-                          </label>
-                        )
-                      }
-                      if (d.kind === 'select') {
-                        return (
-                          <label key={d.key} className="block">
-                            <span className="block text-small font-medium mb-1">{label}</span>
-                            <select
-                              className="input-base px-3 py-2 text-small w-full"
-                              value={typeof value === 'string' ? value : d.defaultValue}
-                              onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: e.target.value }))}
-                              aria-label={label}
-                            >
-                              {d.options.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )
-                      }
-                      const unitSuffix = d.unit === 'pct' ? '%' : d.unit === 'mm' ? 'mm' : ''
-                      return (
-                        <label key={d.key} className="block">
-                          <span className="block text-small font-medium mb-1">
-                            {label} {unitSuffix ? `(${unitSuffix})` : ''}
-                          </span>
-                          <input
-                            type="number"
-                            value={typeof value === 'number' ? value : d.defaultValue}
-                            min={d.min}
-                            max={d.max}
-                            step={d.step ?? 0.1}
-                            onChange={(e) => setDesignOptions((prev) => ({ ...prev, [d.key]: Number(e.target.value) }))}
-                            className="input-base px-3 py-2 text-small w-full font-mono"
-                            aria-label={label}
-                          />
-                        </label>
-                      )
-                    })}
-                  </div>
-                </div>
+                <ParametricOptionGroup key={g.name} groupName={g.name} defs={g.defs} designOptions={designOptions} setDesignOptions={setDesignOptions} />
               ))}
             </div>
           )}
@@ -793,8 +946,11 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
       </div>
 
       {error && (
-        <div className="panel-chrome px-4 py-2 text-small" style={{ color: 'var(--color-error)' }}>
-          {error}
+        <div className="panel-chrome px-4 py-3 flex items-center justify-between gap-3" style={{ borderColor: 'var(--color-error)' }}>
+          <span className="text-small" style={{ color: 'var(--color-error)' }}>{error}</span>
+          <button type="button" className="btn-secondary px-3 py-1.5 text-small shrink-0" onClick={() => setError(null)}>
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -816,6 +972,15 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
                 style={{ color: 'var(--color-accent)' }}
               >
                 Edit in canvas
+              </button>
+              <button
+                type="button"
+                onClick={() => sendToLayout(svg, `${patternName?.trim() || design?.name || designId}`)}
+                className="text-small hover:underline"
+                style={{ color: 'var(--color-accent)' }}
+                title="Arrange for print"
+              >
+                Send to Layout
               </button>
               <button
                 type="button"
@@ -889,6 +1054,15 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
                     style={{ color: 'var(--color-accent)' }}
                   >
                     Edit in canvas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendToLayout(s, `${patternName?.trim() || design?.name || designId} (${sizeName})`)}
+                    className="text-small hover:underline"
+                    style={{ color: 'var(--color-accent)' }}
+                    title="Arrange for print"
+                  >
+                    Send to Layout
                   </button>
                   <button
                     type="button"
@@ -971,6 +1145,7 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
         }
         confirmLabel="Remove"
         variant="destructive"
+        icon="warning"
         onConfirm={() => {
           if (confirmRemoveSetIndex !== null) {
             setMeasurementSets((prev) => prev.filter((_, i) => i !== confirmRemoveSetIndex))
@@ -980,6 +1155,16 @@ export function ParametricView({ openedPattern: _openedPattern }: ParametricView
         }}
         onCancel={() => setConfirmRemoveSetIndex(null)}
       />
+      {savePromptState != null && (
+        <PromptDialog
+          open={true}
+          title={savePromptState.title}
+          defaultValue={savePromptState.defaultValue}
+          submitLabel={savePromptState.submitLabel}
+          onSubmit={(v) => savePromptState.onSubmit(v)}
+          onCancel={() => savePromptState.onCancel()}
+        />
+      )}
       <ExportDialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}

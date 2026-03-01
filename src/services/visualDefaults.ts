@@ -14,6 +14,7 @@ export function createEmptyPiece(name = 'Piece 1'): PatternPiece {
     grainLine: null,
     grainLineLocked: false,
     notches: [],
+    darts: [],
     group: '',
     layerId: 'layer-default',
     appearance: { material: '', color: '#ffffff', texture: 'none' },
