@@ -7,6 +7,8 @@ export interface VisualStatus {
   snap: boolean
   /** Current tool name for status bar (e.g. "Select", "Measure"). */
   toolName?: string
+  /** Active measurement when measure tool is in use (e.g. "125 mm"). */
+  activeMeasurement?: string
 }
 
 interface StatusBarState {

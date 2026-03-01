@@ -5,12 +5,21 @@ export interface VisualSelectionState {
   piece: PatternPiece | null
   selectedPointIds: string[]
   selectedSegmentIndex: number | null
+  /** Notch IDs currently selected (multi-select). */
+  selectedNotchIds: string[]
+  /** Piece ID when grainline is selected. */
+  selectedGrainlinePieceId: string | null
+  /** Internal path key (e.g. pieceId-pathIndex) when an internal path is selected. */
+  selectedInternalPathId: string | null
 }
 
 const defaultState: VisualSelectionState = {
   piece: null,
   selectedPointIds: [],
   selectedSegmentIndex: null,
+  selectedNotchIds: [],
+  selectedGrainlinePieceId: null,
+  selectedInternalPathId: null,
 }
 
 interface VisualSelectionContextValue {

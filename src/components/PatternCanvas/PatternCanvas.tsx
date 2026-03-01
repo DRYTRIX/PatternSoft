@@ -23,6 +23,8 @@ interface PatternCanvasProps {
   fitAllBounds?: { minX: number; minY: number; maxX: number; maxY: number } | null
   /** Current tool name for status bar (e.g. "Select", "Measure"). */
   toolName?: string
+  /** Active measurement for status bar when measure tool is in use. */
+  activeMeasurement?: string
   snap?: boolean
   gridSize?: number
   showRulers?: boolean
@@ -45,6 +47,7 @@ export function PatternCanvas({
   selectionBounds = null,
   fitAllBounds = null,
   toolName,
+  activeMeasurement,
   snap = false,
   gridSize = 10,
   showRulers = true,
@@ -155,9 +158,10 @@ export function PatternCanvas({
         zoom: Math.round(zoom * 100),
         snap,
         ...(toolName != null && { toolName }),
+        ...(activeMeasurement != null && { activeMeasurement }),
       })
     },
-    [gridSize, setVisualStatus, snap, toolName, zoom]
+    [activeMeasurement, gridSize, setVisualStatus, snap, toolName, zoom]
   )
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {

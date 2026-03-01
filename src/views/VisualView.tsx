@@ -26,6 +26,7 @@ import { formatLengthMm, unitToMm, mmToUnit } from '../utils/units'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { useVisualSelection } from '../context/VisualSelectionContext'
 import { useVisualActions } from '../context/VisualActionsContext'
+import { useVisualEditor, VISUAL_TOOL_LABELS, type VisualTool } from '../context/VisualEditorContext'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
 import { visualThumbnailDataUrl } from '../services/thumbnail'
 import { defaultProjectPathForRecord } from '../services/workspace'
@@ -35,13 +36,15 @@ import { ThreeDPreviewDialog } from '../components/ThreeDPreviewDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PromptDialog } from '../components/PromptDialog'
 import { CanvasErrorBoundary } from '../components/CanvasErrorBoundary'
-import { IconSelect, IconAddPoint, IconCurve, IconGrainline, IconNotch, IconMeasure, IconAnnotate, IconRectangle, IconLine, IconConstrained, IconPerpendicular, IconBisect, IconCompass, IconDart } from '../components/Icons/ToolIcons'
+import { IconSelect, IconAddPoint, IconCurve, IconGrainline, IconNotch, IconMeasure, IconAnnotate, IconRectangle, IconLine, IconOffset, IconConstrained, IconPerpendicular, IconBisect, IconCompass, IconDart } from '../components/Icons/ToolIcons'
 import { pointsForRectangle, pointsForLine } from '../services/shapeTools'
 import { pointFromDistanceAngle, perpendicularFromSegment, bisectAnglePoint } from '../services/geometryTools'
 import { arcIntersection } from '../services/compassTools'
 import { computeBoundRulesDeltaMm, createGradeRuleId, getBoundRuleIds } from '../services/gradingRules'
 import { pdfFirstPageToDataUrl } from '../services/pdfToImage'
 import { dartWedge } from '../services/pieceRendering'
+import { HeadsUpInput } from '../components/HeadsUpInput'
+import { GradeTable } from '../components/GradeTable'
 
 function eventToPatternCoords(e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>): { x: number; y: number } {
   const svg = e.currentTarget
@@ -93,25 +96,6 @@ function cubicAt(p0: XY, p1: XY, p2: XY, p3: XY, t: number): XY {
     x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
     y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
   }
-}
-
-type VisualTool = 'select' | 'addPoint' | 'curve' | 'grainline' | 'notch' | 'measure' | 'annotate' | 'rectangle' | 'line' | 'constrainedPoint' | 'perpendicular' | 'bisect' | 'compass' | 'dart'
-
-const VISUAL_TOOL_LABELS: Record<VisualTool, string> = {
-  select: 'Select',
-  addPoint: 'Add point',
-  curve: 'Curve',
-  grainline: 'Grainline',
-  notch: 'Notch',
-  measure: 'Measure',
-  annotate: 'Annotate',
-  rectangle: 'Rectangle',
-  line: 'Line',
-  constrainedPoint: 'Distance + angle',
-  perpendicular: 'Perpendicular',
-  bisect: 'Bisect angle',
-  compass: 'Compass',
-  dart: 'Dart',
 }
 
 function createAnnotationId(): string {
@@ -445,11 +429,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     initial: Map<string, { x: number; y: number; curveIn?: XY; curveOut?: XY }>
   } | null>(null)
   const [viewSize, setViewSize] = useState<string>(() => initialGrading.baseSize)
+  const [canvasViewMode, setCanvasViewMode] = useState<'draft' | 'detail' | 'grade'>('draft')
   const [dragging, setDragging] = useState(false)
   const [draggingHandle, setDraggingHandle] = useState<'in' | 'out' | null>(null)
-  const [activeTool, setActiveTool] = useState<VisualTool>('select')
+  const editorContext = useVisualEditor()
+  const [localActiveTool, setLocalActiveTool] = useState<VisualTool>('select')
+  const activeTool = editorContext?.activeTool ?? localActiveTool
+  const setActiveTool = editorContext?.setActiveTool ?? setLocalActiveTool
   const [rectangleDraft, setRectangleDraft] = useState<{ from: XY; to: XY } | null>(null)
   const [lineDraft, setLineDraft] = useState<{ from: XY; to: XY } | null>(null)
+  const [headsUpScreenPos, setHeadsUpScreenPos] = useState<{ x: number; y: number } | null>(null)
   const [snapToGrid, setSnapToGrid] = useState(() => settings.canvas.defaultSnapToGrid)
   const [snapToPoints, setSnapToPoints] = useState(true)
   const [snapIndicator, setSnapIndicator] = useState<{ x: number; y: number } | null>(null)
@@ -499,13 +488,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const activeLayer = getLayer(piece.layerId)
   const isEditingBase = viewSize === grading.baseSize && !activeLayer?.locked
   const [hiddenPieceIds, setHiddenPieceIds] = useState<Set<string>>(() => new Set())
-  const [selectionFilter, setSelectionFilter] = useState({ vertices: true, segments: true, notches: true })
+  const [selectionFilter, setSelectionFilter] = useState({ vertices: true, segments: true, notches: true, internal: true })
+  const [hoveredPointId, setHoveredPointId] = useState<string | null>(null)
+  const [hoveredSegmentIndex, setHoveredSegmentIndex] = useState<number | null>(null)
+  const [hoveredNotchId, setHoveredNotchId] = useState<string | null>(null)
   const isPieceVisible = useCallback((p: PatternPiece) => {
     if (hiddenPieceIds.has(p.id)) return false
     const l = getLayer(p.layerId)
     return l ? l.visible : true
   }, [getLayer, hiddenPieceIds])
   const snapGrid = settings.canvas.gridSize
+  const snapRadiusMm = SNAP_POINT_R * (settings.canvas.snapSensitivity ?? 1)
 
   useEffect(() => {
     grainlineDraftRef.current = grainlineDraft
@@ -519,6 +512,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     const onRequestPrint = () => setPrintOpen(true)
     window.addEventListener('patternsoft-request-print', onRequestPrint)
     return () => window.removeEventListener('patternsoft-request-print', onRequestPrint)
+  }, [])
+
+  useEffect(() => {
+    const onRequestExport = () => setExportOpen(true)
+    window.addEventListener('patternsoft-request-export', onRequestExport)
+    return () => window.removeEventListener('patternsoft-request-export', onRequestExport)
   }, [])
 
   useEffect(() => {
@@ -545,6 +544,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setMeasureChainIds([])
         setRectangleDraft(null)
         setLineDraft(null)
+        setHeadsUpScreenPos(null)
         setConstrainedRefPoint(null)
         setCompassState(null)
         setSelectedDartId(null)
@@ -605,7 +605,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       }
       if (!mod && key === 'o') {
         e.preventDefault()
-        setMessage('Offset: adjust seam allowance in the Properties panel.', 2500)
+        setActiveTool('offset')
         return
       }
       if (!mod && key === 'w') {
@@ -777,10 +777,24 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       piece,
       selectedPointIds: selectedPointIds.length ? selectedPointIds : (selectedPointId ? [selectedPointId] : []),
       selectedSegmentIndex: selectedSegment?.index ?? null,
+      selectedNotchIds: selectedNotchId ? [selectedNotchId] : [],
+      selectedGrainlinePieceId: piece?.grainLine && selectedSegment === null && !selectedPointId ? piece.id : null,
+      selectedInternalPathId: null,
     })
-    return () => setSelection({ piece: null, selectedPointIds: [], selectedSegmentIndex: null })
-  }, [piece, selectedPointId, selectedPointIds, selectedSegment, setSelection])
+    return () => setSelection({ piece: null, selectedPointIds: [], selectedSegmentIndex: null, selectedNotchIds: [], selectedGrainlinePieceId: null, selectedInternalPathId: null })
+  }, [piece, selectedPointId, selectedPointIds, selectedSegment, selectedNotchId, setSelection])
   const pieceBounds = getBoundsForPieces(visibleGradedPieces)
+  const activeMeasurementText = useMemo(() => {
+    if (measureLine) {
+      const L = Math.hypot(measureLine.b.x - measureLine.a.x, measureLine.b.y - measureLine.a.y)
+      return formatLengthMm(L, settings.units)
+    }
+    if (measureChainIds.length >= 2 && gradedPiece) {
+      const len = pathLengthThroughPointIds(gradedPiece, measureChainIds)
+      if (Number.isFinite(len)) return formatLengthMm(len, settings.units)
+    }
+    return undefined
+  }, [gradedPiece, measureChainIds, measureLine, settings.units])
   const bounds = useMemo(() => {
     if (!canvasBackground) return pieceBounds
     return {
@@ -1083,7 +1097,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       const { x, y } = eventToPatternCoords(e)
       if (activeTool === 'measure') {
         if (measureChainMode) {
-          const hit = gradedPiece.points.find((p) => Math.hypot(p.x - x, p.y - y) <= SNAP_POINT_R)
+          const hit = gradedPiece.points.find((p) => Math.hypot(p.x - x, p.y - y) <= snapRadiusMm)
           if (hit) {
             setMeasureChainIds((prev) => [...prev, hit.id])
             const next = [...measureChainIds, hit.id]
@@ -1138,12 +1152,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         return
       }
 
+      // Offset / Seam allowance: set in Inspector
+      if (activeTool === 'offset') {
+        setMessage('Set seam allowance (offset) in the Inspector (right panel).', 2500)
+        return
+      }
+
       // Rectangle tool: start drag (opposite corners)
       if (activeTool === 'rectangle') {
         const snapped = applySnap(
           { x, y },
           pieces,
-          { maxDistanceMm: SNAP_POINT_R, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
+          { maxDistanceMm: snapRadiusMm, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
         )
         setRectangleDraft({ from: { x: snapped.x, y: snapped.y }, to: { x: snapped.x, y: snapped.y } })
         return
@@ -1154,7 +1174,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const snapped = applySnap(
           { x, y },
           pieces,
-          { maxDistanceMm: SNAP_POINT_R, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
+          { maxDistanceMm: snapRadiusMm, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
         )
         setLineDraft({ from: { x: snapped.x, y: snapped.y }, to: { x: snapped.x, y: snapped.y } })
         return
@@ -1165,7 +1185,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const refId = constrainedRefPoint ?? selectedPointId ?? (piece.points[piece.points.length - 1]?.id ?? null)
         const refPt = refId ? piece.points.find((p) => p.id === refId) : null
         if (!refPt) {
-          const hit = piece.points.find((p) => Math.hypot(p.x - x, p.y - y) <= SNAP_POINT_R)
+          const hit = piece.points.find((p) => Math.hypot(p.x - x, p.y - y) <= snapRadiusMm)
           if (hit) {
             setConstrainedRefPoint(hit.id)
             setMessage('Reference set. Enter distance and angle (e.g. 50 45).', 2000)
@@ -1535,6 +1555,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           setMarquee(null)
           return
         }
+        // Double-click drill down: segment → point
+        if (e.detail === 2 && selectedSegment != null) {
+          setSelectedPointId(hit.id)
+          setSelectedPointIds([hit.id])
+          setSelectedSegment(null)
+          setMarquee(null)
+          setSelectedNotchId(null)
+          setSelectedDartId(null)
+          return
+        }
         pushSnapshot(pieces, grading)
         dragMultiRef.current = null
         if (e.shiftKey) {
@@ -1819,7 +1849,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const snapped = applySnap(
           { x, y },
           pieces,
-          { maxDistanceMm: SNAP_POINT_R, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
+          { maxDistanceMm: snapRadiusMm, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
         )
         x = snapped.x
         y = snapped.y
@@ -1828,10 +1858,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         return
       }
       if (lineDraft) {
+        setHeadsUpScreenPos({ x: e.clientX, y: e.clientY })
         const snapped = applySnap(
           { x, y },
           pieces,
-          { maxDistanceMm: SNAP_POINT_R, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
+          { maxDistanceMm: snapRadiusMm, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
         )
         x = snapped.x
         y = snapped.y
@@ -1849,7 +1880,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const snapped = applySnap(
           { x, y },
           pieces,
-          { maxDistanceMm: SNAP_POINT_R, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
+          { maxDistanceMm: snapRadiusMm, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
         )
         setMeasureLine({ a: measureLine.a, b: { x: snapped.x, y: snapped.y } })
         return
@@ -1859,11 +1890,74 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const snapped = applySnap(
           { x, y },
           pieces,
-          { maxDistanceMm: SNAP_POINT_R, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
+          { maxDistanceMm: snapRadiusMm, gridMm: snapToGrid ? snapGrid : undefined, enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']) }
         )
         const from = grainlineDragRef.current.from
         setGrainlineDraft({ from, to: { x: snapped.x, y: snapped.y } })
         return
+      }
+
+      // Hover highlight when not dragging/drafting
+      if (!dragging) {
+        const pts = gradedPiece.points
+        const n = pts.length
+        const segCount = gradedPiece.closed ? n : n - 1
+        const pointHit = selectionFilter.vertices && pts.find((p) => Math.hypot(p.x - x, p.y - y) <= HANDLE_R * 2)
+        if (pointHit) {
+          setHoveredPointId(pointHit.id)
+          setHoveredSegmentIndex(null)
+          setHoveredNotchId(null)
+        } else {
+          let notchHit: string | null = null
+          let notchBestDist = Infinity
+          if (selectionFilter.notches && (gradedPiece.notches?.length ?? 0) > 0) {
+            const tol = NOTCH_HIT_TOLERANCE
+            for (const notch of gradedPiece.notches ?? []) {
+              const i = pts.findIndex((p) => p.id === notch.pointId)
+              if (i < 0 || i >= segCount) continue
+              const a = pts[i]
+              const b = pts[(i + 1) % n]
+              const useCurve = !!a.curve?.out && !!b.curve?.in
+              const pos = useCurve && a.curve && b.curve
+                ? cubicAt({ x: a.x, y: a.y }, { x: a.curve.out.x, y: a.curve.out.y }, { x: b.curve.in.x, y: b.curve.in.y }, { x: b.x, y: b.y }, clamp01(notch.t))
+                : lerpPt({ x: a.x, y: a.y }, { x: b.x, y: b.y }, clamp01(notch.t))
+              const d = Math.hypot(pos.x - x, pos.y - y)
+              if (d < notchBestDist) { notchBestDist = d; notchHit = notch.id }
+            }
+            if (notchHit != null && notchBestDist > tol) notchHit = null
+          }
+          if (notchHit) {
+            setHoveredPointId(null)
+            setHoveredSegmentIndex(null)
+            setHoveredNotchId(notchHit)
+          } else {
+            setHoveredPointId(null)
+            setHoveredNotchId(null)
+            let segIdx: number | null = null
+            if (selectionFilter.segments && segCount > 0) {
+              const ctm = e.currentTarget.getScreenCTM()
+              if (ctm) {
+                const click = { x: e.clientX, y: e.clientY }
+                const toScreen = (pt: XY) => {
+                  const sp = e.currentTarget.createSVGPoint()
+                  sp.x = pt.x
+                  sp.y = pt.y
+                  return sp.matrixTransform(ctm)
+                }
+                let bestDistSq = SEGMENT_HIT_TOLERANCE_PX * SEGMENT_HIT_TOLERANCE_PX
+                for (let i = 0; i < segCount; i++) {
+                  const a0 = pts[i]
+                  const b0 = pts[(i + 1) % n]
+                  const sa = toScreen({ x: a0.x, y: a0.y })
+                  const sb = toScreen({ x: b0.x, y: b0.y })
+                  const { distSq } = distPointToSegment(click, { x: sa.x, y: sa.y }, { x: sb.x, y: sb.y })
+                  if (distSq < bestDistSq) { bestDistSq = distSq; segIdx = i }
+                }
+              }
+            }
+            setHoveredSegmentIndex(segIdx)
+          }
+        }
       }
 
       if (dragging && isEditingBase && dragMultiRef.current) {
@@ -1911,7 +2005,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           { x, y },
           pieces,
           {
-            maxDistanceMm: SNAP_POINT_R,
+            maxDistanceMm: snapRadiusMm,
             gridMm: snapToGrid ? snapGrid : undefined,
             enabledKinds: new Set(['endpoint', 'midpoint', 'intersection', 'perpendicular']),
             excludePointId: selectedPointId,
@@ -1930,7 +2024,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
       movePoint(selectedPointId, x, y)
     },
-    [SNAP_POINT_R, dragging, draggingHandle, isEditingBase, lineDraft, marquee, measureLine, movePoint, piece.points, pieces, rectangleDraft, selectedPointId, setPiece, setPointCurve, snapGrid, snapToGrid, snapToPoints]
+    [dragging, draggingHandle, isEditingBase, lineDraft, marquee, measureLine, movePoint, piece.points, pieces, rectangleDraft, selectedPointId, setPiece, setPointCurve, snapGrid, snapRadiusMm, snapToGrid, snapToPoints]
   )
 
   const handleSvgPointerUp = useCallback(() => {
@@ -1965,6 +2059,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setMessage('Line cancelled (drag to draw).', 1200)
       }
       setLineDraft(null)
+      setHeadsUpScreenPos(null)
     }
     if (grainlineDraft && grainlineDragRef.current && isEditingBase) {
       const line = grainlineDraft
@@ -1998,6 +2093,41 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     setSnapIndicator(null)
     dragMultiRef.current = null
   }, [grading, grainlineDraft, isEditingBase, lineDraft, marquee, piece.points, pieces, pushSnapshot, rectangleDraft, setActivePieceIndex, setMessage, setPiece, setPieces])
+
+  const handleSvgPointerLeave = useCallback(() => {
+    setHoveredPointId(null)
+    setHoveredSegmentIndex(null)
+    setHoveredNotchId(null)
+    handleSvgPointerUp()
+  }, [handleSvgPointerUp])
+
+  const commitLineFromHeadsUp = useCallback(
+    (value: { length?: number; angle?: number }) => {
+      if (!lineDraft || value.length == null) return
+      const { from } = lineDraft
+      const angleDeg = value.angle ?? 0
+      const angleRad = (angleDeg * Math.PI) / 180
+      const toPt: XY = {
+        x: from.x + value.length * Math.cos(angleRad),
+        y: from.y + value.length * Math.sin(angleRad),
+      }
+      const minDist = 2
+      if (Math.hypot(toPt.x - from.x, toPt.y - from.y) >= minDist) {
+        pushSnapshot(pieces, grading)
+        const newPiece = createEmptyPiece(suggestedPieceName(pieces.length))
+        newPiece.points = pointsForLine(from.x, from.y, toPt.x, toPt.y)
+        newPiece.closed = false
+        setPieces((prev) => [...prev, newPiece])
+        setActivePieceIndex(pieces.length)
+        setMessage('Line created (numeric input).', 1400)
+      } else {
+        setMessage('Length too short.', 1200)
+      }
+      setLineDraft(null)
+      setHeadsUpScreenPos(null)
+    },
+    [grading, lineDraft, pieces, pushSnapshot, setActivePieceIndex, setMessage, setPieces]
+  )
 
   const setPointGrading = useCallback(
     (sizeName: string, pointId: string, dx: number, dy: number) => {
@@ -2252,6 +2382,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
   return (
     <div className="flex flex-col gap-4 h-full min-h-0">
+      <HeadsUpInput
+        x={headsUpScreenPos?.x ?? 0}
+        y={headsUpScreenPos?.y ?? 0}
+        visible={!!lineDraft && !!headsUpScreenPos}
+        placeholder="Length (mm) or length, angle°"
+        onSubmit={commitLineFromHeadsUp}
+        onCancel={() => { setLineDraft(null); setHeadsUpScreenPos(null) }}
+      />
       <div className="flex flex-wrap items-center gap-4 shrink-0">
         <span className="text-panel-title">Visual pattern editor</span>
         <div className="flex items-center gap-2" role="group" aria-label="History">
@@ -2261,7 +2399,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             title="Undo (Ctrl/Cmd+Z)"
             aria-label="Undo"
             disabled={!undoRedo?.canUndo}
-            onClick={undoRedo?.onUndo}
+            onClick={() => { undoRedo?.onUndo(); setMessage('Undone', 1500) }}
           >
             Undo
           </button>
@@ -2271,7 +2409,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             title="Redo (Ctrl/Cmd+Shift+Z)"
             aria-label="Redo"
             disabled={!undoRedo?.canRedo}
-            onClick={undoRedo?.onRedo}
+            onClick={() => { undoRedo?.onRedo(); setMessage('Redone', 1500) }}
           >
             Redo
           </button>
@@ -2287,16 +2425,43 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           {saving ? 'Saving…' : 'Save'}
         </button>
         <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
-        <span
-          className="px-2 py-1 rounded text-xs font-medium shrink-0"
-          style={{
-            background: isEditingBase ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
-            color: isEditingBase ? 'var(--color-accent)' : 'var(--color-text-muted)',
-          }}
-          title={isEditingBase ? 'Editing base size' : 'Viewing graded size or layer locked'}
-          aria-live="polite"
-        >
-          {isEditingBase ? 'Draft' : 'Detail'}
+        <span className="flex items-center gap-1">
+          <button
+            type="button"
+            className="px-2 py-1 rounded text-xs font-medium shrink-0 focus-outline"
+            style={{
+              background: canvasViewMode === 'draft' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+              color: canvasViewMode === 'draft' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            title="Draft mode"
+            onClick={() => setCanvasViewMode('draft')}
+          >
+            Draft
+          </button>
+          <button
+            type="button"
+            className="px-2 py-1 rounded text-xs font-medium shrink-0 focus-outline"
+            style={{
+              background: canvasViewMode === 'detail' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+              color: canvasViewMode === 'detail' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            title="Detail mode"
+            onClick={() => setCanvasViewMode('detail')}
+          >
+            Detail
+          </button>
+          <button
+            type="button"
+            className="px-2 py-1 rounded text-xs font-medium shrink-0 focus-outline"
+            style={{
+              background: canvasViewMode === 'grade' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+              color: canvasViewMode === 'grade' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            title="Grade mode — overlay all sizes"
+            onClick={() => setCanvasViewMode('grade')}
+          >
+            Grade
+          </button>
         </span>
         <div className="flex items-center gap-0 border-b-2 border-transparent" style={{ borderColor: 'var(--color-border-subtle)' }} role="toolbar" aria-label="Draft tools">
           <button
@@ -2424,6 +2589,20 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           >
             <span className="shrink-0" style={{ color: 'inherit' }}><IconLine /></span>
             Line
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTool('offset')}
+            className="flex items-center gap-1.5 px-3 py-2 text-small font-medium border-b-2 -mb-0.5 transition-colors focus-outline"
+            style={{
+              borderColor: activeTool === 'offset' ? 'var(--color-accent)' : 'transparent',
+              color: activeTool === 'offset' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            aria-pressed={activeTool === 'offset'}
+            title="Offset / Seam allowance (O) — set in Inspector"
+          >
+            <span className="shrink-0" style={{ color: 'inherit' }}><IconOffset /></span>
+            Offset
           </button>
           <button
             type="button"
@@ -2837,7 +3016,19 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       <div className="flex gap-4 flex-1 min-h-0">
         <div className="flex-[0_0_70%] min-w-0 min-h-0 flex flex-col overflow-hidden">
           <CanvasErrorBoundary fallbackTitle="Canvas error">
-            <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden relative">
+            <div
+              className="absolute top-2 left-2 z-10 px-3 py-1.5 rounded text-sm font-medium pointer-events-none"
+              style={{
+                background: 'var(--color-surface-elevated)',
+                color: 'var(--color-text)',
+                border: '1px solid var(--color-border-subtle)',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+              }}
+              aria-live="polite"
+            >
+              {canvasViewMode === 'grade' ? 'Grade Mode' : isEditingBase ? 'Draft Mode' : 'Detail Mode'}
+            </div>
           <PatternCanvas
             viewBox={canvasViewBox}
             selectionBounds={selectionBounds}
@@ -2858,6 +3049,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ? 'Line — Drag to draw'
                       : VISUAL_TOOL_LABELS[activeTool]
             }
+            activeMeasurement={activeMeasurementText}
             snap={snapToGrid}
             gridSize={snapGrid}
             showRulers={settings.canvas.showRulers}
@@ -2865,7 +3057,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             onPointerDown={handleSvgPointerDown}
             onPointerMove={handleSvgPointerMove}
             onPointerUp={handleSvgPointerUp}
-            onPointerLeave={handleSvgPointerUp}
+            onPointerLeave={handleSvgPointerLeave}
             onKeyDown={handleCanvasKeyDown}
             backgroundImage={
               canvasBackground
@@ -2893,6 +3085,22 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 </text>
               </g>
             )}
+            {canvasViewMode === 'grade' && (() => {
+              const piece = pieces[activePieceIndex]
+              if (!piece || (grading.sizes?.length ?? 0) <= 1) return null
+              const basePiece = applyGradingToPiece(piece, grading, grading.baseSize)
+              const SIZE_COLORS = ['#3b82f6', '#22c55e', '#eab308', '#ef4444', '#a855f7']
+              return (
+                <g aria-hidden style={{ pointerEvents: 'none' }}>
+                  <path d={pieceToPathD(basePiece)} fill="none" stroke="var(--pattern-boundary-stroke)" strokeWidth={1.8} />
+                  {(grading.sizes ?? []).filter((s) => s !== grading.baseSize).map((sizeName, i) => {
+                    const gp = applyGradingToPiece(piece, grading, sizeName)
+                    const color = SIZE_COLORS[i % SIZE_COLORS.length]
+                    return <path key={sizeName} d={pieceToPathD(gp)} fill="none" stroke={color} strokeWidth={1} opacity={0.55} />
+                  })}
+                </g>
+              )
+            })()}
             {gradedPieces.map((gp, idx) => {
               const basePiece = pieces[idx]
               if (basePiece && !isPieceVisible(basePiece)) return null
@@ -2911,15 +3119,35 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   {(tex === 'diagonal' || tex === 'dots') && (
                     <path d={d} fill={`url(#${texId(tex, color)})`} stroke="none" />
                   )}
-                  <path d={d} fill="none" stroke="var(--color-ink)" strokeWidth={1.5} />
+                  <path d={d} fill="none" stroke="var(--pattern-boundary-stroke)" strokeWidth={1.5} />
+                  {idx === activePieceIndex && hoveredSegmentIndex != null && (() => {
+                    const pts = gp.points
+                    const segCount = gp.closed ? pts.length : pts.length - 1
+                    if (hoveredSegmentIndex < 0 || hoveredSegmentIndex >= segCount) return null
+                    const a = pts[hoveredSegmentIndex]
+                    const b = pts[(hoveredSegmentIndex + 1) % pts.length]
+                    return (
+                      <line
+                        x1={a.x}
+                        y1={a.y}
+                        x2={b.x}
+                        y2={b.y}
+                        stroke="var(--color-accent)"
+                        strokeWidth={2.5}
+                        opacity={0.6}
+                        style={{ pointerEvents: 'none' }}
+                        aria-hidden
+                      />
+                    )
+                  })()}
                   {seamD && (
                     <path
                       d={seamD}
                       fill="none"
-                      stroke="var(--color-error)"
+                      stroke="var(--pattern-seam-stroke)"
                       strokeWidth={1}
                       strokeDasharray="6 4"
-                      style={{ pointerEvents: 'none' }}
+                      style={{ pointerEvents: 'none', transition: 'opacity 0.2s ease-out' }}
                       aria-hidden
                     />
                   )}
@@ -2930,12 +3158,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         y1={grain.from.y}
                         x2={grain.to.x}
                         y2={grain.to.y}
-                        stroke="var(--color-accent)"
+                        stroke="var(--pattern-grainline)"
                         strokeWidth={1.5}
                         strokeDasharray="4 3"
                       />
-                      <circle cx={grain.from.x} cy={grain.from.y} r={2.5} fill="var(--color-accent)" />
-                      <circle cx={grain.to.x} cy={grain.to.y} r={2.5} fill="var(--color-accent)" />
+                      <circle cx={grain.from.x} cy={grain.from.y} r={2.5} fill="var(--pattern-grainline)" />
+                      <circle cx={grain.to.x} cy={grain.to.y} r={2.5} fill="var(--pattern-grainline)" />
                     </g>
                   )}
                   {(gp.internalPaths ?? []).map((pathPts, pathIdx) => {
@@ -2946,7 +3174,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         key={`internal-${gp.id}-${pathIdx}`}
                         d={d}
                         fill="none"
-                        stroke="var(--color-text-muted)"
+                        stroke="var(--pattern-construction)"
                         strokeWidth={1}
                         strokeDasharray="4 3"
                         style={{ pointerEvents: 'none' }}
@@ -2992,6 +3220,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     const a1 = { x: p.x + nn.x * 2, y: p.y + nn.y * 2 }
                     const b1 = { x: p.x + nn.x * lenMm, y: p.y + nn.y * lenMm }
                     const isSel = idx === activePieceIndex && selectedNotchId === notch.id
+                    const isHovered = idx === activePieceIndex && hoveredNotchId === notch.id
                     return (
                       <line
                         key={notch.id}
@@ -2999,8 +3228,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         y1={a1.y}
                         x2={b1.x}
                         y2={b1.y}
-                        stroke={isSel ? 'var(--color-accent)' : 'var(--color-ink)'}
-                        strokeWidth={isSel ? 2.5 : 1.5}
+                        stroke={isSel ? 'var(--color-accent)' : isHovered ? 'var(--color-accent)' : 'var(--pattern-notch)'}
+                        strokeWidth={isSel ? 2.5 : isHovered ? 2 : 1.5}
                         strokeLinecap="round"
                         style={{ cursor: idx === activePieceIndex ? 'pointer' : 'default' }}
                       />
@@ -3201,6 +3430,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ? 'rgba(14,165,164,0.55)'
                       : 'var(--color-gray-500)'
                 }
+                stroke={hoveredPointId === pt.id ? 'var(--color-accent)' : 'transparent'}
+                strokeWidth={hoveredPointId === pt.id ? 2.5 : 0}
+                opacity={hoveredPointId === pt.id && selectedPointId !== pt.id && !selectedPointIds.includes(pt.id) ? 1 : undefined}
                 className="cursor-move"
               />
             ))}
@@ -3326,6 +3558,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   aria-label="Select notches"
                 />
                 Notches
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={selectionFilter.internal}
+                  onChange={(e) => setSelectionFilter((f) => ({ ...f, internal: e.target.checked }))}
+                  aria-label="Select internal paths"
+                />
+                Internal only
               </label>
             </div>
           </div>
@@ -4428,6 +4669,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           )}
 
           <div className="mt-4 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <h4 className="text-small font-medium mb-2">Grade table</h4>
+            <GradeTable
+              piece={piece}
+              grading={grading}
+              onSetPointGrading={setPointGrading}
+              units={settings.units}
+            />
+          </div>
+          <div className="mt-4 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
             <h4 className="text-small font-medium mb-2">Grade rules</h4>
             <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
               Rules compute dx/dy per size step. Variables: <span className="font-mono">step</span>, <span className="font-mono">absStep</span>, <span className="font-mono">sign</span>.
@@ -4866,7 +5116,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         if (issue.pieceId) {
                           const piece = pieces.find((p) => p.id === issue.pieceId)
                           if (piece) {
-                            setSelection({ piece, selectedPointIds: [], selectedSegmentIndex: null })
+                            setSelection({ piece, selectedPointIds: [], selectedSegmentIndex: null, selectedNotchIds: [], selectedGrainlinePieceId: null, selectedInternalPathId: null })
                             const idx = pieces.indexOf(piece)
                             if (idx >= 0) setActivePieceIndex(idx)
                           }

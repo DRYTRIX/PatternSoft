@@ -273,12 +273,91 @@ export function QuickAccessBar() {
 
   return (
     <header
-      className="no-print flex items-center gap-6 h-14 px-4 border-b shrink-0"
+      className="no-print flex flex-col shrink-0"
       style={{
         background: 'var(--color-surface)',
         borderColor: 'var(--color-border-subtle)',
+        borderBottom: '1px solid var(--color-border-subtle)',
       }}
     >
+      {/* Menu bar: File | Edit | View | Draft | Detail | Grade | Layout | Export | Tools | Help */}
+      <nav className="flex items-center gap-0 h-8 px-3 text-small" aria-label="Main menu">
+        <details className="relative group">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>File</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setNewDocumentModalOpen(true)} role="menuitem">New (Ctrl/Cmd+N)</button>
+            <div className="border-t my-1" style={{ borderColor: 'var(--color-border-subtle)' }} />
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setLeftPanelOpen(true); setActiveDocument('repository'); const el = document.getElementById('projects-search') as HTMLInputElement | null; el?.focus(); }} role="menuitem">Open from repository</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { if (isTauri()) void handleOpenFileTauri(); else openFileRef.current?.click(); }} role="menuitem">Open from file…</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { if (isTauri()) void handleOpenBundleTauri(); else openBundleRef.current?.click(); }} role="menuitem">Open from bundle…</button>
+            <div className="border-t my-1" style={{ borderColor: 'var(--color-border-subtle)' }} />
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={!canSave || saving} onClick={() => requestSave()} role="menuitem">Save (Ctrl/Cmd+S)</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={!canSave || saving} onClick={() => void handleSaveAsFile()} role="menuitem">Save as file…</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={!canSave || saving} onClick={() => void handleSaveAsBundle()} role="menuitem">Export bundle…</button>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Edit</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-48 panel-chrome p-2 shadow-lg" role="menu">
+            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Undo / Redo in editor toolbar</span>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>View</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-48 panel-chrome p-2 shadow-lg" role="menu">
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={toggleLeftPanel} role="menuitem">Toggle left panel</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={toggleRightPanel} role="menuitem">Toggle right panel</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setKioskMode(!kioskMode); if (!kioskMode && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (kioskMode && document.exitFullscreen) document.exitFullscreen().catch(() => {}); }} role="menuitem">{kioskMode ? 'Exit fullscreen' : 'Fullscreen'}</button>
+          </div>
+        </details>
+        <span className="px-1" style={{ color: 'var(--color-text-muted)' }} aria-hidden>|</span>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Draft</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Draw lines, curves, boundary. Use Tools panel when a pattern is open.</span>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Detail</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Seam allowance, notches, grainline. Switch to base size in visual editor.</span>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Grade</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Grade rules in Inspector when a pattern is open.</span>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Layout</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome p-2 shadow-lg" role="menu">
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { if (activeDocument?.type === 'visual' && activeDocument?.pattern) openDocument({ id: activeDocument.id, type: 'layout', name: activeDocument.name, pattern: activeDocument.pattern }); }} role="menuitem">Open layout for current pattern</button>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Export</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-print'))} role="menuitem">Print… (Ctrl/Cmd+P)</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-export'))} role="menuitem">Export…</button>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Tools</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setBiasCalcOpen(true)} role="menuitem">Bias strip calculator</button>
+          </div>
+        </details>
+        <details className="relative">
+          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Help</summary>
+          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome p-2 shadow-lg" role="menu">
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => openHelp()} role="menuitem">Help (?)</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setHelpOpen(false); setTutorialOpen(true); }} role="menuitem">First pattern tutorial</button>
+          </div>
+        </details>
+      </nav>
+
+      <div className="flex items-center gap-6 h-14 px-4 border-t shrink-0" style={{ borderColor: 'var(--color-border-subtle)' }}>
       <div className="flex items-center gap-3">
         <img
           src="/patternsoft_icon_v5.svg"
@@ -544,6 +623,7 @@ export function QuickAccessBar() {
           )}
         </button>
       </span>
+      </div>
 
       <BiasStripCalculator open={biasCalcOpen} onClose={() => setBiasCalcOpen(false)} />
       <FirstPatternTutorialModal

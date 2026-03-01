@@ -5,7 +5,8 @@ export interface Placement {
   pieceId: string
   x: number
   y: number
-  rotationDeg: 0 | 90 | 180 | 270
+  /** Rotation in degrees (0–360). Auto-nest uses 0; manual rotate can use 1° steps. */
+  rotationDeg: number
 }
 
 export function autoNestBottomLeft(opts: {
@@ -43,7 +44,7 @@ export function autoNestBottomLeft(opts: {
       pieceId: it.p.id,
       x: cursorX - it.b.minX,
       y: cursorY - it.b.minY,
-      rotationDeg: 0,
+      rotationDeg: 0 as number,
     })
     cursorX += w + gap
     rowH = Math.max(rowH, h)

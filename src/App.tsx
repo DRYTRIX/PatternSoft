@@ -2,8 +2,10 @@ import { useEffect } from 'react'
 import { useAppLayout } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
 import { QuickAccessBar, DocumentTabs, Panel, StatusBar } from './components/AppShell'
+import { ToolStackPanel } from './components/AppShell/ToolStackPanel'
 import { ProjectsPanel } from './components/Panels/ProjectsPanel'
 import { PropertiesPanelContent } from './components/Panels/PropertiesPanelContent'
+import { VisualEditorProvider } from './context/VisualEditorContext'
 import { VisualActionsProvider } from './context/VisualActionsContext'
 import { RepositoryView } from './views/RepositoryView'
 import { ParametricView } from './views/ParametricView'
@@ -33,6 +35,14 @@ function ThemeSync() {
     return () => media.removeEventListener('change', apply)
   }, [settings.theme, setTheme])
 
+  return null
+}
+
+function HighContrastSync() {
+  const { settings } = useSettings()
+  useEffect(() => {
+    document.documentElement.setAttribute('data-high-contrast', settings.highContrast ? 'true' : 'false')
+  }, [settings.highContrast])
   return null
 }
 
@@ -177,12 +187,17 @@ function panelHelpTabForDocument(type: string | undefined): 'getting-started' | 
   return 'getting-started'
 }
 
+function isPatternEditorDocument(type: string | undefined): boolean {
+  return type === 'visual' || type === 'formula' || type === 'layout'
+}
+
 export default function App() {
   const { leftPanelOpen, rightPanelOpen, openDocument, kioskMode, setKioskMode, activeDocument } = useAppLayout()
 
   return (
     <>
       <ThemeSync />
+      <HighContrastSync />
       <KioskEscape />
     <div
       className="h-screen flex flex-col overflow-hidden"
@@ -198,12 +213,17 @@ export default function App() {
         </>
       )}
       <VisualActionsProvider>
+      <VisualEditorProvider>
       <div className="flex-1 flex min-h-0">
-        {!kioskMode && leftPanelOpen && (
-          <Panel title="Projects" side="left" helpTab="getting-started">
-            <ProjectsPanel onOpenPattern={openDocument} />
-          </Panel>
-        )}
+        {!kioskMode && leftPanelOpen && (isPatternEditorDocument(activeDocument?.type) ? (
+            <Panel title="Tools" side="left" helpTab="visual">
+              <ToolStackPanel />
+            </Panel>
+          ) : (
+            <Panel title="Projects" side="left" helpTab="getting-started">
+              <ProjectsPanel onOpenPattern={openDocument} />
+            </Panel>
+        ))}
 
         <main
           className="flex-1 overflow-hidden min-w-0 min-h-0"
@@ -230,11 +250,16 @@ export default function App() {
         </main>
 
         {!kioskMode && rightPanelOpen && (
-          <Panel title="Properties" side="right" helpTab={panelHelpTabForDocument(activeDocument?.type)}>
+          <Panel
+            title={isPatternEditorDocument(activeDocument?.type) ? 'Inspector' : 'Properties'}
+            side="right"
+            helpTab={panelHelpTabForDocument(activeDocument?.type)}
+          >
             <PropertiesPanelContent />
           </Panel>
         )}
       </div>
+      </VisualEditorProvider>
       </VisualActionsProvider>
 
       {!kioskMode && <StatusBar />}

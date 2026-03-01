@@ -233,7 +233,17 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
                 <li><span className="font-mono">G</span> — Grainline</li>
                 <li><span className="font-mono">N</span> — Notch</li>
                 <li><span className="font-mono">M</span> — Measure</li>
+                <li><span className="font-mono">O</span> — Offset / seam allowance</li>
                 <li><span className="font-mono">Esc</span> — Clear selection / cancel tools</li>
+              </ul>
+            </section>
+            <section>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Precision input</h4>
+              <ul className="space-y-1">
+                <li>When drawing a <strong>line</strong>, a floating input appears; type <span className="font-mono">50</span> or <span className="font-mono">50, 90°</span> (length mm, angle) then Enter to commit.</li>
+                <li><span className="font-mono">Shift</span> — Lock angle (when dragging)</li>
+                <li><span className="font-mono">Ctrl</span> — Snap override</li>
+                <li><span className="font-mono">Alt</span> — Duplicate (context-dependent)</li>
               </ul>
             </section>
             <section>

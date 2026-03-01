@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PatternRecord } from '../services/repository'
 import type { PatternPiece } from '../types/visual'
 import { getBounds, pieceToPathD } from '../services/visualEngine'
@@ -47,7 +47,12 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
 
   const [sheetWidthMm, setSheetWidthMm] = useState<number>(1400)
   const [gapMm, setGapMm] = useState<number>(10)
+  const [rotationAllowed, setRotationAllowed] = useState(true)
+  const [mirrorAllowed, setMirrorAllowed] = useState(false)
+  const [snapToFabricEdge, setSnapToFabricEdge] = useState(true)
+  const SNAP_EDGE_THRESHOLD_MM = 20
   const [placements, setPlacements] = useState<Placement[]>([])
+  const [lockedPieceIds, setLockedPieceIds] = useState<Set<string>>(() => new Set())
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null)
   const [dragging, setDragging] = useState<null | { id: string; start: XY; initial: Placement }>(null)
   const svgRef = useRef<SVGSVGElement | null>(null)
@@ -61,12 +66,38 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     return () => window.removeEventListener('patternsoft-request-print', onRequestPrint)
   }, [])
 
+  const runAutoPlace = useCallback(() => {
+    if (!visiblePieces.length) {
+      setPlacements([])
+      return
+    }
+    setPlacements((prev) => {
+      const result = autoNestBottomLeft({ pieces: visiblePieces, sheetWidthMm, gapMm })
+      return result.map((np) => {
+        if (lockedPieceIds.has(np.pieceId)) {
+          const old = prev.find((p) => p.pieceId === np.pieceId)
+          if (old) return old
+        }
+        return np
+      })
+    })
+  }, [gapMm, visiblePieces, sheetWidthMm, lockedPieceIds])
+
   useEffect(() => {
     if (!visiblePieces.length) {
       setPlacements([])
       return
     }
-    setPlacements(autoNestBottomLeft({ pieces: visiblePieces, sheetWidthMm, gapMm }))
+    setPlacements((prev) => {
+      const result = autoNestBottomLeft({ pieces: visiblePieces, sheetWidthMm, gapMm })
+      return result.map((np) => {
+        if (lockedPieceIds.has(np.pieceId)) {
+          const old = prev.find((p) => p.pieceId === np.pieceId)
+          if (old) return old
+        }
+        return np
+      })
+    })
   }, [gapMm, visiblePieces, sheetWidthMm])
 
   const placementById = useMemo(() => {
@@ -77,7 +108,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
 
   const placedPieces = useMemo(() => {
     return visiblePieces.map((p) => {
-      const pl = placementById.get(p.id) ?? { pieceId: p.id, x: 0, y: 0, rotationDeg: 0 as const }
+      const pl = placementById.get(p.id) ?? { pieceId: p.id, x: 0, y: 0, rotationDeg: 0 }
       return applyPlacement(p, pl)
     })
   }, [visiblePieces, placementById])
@@ -154,10 +185,46 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     const p = pt.matrixTransform(ctm.inverse())
     const dx = p.x - dragging.start.x
     const dy = p.y - dragging.start.y
-    setPlacements((prev) => prev.map((pl) => (pl.pieceId === dragging.id ? { ...pl, x: dragging.initial.x + dx, y: dragging.initial.y + dy } : pl)))
+    let newX = dragging.initial.x + dx
+    let newY = dragging.initial.y + dy
+    if (snapToFabricEdge) {
+      const piece = placedPieces.find((p) => p.id === dragging.id)
+      if (piece) {
+        const b = getBounds(piece)
+        const left = b.minX + newX
+        const right = b.maxX + newX
+        const top = b.minY + newY
+        const bottom = b.maxY + newY
+        if (Math.abs(left) <= SNAP_EDGE_THRESHOLD_MM) newX = -b.minX
+        else if (Math.abs(right - sheetWidthMm) <= SNAP_EDGE_THRESHOLD_MM) newX = sheetWidthMm - b.maxX
+        if (Math.abs(top) <= SNAP_EDGE_THRESHOLD_MM) newY = -b.minY
+        else if (Math.abs(bottom - usedHeight) <= SNAP_EDGE_THRESHOLD_MM) newY = usedHeight - b.maxY
+      }
+    }
+    setPlacements((prev) => prev.map((pl) => (pl.pieceId === dragging.id ? { ...pl, x: newX, y: newY } : pl)))
   }
 
   const onPointerUp = () => {
+    if (dragging && snapToFabricEdge) {
+      const piece = placedPieces.find((p) => p.id === dragging.id)
+      const pl = placementById.get(dragging.id)
+      if (piece && pl) {
+        const b = getBounds(piece)
+        let x = pl.x
+        let y = pl.y
+        const left = b.minX + x
+        const right = b.maxX + x
+        const top = b.minY + y
+        const bottom = b.maxY + y
+        if (Math.abs(left) <= SNAP_EDGE_THRESHOLD_MM) x = -b.minX
+        else if (Math.abs(right - sheetWidthMm) <= SNAP_EDGE_THRESHOLD_MM) x = sheetWidthMm - b.maxX
+        if (Math.abs(top) <= SNAP_EDGE_THRESHOLD_MM) y = -b.minY
+        else if (Math.abs(bottom - usedHeight) <= SNAP_EDGE_THRESHOLD_MM) y = usedHeight - b.maxY
+        if (x !== pl.x || y !== pl.y) {
+          setPlacements((prev) => prev.map((p) => (p.pieceId === dragging.id ? { ...p, x, y } : p)))
+        }
+      }
+    }
     setDragging(null)
   }
 
@@ -200,35 +267,63 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
 
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-3">
         <div className="panel-chrome p-4 space-y-3 overflow-auto">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Sheet width ({settings.units})</span>
-              <input
-                type="number"
-                min={1}
-                step={settings.units === 'in' ? 0.5 : 1}
-                value={mmToUnit(sheetWidthMm, settings.units)}
-                onChange={(e) => setSheetWidthMm(Math.max(1, unitToMm(Number(e.target.value) || 0, settings.units)))}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
-            </label>
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Gap ({settings.units})</span>
-              <input
-                type="number"
-                min={0}
-                step={settings.units === 'in' ? 0.1 : 1}
-                value={mmToUnit(gapMm, settings.units)}
-                onChange={(e) => setGapMm(Math.max(0, unitToMm(Number(e.target.value) || 0, settings.units)))}
-                className="input-base w-full px-3 py-2 text-small font-mono"
-              />
-            </label>
-          </div>
+          <section>
+            <h3 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Fabric setup</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-small">
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Width ({settings.units})</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={settings.units === 'in' ? 0.5 : 1}
+                  value={mmToUnit(sheetWidthMm, settings.units)}
+                  onChange={(e) => setSheetWidthMm(Math.max(1, unitToMm(Number(e.target.value) || 0, settings.units)))}
+                  className="input-base w-full px-3 py-2 text-small font-mono"
+                />
+              </label>
+              <label className="block text-small">
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Buffer ({settings.units})</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={settings.units === 'in' ? 0.1 : 1}
+                  value={mmToUnit(gapMm, settings.units)}
+                  onChange={(e) => setGapMm(Math.max(0, unitToMm(Number(e.target.value) || 0, settings.units)))}
+                  className="input-base w-full px-3 py-2 text-small font-mono"
+                />
+              </label>
+            </div>
+            <div className="flex flex-col gap-2 mt-2">
+              <label className="flex items-center gap-2 text-small cursor-pointer">
+                <input type="checkbox" checked={rotationAllowed} onChange={(e) => setRotationAllowed(e.target.checked)} aria-label="Rotation allowed" />
+                Rotation allowed
+              </label>
+              <label className="flex items-center gap-2 text-small cursor-pointer">
+                <input type="checkbox" checked={mirrorAllowed} onChange={(e) => setMirrorAllowed(e.target.checked)} aria-label="Mirror allowed" />
+                Mirror allowed
+              </label>
+              <label className="flex items-center gap-2 text-small cursor-pointer">
+                <input type="checkbox" checked={snapToFabricEdge} onChange={(e) => setSnapToFabricEdge(e.target.checked)} aria-label="Snap to fabric edge" />
+                Snap to fabric edge
+              </label>
+            </div>
+            <button type="button" className="btn-primary w-full mt-2 px-3 py-2 text-small" onClick={runAutoPlace}>
+              Auto Place
+            </button>
+          </section>
           <div className="space-y-2">
             <div className="text-small font-medium">Pieces</div>
             {pieces.map((p) => (
               <div key={p.id} className="flex items-center gap-2">
                 <span className="text-small truncate flex-1 min-w-0">{p.name || p.id}</span>
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  onClick={() => setLockedPieceIds((prev) => { const next = new Set(prev); if (next.has(p.id)) next.delete(p.id); else next.add(p.id); return next })}
+                  title={lockedPieceIds.has(p.id) ? 'Unlock piece' : 'Lock piece (excluded from Auto Place)'}
+                >
+                  {lockedPieceIds.has(p.id) ? 'Locked' : 'Lock'}
+                </button>
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small"
@@ -243,7 +338,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
           <button
             type="button"
             className="btn-secondary px-3 py-2 text-small w-full"
-            onClick={() => setPlacements(autoNestBottomLeft({ pieces: visiblePieces, sheetWidthMm, gapMm }))}
+            onClick={runAutoPlace}
           >
             Re-nest
           </button>
@@ -251,11 +346,27 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
           {selectedPlacement && (
             <div className="panel-chrome p-3 space-y-2">
               <div className="text-small font-medium">Selected</div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => setPlacements((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, rotationDeg: ((pl.rotationDeg + 90) % 360) as 0 | 90 | 180 | 270 } : pl)))}
+                  onClick={() => setPlacements((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, rotationDeg: (pl.rotationDeg - 1 + 360) % 360 } : pl)))}
+                  title="Rotate −1°"
+                >
+                  −1°
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  onClick={() => setPlacements((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, rotationDeg: (pl.rotationDeg + 1) % 360 } : pl)))}
+                  title="Rotate +1°"
+                >
+                  +1°
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary px-2 py-1 text-small"
+                  onClick={() => setPlacements((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, rotationDeg: (pl.rotationDeg + 90) % 360 } : pl)))}
                 >
                   Rotate 90°
                 </button>

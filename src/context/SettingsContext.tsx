@@ -20,7 +20,11 @@ export interface AppSettings {
     defaultSnapToGrid: boolean
     gridSize: number
     showRulers: boolean
+    /** Snap sensitivity multiplier (0.5 = less sensitive, 2 = more sensitive). */
+    snapSensitivity: number
   }
+  /** High contrast mode for accessibility. */
+  highContrast: boolean
   export: {
     paperSize: PaperSize
     scalePercent: number
@@ -42,7 +46,9 @@ const DEFAULT_SETTINGS: AppSettings = {
     defaultSnapToGrid: false,
     gridSize: 10,
     showRulers: true,
+    snapSensitivity: 1,
   },
+  highContrast: false,
   export: {
     paperSize: 'A4',
     scalePercent: 100,
@@ -81,6 +87,8 @@ function parseSettings(raw: unknown): AppSettings {
   const defaultSnapToGrid = typeof canvasRaw.defaultSnapToGrid === 'boolean' ? canvasRaw.defaultSnapToGrid : DEFAULT_SETTINGS.canvas.defaultSnapToGrid
   const gridSize = clampInt(canvasRaw.gridSize ?? DEFAULT_SETTINGS.canvas.gridSize, 1, 200)
   const showRulers = typeof canvasRaw.showRulers === 'boolean' ? canvasRaw.showRulers : DEFAULT_SETTINGS.canvas.showRulers
+  const snapSensitivity = Math.max(0.5, Math.min(2, Number(canvasRaw.snapSensitivity) || DEFAULT_SETTINGS.canvas.snapSensitivity))
+  const highContrast = typeof r.highContrast === 'boolean' ? r.highContrast : DEFAULT_SETTINGS.highContrast
 
   const exportRaw = (r.export && typeof r.export === 'object') ? (r.export as Partial<AppSettings['export']>) : {}
   const paperSize =
@@ -98,7 +106,8 @@ function parseSettings(raw: unknown): AppSettings {
     expertMode,
     workspaceDir,
     templateLocations: normalizedTemplateLocations,
-    canvas: { defaultSnapToGrid, gridSize, showRulers },
+    canvas: { defaultSnapToGrid, gridSize, showRulers, snapSensitivity },
+    highContrast,
     export: { paperSize, scalePercent },
   }
 }

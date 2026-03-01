@@ -66,6 +66,16 @@ export function SettingsView() {
             <input
               type="checkbox"
               className="checkbox-ds"
+              checked={settings.highContrast}
+              onChange={(e) => updateSettings({ highContrast: e.target.checked })}
+              aria-label="High contrast mode"
+            />
+            High contrast mode — stronger focus outlines and borders for accessibility
+          </label>
+        <label className="flex items-center gap-2 text-small cursor-pointer mt-2">
+            <input
+              type="checkbox"
+              className="checkbox-ds"
               checked={settings.expertMode}
               onChange={(e) => updateSettings({ expertMode: e.target.checked })}
               aria-label="Expert mode"
@@ -104,6 +114,24 @@ export function SettingsView() {
             Default snap to grid
           </label>
 
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+              Snap sensitivity
+            </label>
+            <input
+              type="range"
+              min={0.5}
+              max={2}
+              step={0.1}
+              value={settings.canvas.snapSensitivity}
+              onChange={(e) => updateCanvasSettings({ snapSensitivity: Number(e.target.value) })}
+              className="w-32"
+              aria-label="Snap sensitivity"
+            />
+            <span className="text-small font-mono" style={{ color: 'var(--color-text-muted)' }}>
+              {settings.canvas.snapSensitivity.toFixed(1)}
+            </span>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Grid size

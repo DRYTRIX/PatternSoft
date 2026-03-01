@@ -10,7 +10,7 @@ export function StatusBar() {
 
   const rightContent =
     activeDocument?.type === 'visual' && status.visual
-      ? `${status.visual.toolName ? `Tool: ${status.visual.toolName}  |  ` : ''}X: ${formatLengthMm(status.visual.x, settings.units)}  Y: ${formatLengthMm(status.visual.y, settings.units)}  |  Zoom: ${Math.round(status.visual.zoom)}%  |  Snap: ${status.visual.snap ? 'On' : 'Off'}`
+      ? `${status.visual.toolName ? `Tool: ${status.visual.toolName}  |  ` : ''}X: ${formatLengthMm(status.visual.x, settings.units)}  Y: ${formatLengthMm(status.visual.y, settings.units)}  |  Zoom: ${Math.round(status.visual.zoom)}%  |  Snap: ${status.visual.snap ? 'On' : 'Off'}${status.visual.activeMeasurement ? `  |  Measure: ${status.visual.activeMeasurement}` : ''}`
       : activeDocument?.type === 'parametric'
         ? `${activeDocument.name}  |  Parametric`
         : 'Repository  |  Open a pattern to edit'

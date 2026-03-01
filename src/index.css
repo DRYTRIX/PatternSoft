@@ -27,6 +27,16 @@
   --color-error: #DC2626;
   --color-info: #2563EB;
 
+  /* Pattern semantics (visual language) */
+  --pattern-boundary-stroke: #111827;
+  --pattern-seam-stroke: #64748B;
+  --pattern-seam-dash: 4;
+  --pattern-grainline: #16A34A;
+  --pattern-notch: #DC2626;
+  --pattern-construction: #94A3B8;
+  --pattern-selection-glow: rgba(14, 165, 164, 0.35);
+  --pattern-hover-glow: rgba(14, 165, 164, 0.2);
+
   /* Semantic (light) */
   --color-text: var(--color-ink);
   --color-text-muted: var(--color-gray-500);
@@ -86,6 +96,16 @@
 
 /* Accent teal unchanged in dark mode */
 .dark { --color-accent: #0EA5A4; --color-accent-hover: #14b8a6; }
+
+.dark,
+[data-theme="dark"],
+[data-theme="dark-dim"] {
+  --pattern-boundary-stroke: #E2E8F0;
+  --pattern-seam-stroke: #94A3B8;
+  --pattern-grainline: #22C55E;
+  --pattern-notch: #F87171;
+  --pattern-construction: #64748B;
+}
 
 body {
   margin: 0;
@@ -192,4 +212,15 @@ body {
 .dialog-backdrop.dialog-visible .dialog-panel {
   opacity: 1;
   transform: scale(1);
+}
+
+/* High contrast mode (accessibility) */
+[data-high-contrast="true"] .focus-outline:focus-visible,
+[data-high-contrast="true"] .btn-primary:focus-visible,
+[data-high-contrast="true"] .btn-secondary:focus-visible {
+  outline-width: 3px;
+}
+[data-high-contrast="true"] .input-base:focus {
+  border-width: 2px;
+  box-shadow: 0 0 0 2px var(--color-accent);
 }
