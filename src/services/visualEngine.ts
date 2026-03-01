@@ -80,7 +80,91 @@ function lineIntersection(a1: XY, a2: XY, b1: XY, b2: XY): XY | null {
   return { x: a1.x + dax * t, y: a1.y + day * t }
 }
 
-function flattenPoints(points: PathPoint[], closed: boolean, curveSegments = 14): XY[] {
+/** Segment (a,b) intersect in interior (0 < t < 1, 0 < u < 1)? */
+function segmentSegmentIntersect(a1: XY, a2: XY, b1: XY, b2: XY): boolean {
+  const dax = a2.x - a1.x
+  const day = a2.y - a1.y
+  const dbx = b2.x - b1.x
+  const dby = b2.y - b1.y
+  const denom = dax * dby - day * dbx
+  if (Math.abs(denom) < 1e-9) return false
+  const t = ((b1.x - a1.x) * dby - (b1.y - a1.y) * dbx) / denom
+  const u = ((a1.x - b1.x) * day - (a1.y - b1.y) * dax) / denom
+  return t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9
+}
+
+/** Arc center from chord A->B, radius, and sweep (cw/ccw). Returns null if chord > 2*radius. */
+function arcCenter(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): XY | null {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const chordLen = Math.hypot(dx, dy)
+  const halfChord = chordLen / 2
+  if (chordLen < 1e-9) return { x: a.x, y: a.y }
+  if (r < halfChord - 1e-9) return null
+  const d = Math.sqrt(Math.max(0, r * r - halfChord * halfChord))
+  const mx = (a.x + b.x) / 2
+  const my = (a.y + b.y) / 2
+  const perpX = -dy / chordLen
+  const perpY = dx / chordLen
+  const sign = sweep === 'cw' ? 1 : -1
+  return { x: mx + sign * perpX * d, y: my + sign * perpY * d }
+}
+
+/** Points along arc from a to b (radius, sweep); curveSegments + 1 points including end. */
+function arcPoints(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw', curveSegments: number): XY[] {
+  const center = arcCenter(a, b, r, sweep)
+  if (!center || !Number.isFinite(r) || r < 1e-9) return [b]
+  const out: XY[] = []
+  const angleStart = Math.atan2(a.y - center.y, a.x - center.x)
+  const angleEnd = Math.atan2(b.y - center.y, b.x - center.x)
+  let start = angleStart
+  let end = angleEnd
+  const twoPi = 2 * Math.PI
+  if (sweep === 'cw') {
+    if (end >= start) end -= twoPi
+  } else {
+    if (end <= start) end += twoPi
+  }
+  for (let s = 1; s <= curveSegments; s++) {
+    const t = s / curveSegments
+    const angle = start + t * (end - start)
+    out.push({ x: center.x + r * Math.cos(angle), y: center.y + r * Math.sin(angle) })
+  }
+  return out
+}
+
+/** Arc length in mm (radius * angular span). */
+function arcLengthMm(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): number {
+  const center = arcCenter(a, b, r, sweep)
+  if (!center || !Number.isFinite(r)) return Math.hypot(b.x - a.x, b.y - a.y)
+  const angleStart = Math.atan2(a.y - center.y, a.x - center.x)
+  const angleEnd = Math.atan2(b.y - center.y, b.x - center.x)
+  let span = angleEnd - angleStart
+  if (sweep === 'cw' && span > 0) span -= 2 * Math.PI
+  if (sweep === 'ccw' && span < 0) span += 2 * Math.PI
+  return Math.abs(span) * r
+}
+
+/** Tangent at start of arc (from a toward arc direction). */
+function arcTangentStart(a: XY, center: XY, sweep: 'cw' | 'ccw'): XY {
+  const perpX = a.y - center.y
+  const perpY = -(a.x - center.x)
+  const L = Math.hypot(perpX, perpY) || 1
+  const sign = sweep === 'cw' ? -1 : 1
+  return { x: (sign * perpX) / L, y: (sign * perpY) / L }
+}
+
+/** Tangent at end of arc (from b, along arc direction). */
+function arcTangentEnd(b: XY, center: XY, sweep: 'cw' | 'ccw'): XY {
+  const perpX = b.y - center.y
+  const perpY = -(b.x - center.x)
+  const L = Math.hypot(perpX, perpY) || 1
+  const sign = sweep === 'cw' ? -1 : 1
+  return { x: (sign * perpX) / L, y: (sign * perpY) / L }
+}
+
+/** Flatten path to polyline (line/arc/curve tessellated). Exported for snap engine and tests. */
+export function flattenPoints(points: PathPoint[], closed: boolean, curveSegments = 14): XY[] {
   if (points.length === 0) return []
   const out: XY[] = []
   const n = points.length
@@ -89,18 +173,30 @@ function flattenPoints(points: PathPoint[], closed: boolean, curveSegments = 14)
     const a = points[i]
     const b = points[(i + 1) % n]
     if (i === 0) out.push({ x: a.x, y: a.y })
-    const useCurve = !!a.curve?.out && !!b.curve?.in
-    if (useCurve && a.curve && b.curve) {
-      const p0 = { x: a.x, y: a.y }
-      const p1 = { x: a.curve.out.x, y: a.curve.out.y }
-      const p2 = { x: b.curve.in.x, y: b.curve.in.y }
-      const p3 = { x: b.x, y: b.y }
-      for (let s = 1; s <= curveSegments; s++) {
-        const t = s / curveSegments
-        out.push(cubicAt(p0, p1, p2, p3, t))
-      }
+    const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
+    if (useArc && a.arc) {
+      const pts = arcPoints(
+        { x: a.x, y: a.y },
+        { x: b.x, y: b.y },
+        a.arc.radius,
+        a.arc.sweep,
+        curveSegments
+      )
+      for (const p of pts) out.push(p)
     } else {
-      out.push({ x: b.x, y: b.y })
+      const useCurve = !!a.curve?.out && !!b.curve?.in
+      if (useCurve && a.curve && b.curve) {
+        const p0 = { x: a.x, y: a.y }
+        const p1 = { x: a.curve.out.x, y: a.curve.out.y }
+        const p2 = { x: b.curve.in.x, y: b.curve.in.y }
+        const p3 = { x: b.x, y: b.y }
+        for (let s = 1; s <= curveSegments; s++) {
+          const t = s / curveSegments
+          out.push(cubicAt(p0, p1, p2, p3, t))
+        }
+      } else {
+        out.push({ x: b.x, y: b.y })
+      }
     }
   }
   return out
@@ -124,22 +220,39 @@ function flattenPointsForSeam(
       pts.push({ x: a.x, y: a.y })
       originalVertexAt.push(0)
     }
-    const useCurve = !!a.curve?.out && !!b.curve?.in
-    if (useCurve && a.curve && b.curve) {
-      const p0 = { x: a.x, y: a.y }
-      const p1 = { x: a.curve.out.x, y: a.curve.out.y }
-      const p2 = { x: b.curve.in.x, y: b.curve.in.y }
-      const p3 = { x: b.x, y: b.y }
-      for (let s = 1; s < curveSegments; s++) {
-        const t = s / curveSegments
-        pts.push(cubicAt(p0, p1, p2, p3, t))
+    const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
+    if (useArc && a.arc) {
+      const arcPts = arcPoints(
+        { x: a.x, y: a.y },
+        { x: b.x, y: b.y },
+        a.arc.radius,
+        a.arc.sweep,
+        curveSegments
+      )
+      for (let k = 0; k < arcPts.length - 1; k++) {
+        pts.push(arcPts[k])
         originalVertexAt.push(-1)
       }
       pts.push({ x: b.x, y: b.y })
       originalVertexAt.push((i + 1) % n)
     } else {
-      pts.push({ x: b.x, y: b.y })
-      originalVertexAt.push((i + 1) % n)
+      const useCurve = !!a.curve?.out && !!b.curve?.in
+      if (useCurve && a.curve && b.curve) {
+        const p0 = { x: a.x, y: a.y }
+        const p1 = { x: a.curve.out.x, y: a.curve.out.y }
+        const p2 = { x: b.curve.in.x, y: b.curve.in.y }
+        const p3 = { x: b.x, y: b.y }
+        for (let s = 1; s < curveSegments; s++) {
+          const t = s / curveSegments
+          pts.push(cubicAt(p0, p1, p2, p3, t))
+          originalVertexAt.push(-1)
+        }
+        pts.push({ x: b.x, y: b.y })
+        originalVertexAt.push((i + 1) % n)
+      } else {
+        pts.push({ x: b.x, y: b.y })
+        originalVertexAt.push((i + 1) % n)
+      }
     }
   }
   return { pts, originalVertexAt }
@@ -161,18 +274,31 @@ function pathVertexTangents(
   for (let i = 0; i < segCount; i++) {
     const a = points[i]
     const b = points[(i + 1) % n]
-    const useCurve = !!a.curve?.out && !!b.curve?.in
-    if (useCurve && a.curve && b.curve) {
-      const p0 = { x: a.x, y: a.y }
-      const p1 = { x: a.curve.out.x, y: a.curve.out.y }
-      const p2 = { x: b.curve.in.x, y: b.curve.in.y }
-      const p3 = { x: b.x, y: b.y }
-      outT[i] = cubicTangentAt(p0, p1, p2, p3, 0)
-      inT[(i + 1) % n] = cubicTangentAt(p0, p1, p2, p3, 1)
+    const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
+    if (useArc && a.arc) {
+      const center = arcCenter({ x: a.x, y: a.y }, { x: b.x, y: b.y }, a.arc.radius, a.arc.sweep)
+      if (center) {
+        outT[i] = arcTangentStart({ x: a.x, y: a.y }, center, a.arc.sweep)
+        inT[(i + 1) % n] = arcTangentEnd({ x: b.x, y: b.y }, center, a.arc.sweep)
+      } else {
+        const d = sub({ x: b.x, y: b.y }, { x: a.x, y: a.y })
+        outT[i] = d
+        inT[(i + 1) % n] = d
+      }
     } else {
-      const d = sub({ x: b.x, y: b.y }, { x: a.x, y: a.y })
-      outT[i] = d
-      inT[(i + 1) % n] = d
+      const useCurve = !!a.curve?.out && !!b.curve?.in
+      if (useCurve && a.curve && b.curve) {
+        const p0 = { x: a.x, y: a.y }
+        const p1 = { x: a.curve.out.x, y: a.curve.out.y }
+        const p2 = { x: b.curve.in.x, y: b.curve.in.y }
+        const p3 = { x: b.x, y: b.y }
+        outT[i] = cubicTangentAt(p0, p1, p2, p3, 0)
+        inT[(i + 1) % n] = cubicTangentAt(p0, p1, p2, p3, 1)
+      } else {
+        const d = sub({ x: b.x, y: b.y }, { x: a.x, y: a.y })
+        outT[i] = d
+        inT[(i + 1) % n] = d
+      }
     }
   }
   return {
@@ -264,8 +390,10 @@ function offsetPolylineWithTangentHints(
   return result
 }
 
+type CornerMode = 'miter' | 'round' | 'bevel'
+
 /**
- * Like offsetPolylineWithTangentHints but with per-vertex offset (in/out) for per-segment seam allowance.
+ * Like offsetPolylineWithTangentHints but with per-vertex offset (in/out) and corner mode.
  */
 function offsetPolylineWithTangentHintsPerSegment(
   pts: XY[],
@@ -273,7 +401,8 @@ function offsetPolylineWithTangentHintsPerSegment(
   getOffsetIn: (flatIndex: number) => number,
   getOffsetOut: (flatIndex: number) => number,
   getTangentIn: (flatIndex: number) => XY | null,
-  getTangentOut: (flatIndex: number) => XY | null
+  getTangentOut: (flatIndex: number) => XY | null,
+  cornerMode: CornerMode = 'miter'
 ): XY[] {
   if (pts.length < 2) return pts
   const n = pts.length
@@ -281,6 +410,7 @@ function offsetPolylineWithTangentHintsPerSegment(
   const winding = closed && n >= 3 ? polygonArea(pts) : 1
   const outwardSign = winding >= 0 ? 1 : -1
   const normalAt = (e: XY | null) => (e ? unit(perpRight(e)) : null)
+  const ROUND_SEGMENTS = 8
 
   if (!closed) {
     for (let i = 0; i < n; i++) {
@@ -324,6 +454,47 @@ function offsetPolylineWithTangentHintsPerSegment(
       result.push(curr)
       continue
     }
+    const p1 = add(curr, mul(n1, oIn))
+    const p2 = add(curr, mul(n2, oOut))
+
+    if (cornerMode === 'bevel') {
+      result.push(p1, p2)
+      continue
+    }
+
+    if (cornerMode === 'round') {
+      const r = (Math.abs(oIn) + Math.abs(oOut)) / 2
+      if (r < 1e-6) {
+        result.push(p1)
+        continue
+      }
+      const angle1 = Math.atan2(p1.y - curr.y, p1.x - curr.x)
+      const angle2 = Math.atan2(p2.y - curr.y, p2.x - curr.x)
+      let a1 = angle1
+      let a2 = angle2
+      const cross = ePrev.x * eNext.y - ePrev.y * eNext.x
+      if (outwardSign > 0 && cross < 0) {
+        if (a2 <= a1) a2 += 2 * Math.PI
+      } else if (outwardSign > 0 && cross >= 0) {
+        if (a2 >= a1) a2 -= 2 * Math.PI
+      } else if (outwardSign < 0 && cross > 0) {
+        if (a2 >= a1) a2 -= 2 * Math.PI
+      } else if (outwardSign < 0 && cross <= 0) {
+        if (a2 <= a1) a2 += 2 * Math.PI
+      }
+      result.push(p1)
+      for (let k = 1; k < ROUND_SEGMENTS; k++) {
+        const t = k / ROUND_SEGMENTS
+        const angle = a1 + t * (a2 - a1)
+        result.push({
+          x: curr.x + r * Math.cos(angle),
+          y: curr.y + r * Math.sin(angle),
+        })
+      }
+      result.push(p2)
+      continue
+    }
+
     const a1 = add(prev, mul(n1, oIn))
     const a2 = add(curr, mul(n1, oIn))
     const b1 = add(curr, mul(n2, oOut))
@@ -338,22 +509,48 @@ function offsetPolylineWithTangentHintsPerSegment(
   return result
 }
 
+/** Resolve effective seam allowance default and per-segment from piece (typed or legacy). */
+export function getEffectiveSeamAllowance(piece: PatternPiece): {
+  defaultMm: number
+  perSegment: Record<number, number>
+  cornerMode: 'miter' | 'round' | 'bevel'
+} {
+  const typed = piece.seamAllowance
+  if (typed != null && Number.isFinite(typed.defaultMm)) {
+    return {
+      defaultMm: typed.defaultMm,
+      perSegment: typed.perSegment ?? {},
+      cornerMode: typed.cornerMode ?? 'miter',
+    }
+  }
+  const defaultMm = typeof piece.seamAllowanceMm === 'number' ? piece.seamAllowanceMm : 0
+  return {
+    defaultMm,
+    perSegment: piece.segmentSeamAllowances ?? {},
+    cornerMode: 'miter',
+  }
+}
+
 /**
- * Returns SVG path `d` for the seam allowance outline (offset by seamAllowanceMm and segment overrides). Units: mm.
- * Uses true Bezier tangents at curve-to-straight junctions so the seam stays smooth at curved corners.
+ * Returns SVG path `d` for the seam allowance outline (offset by seam allowance and segment overrides). Units: mm.
+ * Uses true Bezier tangents at curve-to-straight junctions; corner mode: miter, round, or bevel.
  */
 export function pieceToSeamAllowancePathD(
   piece: PatternPiece,
-  seamAllowanceMm: number | undefined = piece.seamAllowanceMm
+  seamAllowanceMm?: number
 ): string {
-  const defaultSa = typeof seamAllowanceMm === 'number' ? seamAllowanceMm : 0
+  const effective = getEffectiveSeamAllowance(piece)
+  const defaultSa =
+    typeof seamAllowanceMm === 'number' && Number.isFinite(seamAllowanceMm)
+      ? seamAllowanceMm
+      : effective.defaultMm
   if (!Number.isFinite(defaultSa) || defaultSa < 0) return ''
   if (piece.points.length < 2) return ''
   const { pts: flat, originalVertexAt } = flattenPointsForSeam(piece.points, piece.closed)
   if (flat.length < 2) return ''
   const n = piece.points.length
   const segCount = piece.closed ? n : n - 1
-  const segAllow = piece.segmentSeamAllowances ?? {}
+  const segAllow = effective.perSegment
   const getOffsetForSegment = (segIdx: number) =>
     (segAllow[segIdx] != null ? Number(segAllow[segIdx]) : defaultSa)
   const getOffsetIn = (flatIdx: number) => {
@@ -389,7 +586,8 @@ export function pieceToSeamAllowancePathD(
     getOffsetIn,
     getOffsetOut,
     getTangentIn,
-    getTangentOut
+    getTangentOut,
+    effective.cornerMode
   )
   if (off.length < 2) return ''
   const first = off[0]
@@ -422,9 +620,11 @@ export function applyGradingToPiece(
   }
 }
 
-/** Bounding box of a piece (points and curve handles) in mm. */
+/** Bounding box of a piece (points, curve handles, arcs) in mm. */
 export function getBounds(piece: PatternPiece): { minX: number; minY: number; maxX: number; maxY: number } {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  const n = piece.points.length
+  const segCount = piece.closed ? n : n - 1
   for (const p of piece.points) {
     minX = Math.min(minX, p.x)
     minY = Math.min(minY, p.y)
@@ -435,6 +635,19 @@ export function getBounds(piece: PatternPiece): { minX: number; minY: number; ma
       minY = Math.min(minY, p.curve.in.y, p.curve.out.y)
       maxX = Math.max(maxX, p.curve.in.x, p.curve.out.x)
       maxY = Math.max(maxY, p.curve.in.y, p.curve.out.y)
+    }
+  }
+  for (let i = 0; i < segCount; i++) {
+    const a = piece.points[i]
+    const b = piece.points[(i + 1) % n]
+    if (a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0) {
+      const center = arcCenter({ x: a.x, y: a.y }, { x: b.x, y: b.y }, a.arc.radius, a.arc.sweep)
+      if (center) {
+        minX = Math.min(minX, center.x - a.arc.radius)
+        maxX = Math.max(maxX, center.x + a.arc.radius)
+        minY = Math.min(minY, center.y - a.arc.radius)
+        maxY = Math.max(maxY, center.y + a.arc.radius)
+      }
     }
   }
   return { minX, minY, maxX: maxX === -Infinity ? 0 : maxX, maxY: maxY === -Infinity ? 0 : maxY }
@@ -452,6 +665,30 @@ export function getBoundsForPieces(pieces: PatternPiece[]): { minX: number; minY
     maxY = Math.max(maxY, b.maxY)
   }
   return { minX, minY, maxX, maxY }
+}
+
+/** Returns true if the piece boundary (flattened) self-intersects. */
+export function checkBoundarySelfIntersection(piece: PatternPiece): boolean {
+  if (piece.points.length < 3) return false
+  const flat = flattenPoints(piece.points, piece.closed, 24)
+  const n = flat.length
+  if (n < 3) return false
+  for (let i = 0; i < n; i++) {
+    const a1 = flat[i]
+    const a2 = flat[(i + 1) % n]
+    for (let j = i + 2; j < n; j++) {
+      if (piece.closed && i === 0 && j === n - 1) continue
+      const b1 = flat[j]
+      const b2 = flat[(j + 1) % n]
+      if (segmentSegmentIntersect(a1, a2, b1, b2)) return true
+    }
+  }
+  return false
+}
+
+/** Returns true if any piece has closed === false (open boundary). */
+export function hasOpenBoundaries(pieces: PatternPiece[]): boolean {
+  return pieces.some((p) => !p.closed && p.points.length > 0)
 }
 
 /**
@@ -493,13 +730,17 @@ export function blendPieces(
 
 const CUBIC_LENGTH_SAMPLES = 32
 
-/** Arc length of one segment (line or cubic) in mm. */
+/** Arc length of one segment (line, arc, or cubic) in mm. */
 function segmentLengthMm(points: PathPoint[], closed: boolean, segmentIndex: number): number {
   const n = points.length
   const segCount = closed ? n : n - 1
   if (segmentIndex < 0 || segmentIndex >= segCount) return 0
   const a = points[segmentIndex]
   const b = points[(segmentIndex + 1) % n]
+  const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
+  if (useArc && a.arc) {
+    return arcLengthMm({ x: a.x, y: a.y }, { x: b.x, y: b.y }, a.arc.radius, a.arc.sweep)
+  }
   const useCurve = !!a.curve?.out && !!b.curve?.in
   if (useCurve && a.curve && b.curve) {
     const p0 = { x: a.x, y: a.y }
@@ -582,9 +823,26 @@ export function pathLengthThroughPointIds(piece: PatternPiece, pointIds: string[
   return total
 }
 
-/** Length of one segment in mm (line or curve). */
+/** Length of one segment in mm (line, arc, or curve). */
 export function getSegmentLengthMm(piece: PatternPiece, segmentIndex: number): number {
   return pathLengthBetween(piece, segmentIndex, 0, segmentIndex, 1)
+}
+
+/** Radius of segment in mm if segment is an arc; null otherwise. */
+export function getSegmentRadiusMm(piece: PatternPiece, segmentIndex: number): number | null {
+  const n = piece.points.length
+  const segCount = piece.closed ? n : n - 1
+  if (segmentIndex < 0 || segmentIndex >= segCount) return null
+  const a = piece.points[segmentIndex]
+  if (!a.arc || !Number.isFinite(a.arc.radius) || a.arc.radius <= 0) return null
+  return a.arc.radius
+}
+
+/** Piece area in mm² (closed boundary only; uses flattened polygon). */
+export function getPieceAreaMm(piece: PatternPiece): number {
+  if (!piece.closed || piece.points.length < 3) return 0
+  const flat = flattenPoints(piece.points, true, 24)
+  return Math.abs(polygonArea(flat))
 }
 
 /** Angle at vertex (between prev->point and point->next) in degrees. */
@@ -609,6 +867,143 @@ export function angleAtPointDeg(points: PathPoint[], closed: boolean, index: num
 }
 
 /**
+ * Join two adjacent line segments by removing the vertex at pointIndex.
+ * Only allowed when both segments are straight lines (no curve/arc). Returns updated piece or same if invalid.
+ */
+export function joinSegments(piece: PatternPiece, pointIndex: number): PatternPiece {
+  const n = piece.points.length
+  if (n < 3 || pointIndex < 0 || pointIndex >= n) return piece
+  const prevIdx = pointIndex === 0 ? (piece.closed ? n - 1 : -1) : pointIndex - 1
+  const nextIdx = pointIndex === n - 1 ? (piece.closed ? 0 : -1) : pointIndex + 1
+  if (prevIdx < 0 || nextIdx < 0) return piece
+  const prev = piece.points[prevIdx]
+  const curr = piece.points[pointIndex]
+  const next = piece.points[nextIdx]
+  const prevIsLine = !prev.curve?.out && !curr.curve?.in && !prev.arc
+  const nextIsLine = !curr.curve?.out && !next.curve?.in && !curr.arc
+  if (!prevIsLine || !nextIsLine) return piece
+  const removedId = curr.id
+  const newPoints = piece.points.filter((_, i) => i !== pointIndex)
+  const newNotches = (piece.notches ?? []).filter((no) => no.pointId !== removedId)
+  return {
+    ...piece,
+    points: newPoints,
+    notches: newNotches,
+  }
+}
+
+/**
+ * Convert the segment starting at segmentIndex to a circular arc. Only applies to line segments.
+ * Returns updated piece.
+ */
+export function setSegmentAsArc(
+  piece: PatternPiece,
+  segmentIndex: number,
+  radiusMm: number,
+  sweep: 'cw' | 'ccw'
+): PatternPiece {
+  const n = piece.points.length
+  const segCount = piece.closed ? n : n - 1
+  if (segmentIndex < 0 || segmentIndex >= segCount || !Number.isFinite(radiusMm) || radiusMm <= 0) return piece
+  const a = piece.points[segmentIndex]
+  const b = piece.points[(segmentIndex + 1) % n]
+  if (a.curve?.out && (piece.points[(segmentIndex + 1) % n] as PathPoint).curve?.in) return piece
+  const chord = Math.hypot(b.x - a.x, b.y - a.y)
+  if (chord > 2 * radiusMm) return piece
+  return {
+    ...piece,
+    points: piece.points.map((pt, i) =>
+      i === segmentIndex ? { ...pt, curve: undefined, arc: { radius: radiusMm, sweep } } : pt
+    ),
+  }
+}
+
+/**
+ * Convert the segment at segmentIndex to a straight line (clear arc and curve).
+ * Returns updated piece.
+ */
+export function setSegmentAsLine(piece: PatternPiece, segmentIndex: number): PatternPiece {
+  const n = piece.points.length
+  const segCount = piece.closed ? n : n - 1
+  if (segmentIndex < 0 || segmentIndex >= segCount) return piece
+  return {
+    ...piece,
+    points: piece.points.map((pt, i) =>
+      i === segmentIndex ? { ...pt, curve: undefined, arc: undefined } : pt
+    ),
+  }
+}
+
+/**
+ * Set segment length by moving the segment end point (line segment only; curve/arc unchanged).
+ * Returns updated piece.
+ */
+export function setSegmentLengthMm(
+  piece: PatternPiece,
+  segmentIndex: number,
+  lengthMm: number
+): PatternPiece {
+  const n = piece.points.length
+  const segCount = piece.closed ? n : n - 1
+  if (segmentIndex < 0 || segmentIndex >= segCount || !Number.isFinite(lengthMm) || lengthMm < 0) return piece
+  const a = piece.points[segmentIndex]
+  const b = piece.points[(segmentIndex + 1) % n]
+  const useCurve = !!a.curve?.out && !!b.curve?.in
+  const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
+  if (useCurve || useArc) return piece
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const curLen = Math.hypot(dx, dy)
+  if (curLen < 1e-9) return piece
+  const scale = lengthMm / curLen
+  const newX = a.x + dx * scale
+  const newY = a.y + dy * scale
+  return {
+    ...piece,
+    points: piece.points.map((pt, i) =>
+      i === (segmentIndex + 1) % n ? { ...pt, x: newX, y: newY } : pt
+    ),
+  }
+}
+
+/**
+ * Set angle at vertex by rotating the outgoing segment. Returns updated piece.
+ */
+export function setAngleAtVertexDeg(
+  piece: PatternPiece,
+  pointIndex: number,
+  angleDeg: number
+): PatternPiece {
+  const n = piece.points.length
+  if (pointIndex < 0 || pointIndex >= n || n < 2) return piece
+  const prevIdx = pointIndex === 0 ? (piece.closed ? n - 1 : -1) : pointIndex - 1
+  const nextIdx = pointIndex === n - 1 ? (piece.closed ? 0 : -1) : pointIndex + 1
+  if (prevIdx < 0 || nextIdx < 0) return piece
+  const curr = piece.points[pointIndex]
+  const next = piece.points[nextIdx]
+  const prev = piece.points[prevIdx]
+  const inVec = { x: curr.x - prev.x, y: curr.y - prev.y }
+  const inLen = Math.hypot(inVec.x, inVec.y)
+  if (inLen < 1e-9) return piece
+  const angleRad = (angleDeg * Math.PI) / 180
+  const cos = Math.cos(angleRad)
+  const sin = Math.sin(angleRad)
+  const inNorm = { x: inVec.x / inLen, y: inVec.y / inLen }
+  const outLen = Math.hypot(next.x - curr.x, next.y - curr.y)
+  if (outLen < 1e-9) return piece
+  const newOutX = (inNorm.x * cos - inNorm.y * sin) * outLen
+  const newOutY = (inNorm.x * sin + inNorm.y * cos) * outLen
+  const newNextX = curr.x + newOutX
+  const newNextY = curr.y + newOutY
+  return {
+    ...piece,
+    points: piece.points.map((pt, i) =>
+      i === nextIdx ? { ...pt, x: newNextX, y: newNextY } : pt
+    ),
+  }
+}
+
+/**
  * Find t in [0,1] such that arc length from segment start to t equals lengthMm.
  * Returns t or 1 if lengthMm >= segment length.
  */
@@ -620,6 +1015,10 @@ export function arcLengthToT(piece: PatternPiece, segmentIndex: number, lengthMm
   const n = pts.length
   const a = pts[segmentIndex]
   const b = pts[(segmentIndex + 1) % n]
+  const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
+  if (useArc && a.arc) {
+    return lengthMm / total
+  }
   const useCurve = !!a.curve?.out && !!b.curve?.in
   if (!useCurve || !a.curve || !b.curve) {
     return lengthMm / total
@@ -691,35 +1090,43 @@ export function scalePieceAlongAxis(
   }
 }
 
-/** Builds SVG path `d` from points (M/L/C/Z). Coordinates in mm. */
+/** Emit SVG arc command from a to b (radius, sweep). largeArc: 1 if angle >= 180. */
+function svgArcCommand(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): string {
+  const center = arcCenter(a, b, r, sweep)
+  if (!center || !Number.isFinite(r)) return ` L ${b.x} ${b.y}`
+  const angleStart = Math.atan2(a.y - center.y, a.x - center.x)
+  const angleEnd = Math.atan2(b.y - center.y, b.x - center.x)
+  let span = angleEnd - angleStart
+  if (sweep === 'cw' && span > 0) span -= 2 * Math.PI
+  if (sweep === 'ccw' && span < 0) span += 2 * Math.PI
+  const largeArc = Math.abs(span) >= Math.PI ? 1 : 0
+  const sweepFlag = sweep === 'cw' ? 1 : 0
+  return ` A ${r} ${r} 0 ${largeArc} ${sweepFlag} ${b.x} ${b.y}`
+}
+
+/** Builds SVG path `d` from points (M/L/C/A/Z). Coordinates in mm. */
 export function pieceToSvgPathData(points: PathPoint[], closed: boolean): string {
   if (points.length === 0) return ''
   const first = points[0]
   let d = `M ${first.x} ${first.y}`
   const n = points.length
-  for (let i = 1; i < n; i++) {
-    const prev = points[i - 1]
-    const curr = points[i]
-    const useCurve =
-      prev.curve?.out != null && curr.curve?.in != null
-    if (useCurve && prev.curve && curr.curve) {
-      d += ` C ${prev.curve.out.x} ${prev.curve.out.y} ${curr.curve.in.x} ${curr.curve.in.y} ${curr.x} ${curr.y}`
+  const segCount = closed ? n : n - 1
+  for (let i = 0; i < segCount; i++) {
+    const prev = points[i]
+    const curr = points[(i + 1) % n]
+    const useArc = prev.arc && Number.isFinite(prev.arc.radius) && prev.arc.radius > 0
+    if (useArc && prev.arc) {
+      d += svgArcCommand({ x: prev.x, y: prev.y }, { x: curr.x, y: curr.y }, prev.arc.radius, prev.arc.sweep)
     } else {
-      d += ` L ${curr.x} ${curr.y}`
+      const useCurve = prev.curve?.out != null && curr.curve?.in != null
+      if (useCurve && prev.curve && curr.curve) {
+        d += ` C ${prev.curve.out.x} ${prev.curve.out.y} ${curr.curve.in.x} ${curr.curve.in.y} ${curr.x} ${curr.y}`
+      } else {
+        d += ` L ${curr.x} ${curr.y}`
+      }
     }
   }
-  if (closed && n > 1) {
-    const last = points[n - 1]
-    const curr = points[0]
-    const useCurve =
-      last.curve?.out != null && curr.curve?.in != null
-    if (useCurve && last.curve && curr.curve) {
-      d += ` C ${last.curve.out.x} ${last.curve.out.y} ${curr.curve.in.x} ${curr.curve.in.y} ${curr.x} ${curr.y}`
-    } else {
-      d += ` L ${curr.x} ${curr.y}`
-    }
-    d += ' Z'
-  }
+  if (closed && n > 1) d += ' Z'
   return d
 }
 
