@@ -92,6 +92,15 @@ export function IconLine() {
   )
 }
 
+export function IconOffset() {
+  return (
+    <svg {...svgProps}>
+      <path d="M6 18V6h8v12H6z" strokeDasharray="2 2" />
+      <path d="M4 20V4h12v16H4z" />
+    </svg>
+  )
+}
+
 export function IconConstrained() {
   return (
     <svg {...svgProps}>
