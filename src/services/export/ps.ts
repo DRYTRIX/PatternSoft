@@ -1,50 +1,8 @@
-import type { PatternPiece, PathPoint } from '../../types/visual'
+import type { PatternPiece } from '../../types/visual'
 import { getBoundsForPieces } from '../visualEngine'
+import { flattenPoints as flattenPath } from '../geometry/flatten'
 
-type XY = { x: number; y: number }
 const MM_TO_PT = 72 / 25.4
-
-function clamp01(t: number): number {
-  return Math.max(0, Math.min(1, t))
-}
-
-function cubicAt(p0: XY, p1: XY, p2: XY, p3: XY, t: number): XY {
-  const u = 1 - t
-  const tt = t * t
-  const uu = u * u
-  const uuu = uu * u
-  const ttt = tt * t
-  return {
-    x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
-    y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
-  }
-}
-
-function flattenPath(points: PathPoint[], closed: boolean, curveSegments = 18): XY[] {
-  if (points.length === 0) return []
-  const out: XY[] = []
-  const n = points.length
-  const segCount = closed ? n : n - 1
-  for (let i = 0; i < segCount; i++) {
-    const a = points[i]
-    const b = points[(i + 1) % n]
-    if (i === 0) out.push({ x: a.x, y: a.y })
-    const useCurve = !!a.curve?.out && !!b.curve?.in
-    if (useCurve && a.curve && b.curve) {
-      const p0 = { x: a.x, y: a.y }
-      const p1 = { x: a.curve.out.x, y: a.curve.out.y }
-      const p2 = { x: b.curve.in.x, y: b.curve.in.y }
-      const p3 = { x: b.x, y: b.y }
-      for (let s = 1; s <= curveSegments; s++) {
-        const t = clamp01(s / curveSegments)
-        out.push(cubicAt(p0, p1, p2, p3, t))
-      }
-    } else {
-      out.push({ x: b.x, y: b.y })
-    }
-  }
-  return out
-}
 
 function escPs(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
@@ -98,10 +56,5 @@ export function exportEpsFromPieces(opts: { title: string; pieces: PatternPiece[
   lines.push('showpage')
   lines.push('%%EOF')
   return lines.join('\n')
-}
-
-export function exportPsFromPieces(opts: { title: string; pieces: PatternPiece[]; marginMm?: number }): string {
-  // For now, PS is identical to EPS output.
-  return exportEpsFromPieces(opts).replace('%!PS-Adobe-3.0 EPSF-3.0', '%!PS-Adobe-3.0')
 }
 

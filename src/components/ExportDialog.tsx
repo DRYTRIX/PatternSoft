@@ -5,20 +5,23 @@ import { isTauri, writeProjectFile } from '../services/repository'
 import { tauriWriteBinaryFile } from '../services/tauriBinary'
 import { exportSvgFromPieces } from '../services/export/svg'
 import { exportDxfFromPieces } from '../services/export/dxf'
+import { exportHpglFromPieces } from '../services/export/hpgl'
+import { buildTechPackData } from '../services/export/specSheet'
+import { exportTechPackPdf } from '../services/export/techPackPdf'
 import { exportPngFromPieces } from '../services/export/png'
-import { exportEpsFromPieces, exportPsFromPieces } from '../services/export/ps'
+import { exportEpsFromPieces } from '../services/export/ps'
 import { exportObjFromPieces } from '../services/export/obj'
 import { DEFAULT_EXPORT_PRINT_OPTIONS } from '../services/exportPrintOptions'
-import { getExportPresets, saveExportPreset, type ExportPresetData } from '../services/exportPresets'
-import { validateForProduction, type ValidationIssue } from '../services/validation'
+import { getExportPresets, saveExportPreset, type ExportPresetData, type ExportPresetRecord } from '../services/exportPresets'
+import { validateForProduction } from '../services/validation'
+import { ValidationPanel } from './ValidationPanel'
 import { SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import { useSettings } from '../context/SettingsContext'
 import { PromptDialog } from './PromptDialog'
 import { DialogShell } from './DialogShell'
-import { useTranslation } from 'react-i18next'
 import { mmToUnit, unitToMm } from '../utils/units'
 
-type ExportFormat = 'pdf' | 'pdf-graded' | 'svg' | 'dxf' | 'dxf-clo3d' | 'png' | 'eps' | 'ps' | 'obj'
+type ExportFormat = 'pdf' | 'pdf-graded' | 'svg' | 'dxf' | 'dxf-clo3d' | 'png' | 'eps' | 'obj' | 'hpgl' | 'techpack'
 
 export function ExportDialog({
   open,
@@ -51,7 +54,6 @@ export function ExportDialog({
   gapMm?: number
 }) {
   const { settings } = useSettings()
-  const { t } = useTranslation()
   const [format, setFormat] = useState<ExportFormat>('pdf')
   const [paperSize, setPaperSize] = useState<PaperSize>(defaultPaperSize)
   const [tiled, setTiled] = useState(true)
@@ -62,11 +64,12 @@ export function ExportDialog({
   const [includeNotches, setIncludeNotches] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
   const [includePieceLabels, setIncludePieceLabels] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
   const [dxfVariant, setDxfVariant] = useState<'R12' | 'R2000'>('R12')
+  const [dxfLayerScheme, setDxfLayerScheme] = useState<'named' | 'astm'>('named')
   const [pngDpi, setPngDpi] = useState<number>(300)
   const [pngBackground, setPngBackground] = useState<'transparent' | 'white'>('transparent')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [presets, setPresets] = useState(() => getExportPresets())
+  const [presets, setPresets] = useState<ExportPresetRecord[]>([])
   const [paperless, setPaperless] = useState(false)
   const [techPackPage, setTechPackPage] = useState(false)
   const [techPackMaterials, setTechPackMaterials] = useState('')
@@ -82,6 +85,11 @@ export function ExportDialog({
   const showGradedOption = grading && (grading.sizes?.length ?? 0) > 1
   const gradingSizes = (grading?.sizes?.length ?? 0) > 0 ? grading!.sizes! : [grading?.baseSize ?? 'One']
   const showSizeToggles = showGradedOption && format === 'pdf-graded'
+  // Seam allowance/grainlines/notches are only read by these exporters; dxf-clo3d forces them
+  // on regardless of the checkboxes, so showing (disabled) controls for it would be misleading.
+  const showLayerToggles = format === 'pdf' || format === 'pdf-graded' || format === 'svg' || format === 'png' || format === 'dxf' || format === 'hpgl'
+  // Piece labels has no HPGL/DXF equivalent — only the raster/vector page formats draw them.
+  const showPieceLabelsToggle = format === 'pdf' || format === 'pdf-graded' || format === 'svg' || format === 'png'
 
   const validationResult = useMemo(() => {
     if (!pieces?.length) return null
@@ -97,13 +105,14 @@ export function ExportDialog({
     setPaperSize((data.paperSize as PaperSize) || 'A4')
     setTiled(Boolean(data.tiled))
     setScalePercent(Number(data.scalePercent) || 100)
-    setMarginMm(Number(data.marginMm) ?? DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
+    setMarginMm(data.marginMm != null ? Number(data.marginMm) : DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
     setIncludeSeamAllowance(Boolean(data.includeSeamAllowance))
     setIncludeGrainlines(Boolean(data.includeGrainlines))
     setIncludeNotches(Boolean(data.includeNotches))
     setIncludePieceLabels(Boolean(data.includePieceLabels))
     if (data.paperless != null) setPaperless(Boolean(data.paperless))
     if (data.dxfVariant) setDxfVariant(data.dxfVariant as 'R12' | 'R2000')
+    if (data.dxfLayerScheme) setDxfLayerScheme(data.dxfLayerScheme as 'named' | 'astm')
     if (data.pngDpi != null) setPngDpi(Number(data.pngDpi) || 300)
     if (data.pngBackground) setPngBackground(data.pngBackground as 'transparent' | 'white')
     if (data.includeRegistrationMarks != null) setIncludeRegistrationMarks(Boolean(data.includeRegistrationMarks))
@@ -125,6 +134,7 @@ export function ExportDialog({
     includePieceLabels,
     paperless,
     dxfVariant,
+    dxfLayerScheme,
     pngDpi,
     pngBackground,
     includeRegistrationMarks,
@@ -160,6 +170,7 @@ export function ExportDialog({
     setTestSquareSizeMm(100)
     const sizes = (grading?.sizes?.length ?? 0) > 0 ? grading!.sizes! : [grading?.baseSize ?? 'One']
     setSelectedSizes(sizes)
+    getExportPresets().then(setPresets).catch(() => setPresets([]))
   }, [defaultIncludeSeamAllowance, defaultPaperSize, defaultScalePercent, grading, open])
 
   const canExport = useMemo(() => {
@@ -177,12 +188,12 @@ export function ExportDialog({
       const filenameBase = (title || 'pattern').trim() || 'pattern'
       const safe = filenameBase.replace(/[<>:"/\\\\|?*\\u0000-\\u001F]/g, '_').slice(0, 80) || 'pattern'
       const ext =
-        format === 'pdf' || format === 'pdf-graded' ? 'pdf'
+        format === 'pdf' || format === 'pdf-graded' || format === 'techpack' ? 'pdf'
           : format === 'svg' ? 'svg'
             : format === 'dxf' || format === 'dxf-clo3d' ? 'dxf'
               : format === 'png' ? 'png'
                 : format === 'eps' ? 'eps'
-                  : format === 'ps' ? 'ps'
+                  : format === 'hpgl' ? 'plt'
                     : 'obj'
       const filename = `${safe}.${ext}`
 
@@ -201,6 +212,28 @@ export function ExportDialog({
           includePieceLabels,
           sizesToExport: showSizeToggles && selectedSizes.length > 0 ? selectedSizes : undefined,
         })
+        if (isTauri()) {
+          const dialog = await import('@tauri-apps/plugin-dialog')
+          const path = await dialog.save({
+            defaultPath: filename,
+            filters: [{ name: 'PDF', extensions: ['pdf'] }],
+          })
+          if (!path) return
+          await tauriWriteBinaryFile(String(path), bytes)
+        } else {
+          const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+          const blob = new Blob([ab], { type: 'application/pdf' })
+          const url = URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          a.href = url
+          a.download = filename
+          a.click()
+          URL.revokeObjectURL(url)
+        }
+      } else if (format === 'techpack') {
+        const g = grading ?? SINGLE_SIZE_GRADING
+        const data = buildTechPackData(pieces, g, title)
+        const bytes = await exportTechPackPdf({ data, pieces, notes: patternNotes })
         if (isTauri()) {
           const dialog = await import('@tauri-apps/plugin-dialog')
           const path = await dialog.save({
@@ -299,6 +332,7 @@ export function ExportDialog({
             includeGrainlines: format === 'dxf-clo3d' ? true : includeGrainlines,
             includeNotches: format === 'dxf-clo3d' ? true : includeNotches,
             variant: format === 'dxf-clo3d' ? 'R12' : dxfVariant,
+            layerScheme: format === 'dxf-clo3d' ? 'named' : dxfLayerScheme,
           })
           if (isTauri()) {
             const dialog = await import('@tauri-apps/plugin-dialog')
@@ -351,7 +385,7 @@ export function ExportDialog({
           const eps = exportEpsFromPieces({ title, pieces, marginMm })
           const dialog = isTauri() ? await import('@tauri-apps/plugin-dialog') : null
           if (isTauri()) {
-            const path = await dialog!.save({ defaultPath: filename, filters: [{ name: 'EPS', extensions: ['eps'] }] })
+            const path = await dialog!.save({ defaultPath: filename, filters: [{ name: 'EPS / PostScript', extensions: ['eps'] }] })
             if (!path) return
             await writeProjectFile(String(path), eps)
           } else {
@@ -363,15 +397,15 @@ export function ExportDialog({
             a.click()
             URL.revokeObjectURL(url)
           }
-        } else if (format === 'ps') {
-          const ps = exportPsFromPieces({ title, pieces, marginMm })
+        } else if (format === 'hpgl') {
+          const hpgl = exportHpglFromPieces({ pieces, includeSeamAllowance, includeGrainlines, includeNotches })
           const dialog = isTauri() ? await import('@tauri-apps/plugin-dialog') : null
           if (isTauri()) {
-            const path = await dialog!.save({ defaultPath: filename, filters: [{ name: 'PostScript', extensions: ['ps'] }] })
+            const path = await dialog!.save({ defaultPath: filename, filters: [{ name: 'HP-GL', extensions: ['plt', 'hpgl'] }] })
             if (!path) return
-            await writeProjectFile(String(path), ps)
+            await writeProjectFile(String(path), hpgl)
           } else {
-            const blob = new Blob([ps], { type: 'application/postscript' })
+            const blob = new Blob([hpgl], { type: 'text/plain' })
             const url = URL.createObjectURL(blob)
             const a = document.createElement('a')
             a.href = url
@@ -467,8 +501,7 @@ export function ExportDialog({
               onSubmit={(name) => {
                 setPresetNamePromptOpen(false)
                 if (name != null && name.trim() !== '') {
-                  saveExportPreset(name.trim(), captureCurrentAsPresetData())
-                  setPresets(getExportPresets())
+                  void saveExportPreset(name.trim(), captureCurrentAsPresetData()).then(() => getExportPresets()).then(setPresets)
                 }
               }}
               onCancel={() => setPresetNamePromptOpen(false)}
@@ -489,12 +522,13 @@ export function ExportDialog({
                 )}
                 <option value="svg">SVG</option>
                 <option value="png">PNG</option>
+                <option value="techpack">Tech pack (PDF)</option>
                 {settings.expertMode && (
                   <>
                     <option value="dxf">DXF</option>
                     <option value="dxf-clo3d">DXF (CLO3D)</option>
-                    <option value="eps">EPS</option>
-                    <option value="ps">PostScript</option>
+                    <option value="hpgl">HP-GL (plotter)</option>
+                    <option value="eps">EPS / PostScript</option>
                     <option value="obj">OBJ</option>
                   </>
                 )}
@@ -528,22 +562,28 @@ export function ExportDialog({
               <input type="checkbox" className="checkbox-ds" checked={tiled} onChange={(e) => setTiled(e.target.checked)} disabled={!isPdf || format === 'pdf-graded' || paperSize === 'A0'} title={paperSize === 'A0' ? 'A0 uses single sheet' : undefined} aria-label="Tiled (multi-page)" />
               Tiled (multi-page)
             </label>
-            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-              <input type="checkbox" className="checkbox-ds" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} aria-label="Seam allowance" />
-              Seam allowance
-            </label>
-            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-              <input type="checkbox" className="checkbox-ds" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} aria-label="Grainlines" />
-              Grainlines
-            </label>
-            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-              <input type="checkbox" className="checkbox-ds" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} aria-label="Notches" />
-              Notches
-            </label>
-            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-              <input type="checkbox" className="checkbox-ds" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} aria-label="Piece labels" />
-              Piece labels
-            </label>
+            {showLayerToggles && (
+              <>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} aria-label="Seam allowance" />
+                  Seam allowance
+                </label>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} aria-label="Grainlines" />
+                  Grainlines
+                </label>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} aria-label="Notches" />
+                  Notches
+                </label>
+              </>
+            )}
+            {showPieceLabelsToggle && (
+              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} aria-label="Piece labels" />
+                Piece labels
+              </label>
+            )}
             {isPdf && tiled && (
               <>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
@@ -659,6 +699,23 @@ export function ExportDialog({
                   <option value="R2000">R2000+ (AC1015)</option>
                 </select>
               </label>
+              <label className="block text-small">
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Layer scheme</span>
+                <select
+                  value={dxfLayerScheme}
+                  onChange={(e) => setDxfLayerScheme(e.target.value as 'named' | 'astm')}
+                  className="input-base w-full px-3 py-2 text-small focus-outline"
+                  aria-label="DXF layer scheme"
+                  title={
+                    dxfLayerScheme === 'astm'
+                      ? 'Numbered layers per ASTM D6673 / AAMA (1=boundary, 4=notch, 7=grainline, 14=sew line) — for cut-room CAM/nesting software'
+                      : 'Named layers (PATTERN/SEAM_ALLOW/GRAINLINE/NOTCH)'
+                  }
+                >
+                  <option value="named">Named (PATTERN/SEAM_ALLOW/…)</option>
+                  <option value="astm">ASTM/AAMA numbered layers</option>
+                </select>
+              </label>
             </div>
           )}
 
@@ -725,20 +782,8 @@ export function ExportDialog({
               </div>
             </label>
             {validationResult && validationResult.issues.length > 0 && (
-              <div className="panel-chrome flex flex-col" style={{ padding: 'var(--space-3)', gap: 'var(--space-2)', borderColor: 'var(--color-warning)' }}>
-                <div className="text-small font-medium" style={{ color: 'var(--color-text)' }}>
-                  {validationResult.issues.length} validation issue{validationResult.issues.length === 1 ? '' : 's'} found
-                </div>
-                <ul className="list-disc list-inside text-small space-y-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                  {validationResult.issues.slice(0, 8).map((issue: ValidationIssue) => (
-                    <li key={`${issue.pieceId ?? ''}-${issue.code}-${issue.message}`}>
-                      <span style={{ color: issue.severity === 'error' ? 'var(--color-error)' : 'inherit' }}>{issue.message}</span>
-                    </li>
-                  ))}
-                  {validationResult.issues.length > 8 && (
-                    <li>… and {validationResult.issues.length - 8} more</li>
-                  )}
-                </ul>
+              <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
+                <ValidationPanel result={validationResult} showValidateButton={false} />
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
                   <input type="checkbox" className="checkbox-ds" checked={blockExportOnErrors} onChange={(e) => setBlockExportOnErrors(e.target.checked)} aria-label="Block export when there are errors" />
                   Block export when there are errors
@@ -752,7 +797,7 @@ export function ExportDialog({
                 disabled={!canExport}
                 onClick={() => void exportFile()}
               >
-                {busy ? 'Exporting…' : t('common.export')}
+                {busy ? 'Exporting…' : 'Export'}
               </button>
             </div>
           </div>
@@ -760,8 +805,8 @@ export function ExportDialog({
           {error && (
             <div className="flex items-center justify-between panel-chrome" style={{ gap: 'var(--space-3)', padding: 'var(--space-3)', borderColor: 'var(--color-error)', background: 'var(--color-surface)' }} role="alert">
               <span className="text-small min-w-0" style={{ color: 'var(--color-error)' }}>{error}</span>
-              <button type="button" className="btn-secondary px-3 py-1.5 text-small shrink-0" onClick={() => setError(null)} aria-label={t('common.dismiss')}>
-                {t('common.dismiss')}
+              <button type="button" className="btn-secondary px-3 py-1.5 text-small shrink-0" onClick={() => setError(null)} aria-label="Dismiss">
+                Dismiss
               </button>
             </div>
           )}

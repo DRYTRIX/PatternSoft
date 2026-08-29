@@ -1,5 +1,5 @@
 import type { PatternPiece } from '../../types/visual'
-import { piecesToDxf } from '../dxfExport'
+import { piecesToDxf, type DxfLayerScheme } from '../dxfExport'
 
 export function exportDxfFromPieces(opts: {
   pieces: PatternPiece[]
@@ -8,6 +8,7 @@ export function exportDxfFromPieces(opts: {
   includeNotches?: boolean
   curveSegments?: number
   variant?: 'R12' | 'R2000'
+  layerScheme?: DxfLayerScheme
 }): string {
   return piecesToDxf(opts.pieces, {
     includeSeamAllowance: opts.includeSeamAllowance ?? true,
@@ -15,6 +16,7 @@ export function exportDxfFromPieces(opts: {
     includeNotches: opts.includeNotches ?? true,
     curveSegments: opts.curveSegments,
     variant: opts.variant,
+    layerScheme: opts.layerScheme,
   })
 }
 

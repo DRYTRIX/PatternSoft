@@ -1,26 +1,67 @@
 /**
- * Spec sheet export: piece names, area, and key measurements as CSV/text.
+ * Tech pack data: a bill-of-materials/cut-list table and a point-of-measure (POM)
+ * chart across every graded size, built purely from data already in the pattern
+ * (no hand-placed POM markers exist in the data model yet, so POM rows are each
+ * piece's bounding-box width/height and perimeter — real size-comparison data,
+ * not invented numbers). Rendering (PDF) lives in `techPackPdf.ts`; this module
+ * is the pure, testable data builder.
+ *
+ * Supersedes the old `exportSpecSheetCsv`, which was never wired into the export
+ * UI and only reported area/perimeter/segment count with no BOM or per-size data.
  */
-import type { PatternPiece } from '../../types/visual'
-import { getPieceAreaMm, getSegmentLengthMm } from '../visualEngine'
+import type { GradingTable, PatternPiece } from '../../types/visual'
+import { applyGradingToPiece, getBounds, getPieceAreaMm, getSegmentLengthMm } from '../visualEngine'
 
-export function exportSpecSheetCsv(pieces: PatternPiece[]): string {
-  const headers = ['Piece', 'Area (mm²)', 'Perimeter (mm)', 'Segments']
-  const rows: string[][] = [headers]
-  for (const piece of pieces) {
-    if (!piece.closed || piece.points.length < 2) continue
-    const area = getPieceAreaMm(piece)
-    let perimeter = 0
-    const n = piece.points.length
-    for (let i = 0; i < n; i++) {
-      perimeter += getSegmentLengthMm(piece, i)
+export interface TechPackBomRow {
+  pieceName: string
+  cutCount: number
+  fabricGroup: string
+  areaM2: number
+  perimeterM: number
+}
+
+export interface TechPackPomRow {
+  pieceName: string
+  /** sizeName -> { widthMm, heightMm } from that size's bounding box. */
+  bySize: Record<string, { widthMm: number; heightMm: number }>
+}
+
+export interface TechPackData {
+  styleName: string
+  sizes: string[]
+  bom: TechPackBomRow[]
+  pom: TechPackPomRow[]
+}
+
+function perimeterMm(piece: PatternPiece): number {
+  if (!piece.closed || piece.points.length < 2) return 0
+  let total = 0
+  const segCount = piece.points.length
+  for (let i = 0; i < segCount; i++) total += getSegmentLengthMm(piece, i)
+  return total
+}
+
+export function buildTechPackData(pieces: PatternPiece[], grading: GradingTable, styleName: string): TechPackData {
+  const usablePieces = pieces.filter((p) => p.closed && (p.points?.length ?? 0) >= 3)
+  const sizes = grading.sizes?.length ? grading.sizes : [grading.baseSize].filter(Boolean)
+
+  const bom: TechPackBomRow[] = usablePieces.map((piece) => ({
+    pieceName: piece.name || 'Unnamed piece',
+    cutCount: Number.isFinite(piece.cutCount) && (piece.cutCount as number) > 0 ? (piece.cutCount as number) : 1,
+    fabricGroup: (piece.group ?? '').trim() || 'Main fabric',
+    areaM2: getPieceAreaMm(piece) / 1_000_000,
+    perimeterM: perimeterMm(piece) / 1000,
+  }))
+
+  const pom: TechPackPomRow[] = usablePieces.map((piece) => {
+    const bySize: Record<string, { widthMm: number; heightMm: number }> = {}
+    for (const sizeName of sizes) {
+      const sized = sizeName === grading.baseSize ? piece : applyGradingToPiece(piece, grading, sizeName)
+      const b = getBounds(sized)
+      bySize[sizeName] = { widthMm: b.maxX - b.minX, heightMm: b.maxY - b.minY }
     }
-    rows.push([
-      (piece.name ?? 'Unnamed').replace(/"/g, '""'),
-      area.toFixed(2),
-      perimeter.toFixed(2),
-      String(n),
-    ])
-  }
-  return rows.map((r) => r.map((c) => (c.includes(',') || c.includes('"') ? `"${c}"` : c)).join(',')).join('\n')
+    return { pieceName: piece.name || 'Unnamed piece', bySize }
+  })
+
+  return { styleName, sizes, bom, pom }
 }
