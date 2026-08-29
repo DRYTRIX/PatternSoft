@@ -25,6 +25,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   const filtered = useMemo(() => {
     return commands.filter(
@@ -77,6 +78,24 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
       if (e.key === 'Enter' && filtered[selectedIndex]) {
         e.preventDefault()
         select(filtered[selectedIndex])
+        return
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+        if (focusable.length === 0) return
+        const first = focusable[0]
+        const last = focusable[focusable.length - 1]
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault()
+            last.focus()
+          }
+        } else if (document.activeElement === last) {
+          e.preventDefault()
+          first.focus()
+        }
       }
     }
     window.addEventListener('keydown', onKey)
@@ -101,6 +120,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
       aria-label="Command palette"
     >
       <div
+        ref={dialogRef}
         className="w-full max-w-lg rounded-[var(--panel-radius)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] shadow-lg overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >

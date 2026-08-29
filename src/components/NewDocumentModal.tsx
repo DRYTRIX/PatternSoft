@@ -1,7 +1,7 @@
 import { useSettings } from '../context/SettingsContext'
 import { DialogShell } from './DialogShell'
 
-export type NewDocumentType = 'visual' | 'parametric' | 'formula' | 'generator' | 'block'
+export type NewDocumentType = 'visual' | 'formula' | 'generator' | 'block'
 
 export function NewDocumentModal({
   open,
@@ -38,23 +38,6 @@ export function NewDocumentModal({
           <span className="font-medium block">Visual pattern</span>
           <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Draw pieces with points and curves; start blank or from a template.
-          </span>
-        </button>
-        <button
-          type="button"
-          className="w-full text-left rounded border-2 transition-colors focus-outline hover:border-[var(--color-accent)]"
-          style={{
-            padding: 'var(--space-3) var(--space-4)',
-            borderColor: 'var(--color-border-subtle)',
-            background: 'var(--color-panel)',
-            color: 'var(--color-text)',
-            borderRadius: 'var(--input-radius)',
-          }}
-          onClick={() => onPick('parametric')}
-        >
-          <span className="font-medium block">Parametric pattern</span>
-          <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-            Measurement-based drafts; pick a design and set measurements.
           </span>
         </button>
         {showFormula && (

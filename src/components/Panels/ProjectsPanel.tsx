@@ -105,7 +105,7 @@ export function ProjectsPanel({ onOpenPattern }: ProjectsPanelProps) {
                     <img src={p.thumbnailPath} alt="" className="h-full w-full object-contain" />
                   ) : (
                     <span className="h-full w-full flex items-center justify-center text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
-                      {p.type === 'parametric' ? 'P' : 'V'}
+                      {p.type === 'formula' ? 'F' : 'V'}
                     </span>
                   )}
                 </span>

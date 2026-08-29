@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import { useAppLayout } from '../../context/AppLayoutContext'
 import type { OpenDocument } from '../../context/AppLayoutContext'
+import { useSave } from '../../context/SaveContext'
+import { ConfirmDialog } from '../ConfirmDialog'
 
 const DOC_TYPE_LABELS: Record<string, string> = {
   repository: 'Repository',
   settings: 'Settings',
-  parametric: 'Parametric',
   visual: 'Visual',
   formula: 'Formula',
   layout: 'Layout',
@@ -81,6 +83,19 @@ function Tab({ doc, isActive, onSelect, onClose }: {
 
 export function DocumentTabs() {
   const { documents, activeId, setActiveDocument, closeDocument } = useAppLayout()
+  const { dirty, requestSave } = useSave()
+  const [pendingCloseId, setPendingCloseId] = useState<string | null>(null)
+
+  const handleRequestClose = (id: string) => {
+    // Dirty is only tracked for the currently active document (SaveContext resets it on
+    // active-document change) — closing a different, background tab can't be checked here,
+    // so only the active tab's close is guarded.
+    if (id === activeId && dirty) {
+      setPendingCloseId(id)
+      return
+    }
+    closeDocument(id)
+  }
 
   return (
     <div
@@ -101,9 +116,28 @@ export function DocumentTabs() {
           doc={doc}
           isActive={doc.id === activeId}
           onSelect={() => setActiveDocument(doc.id)}
-          onClose={() => closeDocument(doc.id)}
+          onClose={() => handleRequestClose(doc.id)}
         />
       ))}
+      <ConfirmDialog
+        open={pendingCloseId !== null}
+        title="Unsaved changes"
+        message="This document has unsaved changes. Closing it now will discard them."
+        confirmLabel="Close without saving"
+        secondaryConfirmLabel="Save and close"
+        variant="destructive"
+        icon="warning"
+        onSecondaryConfirm={async () => {
+          const id = pendingCloseId
+          if (!id) return
+          const result = await requestSave()
+          if (result !== undefined) closeDocument(id)
+        }}
+        onConfirm={() => {
+          if (pendingCloseId) closeDocument(pendingCloseId)
+        }}
+        onCancel={() => setPendingCloseId(null)}
+      />
     </div>
   )
 }

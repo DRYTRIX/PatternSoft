@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './i18n/i18n'
+import { AppErrorBoundary } from './components/AppErrorBoundary'
 import { AppLayoutProvider } from './context/AppLayoutContext'
 import { StatusBarProvider } from './context/StatusBarContext'
 import { UndoRedoProvider } from './context/UndoRedoContext'
@@ -15,24 +15,26 @@ import './index.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AppLayoutProvider>
-      <SettingsProvider>
-        <StatusBarProvider>
-          <UndoRedoProvider>
-            <LayoutUndoProvider>
-            <SaveProvider>
-              <VisualSelectionProvider>
-                <HelpProvider>
-                  <CommandPaletteProvider>
-                    <App />
-                  </CommandPaletteProvider>
-                </HelpProvider>
-              </VisualSelectionProvider>
-            </SaveProvider>
-            </LayoutUndoProvider>
-          </UndoRedoProvider>
-        </StatusBarProvider>
-      </SettingsProvider>
-    </AppLayoutProvider>
+    <AppErrorBoundary>
+      <AppLayoutProvider>
+        <SettingsProvider>
+          <StatusBarProvider>
+            <UndoRedoProvider>
+              <LayoutUndoProvider>
+              <SaveProvider>
+                <VisualSelectionProvider>
+                  <HelpProvider>
+                    <CommandPaletteProvider>
+                      <App />
+                    </CommandPaletteProvider>
+                  </HelpProvider>
+                </VisualSelectionProvider>
+              </SaveProvider>
+              </LayoutUndoProvider>
+            </UndoRedoProvider>
+          </StatusBarProvider>
+        </SettingsProvider>
+      </AppLayoutProvider>
+    </AppErrorBoundary>
   </StrictMode>,
 )

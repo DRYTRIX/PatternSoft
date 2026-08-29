@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import type { PatternPiece, GradingTable, PathPoint, Layer, Annotation, Seam, CanvasBackground } from '../types/visual'
 import { createPointId, getPointById } from '../types/visual'
 import {
@@ -10,9 +11,10 @@ import {
   SNAP_POINT_R,
   SVG_PADDING,
 } from '../constants/visual'
-import { pieceToPathD, pieceToSeamAllowancePathD, pieceToSvgPathData, applyGradingToPiece, getBounds, getBoundsForPieces, blendPieces, pathLengthThroughPointIds, arcLengthToT, scalePieceAlongAxis, getSegmentLengthMm } from '../services/visualEngine'
+import { pieceToPathD, pieceToSeamAllowancePathD, pieceToSvgPathData, applyGradingToPiece, getBounds, getBoundsForPieces, blendPieces, pathLengthThroughPointIds, arcLengthToT, scalePieceAlongAxis, getSegmentLengthMm, getEffectiveSeamAllowance, mirrorPiece, rotateDart } from '../services/visualEngine'
 import { applySnap } from '../services/snapEngine'
-import { validateForProduction, type ValidationResult } from '../services/validation'
+import { validateForProduction, type ValidationIssue, type ValidationResult } from '../services/validation'
+import { ValidationPanel } from '../components/ValidationPanel'
 import { addPattern, getPattern, updatePattern, type PatternRecord } from '../services/repository'
 import { svgStringToPieces } from '../services/svgImport'
 import { createDefaultPiece, createEmptyGrading, createEmptyPiece } from '../services/visualDefaults'
@@ -23,11 +25,11 @@ import { useSave } from '../context/SaveContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { useSettings } from '../context/SettingsContext'
 import { formatLengthMm, unitToMm, mmToUnit } from '../utils/units'
-import { useAppLayout } from '../context/AppLayoutContext'
 import { useVisualSelection } from '../context/VisualSelectionContext'
 import { useVisualActions } from '../context/VisualActionsContext'
 import { useVisualEditor, VISUAL_TOOL_LABELS, VISUAL_TOOLS_ORDER, type VisualTool } from '../context/VisualEditorContext'
 import { useEditorShell } from '../context/EditorShellContext'
+import { useInspectorSlots } from '../context/InspectorSlotsContext'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
 import { visualThumbnailDataUrl } from '../services/thumbnail'
 import { defaultProjectPathForRecord } from '../services/workspace'
@@ -35,17 +37,40 @@ import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { ThreeDPreviewDialog } from '../components/ThreeDPreviewDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DialogShell } from '../components/DialogShell'
+import { LayoutView } from './LayoutView'
 import { PromptDialog } from '../components/PromptDialog'
 import { CanvasErrorBoundary } from '../components/CanvasErrorBoundary'
 import { IconSelect, IconAddPoint, IconCurve, IconGrainline, IconNotch, IconMeasure, IconAnnotate, IconRectangle, IconLine, IconOffset, IconConstrained, IconPerpendicular, IconBisect, IconCompass, IconDart } from '../components/Icons/ToolIcons'
 import { pointsForRectangle, pointsForLine } from '../services/shapeTools'
 import { pointFromDistanceAngle, perpendicularFromSegment, bisectAnglePoint } from '../services/geometryTools'
 import { arcIntersection } from '../services/compassTools'
-import { computeBoundRulesDeltaMm, createGradeRuleId, getBoundRuleIds } from '../services/gradingRules'
+import {
+  computeBoundRulesDeltaMm,
+  computePointGradingBreakdown,
+  createGradeRuleId,
+  getBoundRuleIds,
+  getBoundSeamAllowanceRuleIds,
+  getPointsSharingRules,
+  parseGradeRuleLibrary,
+  serializeGradeRules,
+} from '../services/gradingRules'
 import { pdfFirstPageToDataUrl } from '../services/pdfToImage'
 import { dartWedge, notchPath, notchLine } from '../services/pieceRendering'
 import { HeadsUpInput } from '../components/HeadsUpInput'
 import { GradeTable } from '../components/GradeTable'
+import { BlockLibraryControls } from '../components/Panels/BlockLibraryControls'
+import { PieceTransformControls } from '../components/Panels/PieceTransformControls'
+import { MaterialPanel } from '../components/Panels/MaterialPanel'
+import { listBlocks, type BlockLibraryRecord } from '../services/blockLibraryRepository'
+import {
+  addSnapshot,
+  createSnapshot,
+  listSnapshotsForPattern,
+  removeSnapshot,
+  type ProjectSnapshot,
+} from '../services/snapshotHistory'
+import { VersionHistoryPanel } from '../components/VersionHistory'
 import { ToolButton } from '../components/AppShell/ToolButton'
 import type { ReactElement } from 'react'
 
@@ -61,7 +86,6 @@ function eventToPatternCoords(e: React.PointerEvent<SVGSVGElement> | React.Mouse
 }
 
 type XY = { x: number; y: number }
-type TextureType = NonNullable<NonNullable<PatternPiece['appearance']>['texture']>
 
 function clamp01(t: number): number {
   return Math.max(0, Math.min(1, t))
@@ -162,12 +186,23 @@ interface VisualViewProps {
   openedPattern?: PatternRecord | null
 }
 
+/** The custom prompt-modal system VisualView (and pieces extracted from it, e.g. BlockLibraryControls) use in place of window.prompt. */
+export type PromptState = {
+  title: string
+  message?: string
+  defaultValue: string
+  placeholder?: string
+  submitLabel?: string
+  validate?: (v: string) => string | null
+  onSubmit: (value: string | null) => void
+  onCancel: () => void
+}
+
 export function VisualView({ openedPattern }: VisualViewProps) {
   const { setUndoRedo, undoRedo } = useUndoRedoContext()
   const { registerSaveHandler, requestSave, canSave, saving, setDirty } = useSave()
   const { setMessage } = useStatusBarActions()
   const { settings } = useSettings()
-  const { openDocument } = useAppLayout()
   const [fabrics, setFabrics] = useState<Fabric[]>([])
   const [fabricsError, setFabricsError] = useState<string | null>(null)
 
@@ -333,6 +368,26 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
   const [activePieceIndex, setActivePieceIndex] = useState(0)
   const piece = pieces[activePieceIndex] ?? pieces[0]
+  const [blockLibrary, setBlockLibrary] = useState<BlockLibraryRecord[]>([])
+  useEffect(() => {
+    listBlocks().then(setBlockLibrary).catch(() => setBlockLibrary([]))
+  }, [])
+  const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>([])
+  const [snapshotsLoading, setSnapshotsLoading] = useState(false)
+  const refreshSnapshots = useCallback(async (patternId: string) => {
+    setSnapshotsLoading(true)
+    try {
+      setSnapshots(await listSnapshotsForPattern(patternId))
+    } catch {
+      setSnapshots([])
+    } finally {
+      setSnapshotsLoading(false)
+    }
+  }, [])
+  useEffect(() => {
+    if (openedPattern?.id) void refreshSnapshots(openedPattern.id)
+    else setSnapshots([])
+  }, [openedPattern?.id, refreshSnapshots])
   const setPiece = useCallback(
     (updater: PatternPiece | ((prev: PatternPiece) => PatternPiece)) => {
       setPieces((prev) => {
@@ -347,19 +402,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
   const { setActions } = useVisualActions()
   const { inEditorShell } = useEditorShell()
-
-  const selectedFabricId = useMemo(() => {
-    const mat = (piece.appearance?.material ?? '').trim()
-    const col = (piece.appearance?.color ?? '').trim().toLowerCase()
-    const tex = (piece.appearance?.texture ?? 'none') as TextureType
-    if (!mat || !col) return ''
-    const found = fabrics.find((f) => (
-      f.name === mat
-      && f.color.trim().toLowerCase() === col
-      && ((f.texture ?? 'solid') as TextureType) === tex
-    ))
-    return found?.id ?? ''
-  }, [fabrics, piece.appearance?.material, piece.appearance?.color, piece.appearance?.texture])
+  const { pieceSlot, historyDrawerOpen, setHistoryDrawerOpen, canvasViewMode, setCanvasViewMode } = useInspectorSlots()
 
   const [saveError, setSaveError] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
@@ -403,15 +446,27 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         await addPattern(record)
       }
 
+      try {
+        const snapshot = createSnapshot(
+          id,
+          { version: 1, pieces, grading, layers, annotations, seams, metadata: { name, description: record.description } },
+          'Save'
+        )
+        await addSnapshot(snapshot)
+        void refreshSnapshots(id)
+      } catch {
+        // Version history is a convenience on top of the save, not a save precondition — never block a save on it.
+      }
+
       return { record, message: openedPattern?.id ? `Updated “${name}”.` : `Saved “${name}”.` }
     },
-    [annotations, canvasBackground, grading, layers, openedPattern?.createdAt, openedPattern?.id, openedPattern?.notes, openedPattern?.projectPath, pieces, seams, settings.workspaceDir]
+    [annotations, canvasBackground, grading, layers, openedPattern?.createdAt, openedPattern?.id, openedPattern?.notes, openedPattern?.projectPath, pieces, refreshSnapshots, seams, settings.workspaceDir]
   )
 
   const saveToRepository = useCallback(async () => {
     setSaveError(null)
     const nameInput = document.getElementById('visual-pattern-name') as HTMLInputElement | null
-    let name = nameInput?.value?.trim() || openedPattern?.name || ''
+    const name = nameInput?.value?.trim() || openedPattern?.name || ''
     if (!name) {
       return new Promise<{ record: PatternRecord; message: string } | void>((resolve) => {
         setPromptState({
@@ -458,6 +513,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [stretchFactor, setStretchFactor] = useState<string>('0.95')
   const [selectedNotchId, setSelectedNotchId] = useState<string | null>(null)
   const [selectedDartId, setSelectedDartId] = useState<string | null>(null)
+  // "Rotate dart" capture: null = inactive; 'pivot' = waiting for the pivot-point click;
+  // 'target' = pivot chosen (in dartRotatePivotId), waiting for the target-point click.
+  const [dartRotateStep, setDartRotateStep] = useState<'pivot' | 'target' | null>(null)
+  const [dartRotatePivotId, setDartRotatePivotId] = useState<string | null>(null)
   const [grainlineDraft, setGrainlineDraft] = useState<NonNullable<PatternPiece['grainLine']> | null>(null)
   const grainlineDragRef = useRef<{ from: XY } | null>(null)
   const grainlineDraftRef = useRef<NonNullable<PatternPiece['grainLine']> | null>(null)
@@ -472,7 +531,6 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     initial: Map<string, { x: number; y: number; curveIn?: XY; curveOut?: XY }>
   } | null>(null)
   const [viewSize, setViewSize] = useState<string>(() => initialGrading.baseSize)
-  const [canvasViewMode, setCanvasViewMode] = useState<'draft' | 'detail' | 'grade'>('draft')
   const [dragging, setDragging] = useState(false)
   const [draggingHandle, setDraggingHandle] = useState<'in' | 'out' | null>(null)
   const editorContext = useVisualEditor()
@@ -490,7 +548,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [measureChainMode, setMeasureChainMode] = useState(false)
   const [measureChainIds, setMeasureChainIds] = useState<string[]>([])
   const [notchAtDistanceMm, setNotchAtDistanceMm] = useState<string>('')
-  const [confirmAction, setConfirmAction] = useState<'mirror-h' | 'mirror-v' | 'remove-piece' | null>(null)
+  const [confirmAction, setConfirmAction] = useState<'remove-piece' | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
   const [validateOpen, setValidateOpen] = useState(false)
@@ -505,6 +563,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [newRuleDxAbove, setNewRuleDxAbove] = useState('')
   const [newRuleDyAbove, setNewRuleDyAbove] = useState('')
   const [assignRuleId, setAssignRuleId] = useState<string>('')
+  const [assignSeamAllowanceRuleId, setAssignSeamAllowanceRuleId] = useState<string>('')
   const [blendSizeA, setBlendSizeA] = useState<string>('')
   const [blendSizeB, setBlendSizeB] = useState<string>('')
   const [blendT, setBlendT] = useState<number>(0.5)
@@ -512,16 +571,6 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [constrainedRefPoint, setConstrainedRefPoint] = useState<string | null>(null)
   const [compassState, setCompassState] = useState<{ center: XY; radius: number } | { center: XY; radius: number; center2: XY; radius2: number } | null>(null)
   const [compassIntersectionChoice, setCompassIntersectionChoice] = useState<{ pt0: XY; pt1: XY } | null>(null)
-  type PromptState = {
-    title: string
-    message?: string
-    defaultValue: string
-    placeholder?: string
-    submitLabel?: string
-    validate?: (v: string) => string | null
-    onSubmit: (value: string | null) => void
-    onCancel: () => void
-  }
   const [promptState, setPromptState] = useState<PromptState | null>(null)
   const layerMap = useMemo(() => new Map(layers.map((l) => [l.id, l])), [layers])
   const getLayer = useCallback((layerId: string | undefined) => {
@@ -598,6 +647,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setCompassState(null)
         setSelectedDartId(null)
         setSelectedSegmentIndices([])
+        setDartRotateStep(null)
+        setDartRotatePivotId(null)
       }
       const isMac = navigator.platform.toLowerCase().includes('mac')
       const mod = isMac ? e.metaKey : e.ctrlKey
@@ -648,7 +699,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       }
       if (!mod && key === 'm') {
         e.preventDefault()
-        if (piece.points.length > 0) setConfirmAction('mirror-h')
+        if (piece.points.length > 0) flipActivePiece('h')
         else setActiveTool('measure')
         return
       }
@@ -1144,6 +1195,22 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const handleSvgPointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
       const { x, y } = eventToPatternCoords(e)
+      if (dartRotateStep && selectedDartId) {
+        const hitPt = gradedPiece.points.find((pt) => Math.hypot(pt.x - x, pt.y - y) <= HANDLE_R * 2)
+        if (!hitPt) return
+        if (dartRotateStep === 'pivot') {
+          setDartRotatePivotId(hitPt.id)
+          setDartRotateStep('target')
+          setMessage('Rotate dart: click a target point on the boundary.', 3000)
+        } else if (dartRotatePivotId) {
+          pushSnapshot(pieces, grading)
+          setPiece((p) => rotateDart(p, selectedDartId, dartRotatePivotId, hitPt.id))
+          setDartRotateStep(null)
+          setDartRotatePivotId(null)
+          setMessage('Dart rotated.', 1400)
+        }
+        return
+      }
       if (activeTool === 'measure') {
         if (measureChainMode) {
           const hit = gradedPiece.points.find((p) => Math.hypot(p.x - x, p.y - y) <= snapRadiusMm)
@@ -1886,7 +1953,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setSelectedNotchId(null)
       setMarquee(null)
     },
-    [activeTool, addPoint, annotations, convertSegmentToCurve, gradedPiece.closed, gradedPiece.notches, gradedPiece.points, grading, isEditingBase, layers, piece, pieces, pushSnapshot, pushSnapshotInternal, seams, selectionFilter, selectedPointId, selectedPointIds, setAnnotations, setMessage, setPiece, setPointCurve]
+    [activeTool, addPoint, annotations, convertSegmentToCurve, dartRotatePivotId, dartRotateStep, gradedPiece.closed, gradedPiece.notches, gradedPiece.points, grading, isEditingBase, layers, piece, pieces, pushSnapshot, pushSnapshotInternal, seams, selectedDartId, selectionFilter, selectedPointId, selectedPointIds, setAnnotations, setMessage, setPiece, setPointCurve]
   )
 
   const handleSvgPointerMove = useCallback(
@@ -2200,11 +2267,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     (value: { length?: number; angle?: number }) => {
       if (!lineDraft || value.length == null) return
       const { from } = lineDraft
+      const lengthMm = unitToMm(value.length, settings.units)
       const angleDeg = value.angle ?? 0
       const angleRad = (angleDeg * Math.PI) / 180
       const toPt: XY = {
-        x: from.x + value.length * Math.cos(angleRad),
-        y: from.y + value.length * Math.sin(angleRad),
+        x: from.x + lengthMm * Math.cos(angleRad),
+        y: from.y + lengthMm * Math.sin(angleRad),
       }
       const minDist = 2
       if (Math.hypot(toPt.x - from.x, toPt.y - from.y) >= minDist) {
@@ -2221,7 +2289,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setLineDraft(null)
       setHeadsUpScreenPos(null)
     },
-    [grading, lineDraft, pieces, pushSnapshot, setActivePieceIndex, setMessage, setPieces]
+    [grading, lineDraft, pieces, pushSnapshot, setActivePieceIndex, setMessage, setPieces, settings.units]
   )
 
   const setPointGrading = useCallback(
@@ -2243,6 +2311,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   )
 
   const selectedPoint = selectedPointId ? getPointById(piece, selectedPointId) ?? null : null
+
+  // Resolves typed piece.seamAllowance with a fallback to the deprecated seamAllowanceMm/
+  // segmentSeamAllowances fields — the same helper PropertiesPanelContent's seam-allowance
+  // controls already use for reading, so both editing surfaces agree on one source of truth.
+  const effectiveSeamAllowance = useMemo(() => getEffectiveSeamAllowance(piece), [piece])
+
+  // Points bound to the same grade rule(s) as the selection — they move together at graded sizes.
+  // The grading analog of Formula view's canvas dependency highlighting.
+  const sharedRulePointIds = useMemo(
+    () => new Set(selectedPointId ? getPointsSharingRules(grading, selectedPointId) : []),
+    [grading, selectedPointId]
+  )
 
   const [selectedDimSeg, setSelectedDimSeg] = useState<number | null>(null)
   const [dimValue, setDimValue] = useState<string>('')
@@ -2423,12 +2503,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setPiece,
       piece,
       pieces,
+      grading,
       moveSelectionBy: nudgePoints,
       rotateSelection,
       focusPiece,
     })
     return () => setActions(null)
-  }, [setActions, setPiece, piece, pieces, nudgePoints, rotateSelection, focusPiece])
+  }, [setActions, setPiece, piece, pieces, grading, nudgePoints, rotateSelection, focusPiece])
 
   const rotateActivePiece = useCallback((angleDeg: number) => {
     if (!isEditingBase) return
@@ -2461,49 +2542,1499 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     if (!isEditingBase) return
     if (!piece || piece.points.length < 2) return
     pushSnapshot(pieces, grading)
-    const b = getBounds(piece)
-    const cx = (b.minX + b.maxX) / 2
-    const cy = (b.minY + b.maxY) / 2
-    if (axis === 'h') {
-      setPiece((p) => ({
-        ...p,
-        points: p.points.map((pt) => ({
-          ...pt,
-          x: 2 * cx - pt.x,
-          curve: pt.curve
-            ? {
-                in: { x: 2 * cx - pt.curve.in.x, y: pt.curve.in.y },
-                out: { x: 2 * cx - pt.curve.out.x, y: pt.curve.out.y },
-              }
-            : undefined,
-        })),
-        grainLine: p.grainLine
-          ? { from: { x: 2 * cx - p.grainLine.from.x, y: p.grainLine.from.y }, to: { x: 2 * cx - p.grainLine.to.x, y: p.grainLine.to.y } }
-          : p.grainLine,
-        notches: (p.notches ?? []).map((n) => ({ ...n, side: n.side === 'left' ? 'right' : 'left' })),
-      }))
-      setMessage('Flipped piece horizontally.', 1400)
-    } else {
-      setPiece((p) => ({
-        ...p,
-        points: p.points.map((pt) => ({
-          ...pt,
-          y: 2 * cy - pt.y,
-          curve: pt.curve
-            ? {
-                in: { x: pt.curve.in.x, y: 2 * cy - pt.curve.in.y },
-                out: { x: pt.curve.out.x, y: 2 * cy - pt.curve.out.y },
-              }
-            : undefined,
-        })),
-        grainLine: p.grainLine
-          ? { from: { x: p.grainLine.from.x, y: 2 * cy - p.grainLine.from.y }, to: { x: p.grainLine.to.x, y: 2 * cy - p.grainLine.to.y } }
-          : p.grainLine,
-        notches: (p.notches ?? []).map((n) => ({ ...n, side: n.side === 'left' ? 'right' : 'left' })),
-      }))
-      setMessage('Flipped piece vertically.', 1400)
-    }
+    setPiece((p) => mirrorPiece(p, axis))
+    setMessage(axis === 'h' ? 'Flipped piece horizontally.' : 'Flipped piece vertically.', 1400)
   }, [grading, isEditingBase, piece, pieces, pushSnapshot, setMessage, setPiece])
+
+  const pieceInspectorBody = (
+    <>
+  <div className="mb-4 panel-chrome p-3">
+    <p className="text-small font-medium mb-2">Selection filter</p>
+    <div className="flex flex-wrap gap-3 text-small">
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={selectionFilter.vertices}
+          onChange={(e) => setSelectionFilter((f) => ({ ...f, vertices: e.target.checked }))}
+          aria-label="Select vertices"
+        />
+        Vertices
+      </label>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={selectionFilter.segments}
+          onChange={(e) => setSelectionFilter((f) => ({ ...f, segments: e.target.checked }))}
+          aria-label="Select segments"
+        />
+        Segments
+      </label>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={selectionFilter.notches}
+          onChange={(e) => setSelectionFilter((f) => ({ ...f, notches: e.target.checked }))}
+          aria-label="Select notches"
+        />
+        Notches
+      </label>
+      <label className="flex items-center gap-1.5">
+        <input
+          type="checkbox"
+          checked={selectionFilter.internal}
+          onChange={(e) => setSelectionFilter((f) => ({ ...f, internal: e.target.checked }))}
+          aria-label="Select internal paths"
+        />
+        Internal only
+      </label>
+    </div>
+  </div>
+  {/*
+    In EditorShell mode this list is redundant with InspectorTabs' "Pieces" tab
+    (LayersPanelContent), which does the same job (click a piece to select it) —
+    shown only in kiosk mode, which has no Inspector at all to provide it.
+  */}
+  {!inEditorShell && (
+    <>
+      <h3 className="text-panel-title mb-2">Pieces</h3>
+      <ul className="space-y-1 mb-4">
+        {pieces.map((p, idx) => (
+          <li key={p.id}>
+            <button
+              type="button"
+              onClick={() => setActivePieceIndex(idx)}
+              className="w-full text-left px-2 py-1.5 rounded text-small"
+              style={{
+                background: idx === activePieceIndex ? 'var(--color-accent)' : 'transparent',
+                color: idx === activePieceIndex ? 'white' : 'var(--color-text)',
+              }}
+            >
+              {(() => {
+                const layer = getLayer(p.layerId)
+                const layerName = layer?.name ?? 'Default'
+                const hidden = layer ? !layer.visible : false
+                return (
+              <div className="flex flex-col leading-tight">
+                <span className="truncate">{p.name}</span>
+                <span className="text-xs opacity-80 truncate">
+                  {(p.group ?? '').trim() ? `${p.group} · ` : ''}
+                  {layerName}{hidden ? ' (hidden)' : ''}
+                </span>
+              </div>
+                )
+              })()}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )}
+  <div className="flex gap-1 mb-4">
+    <button
+      type="button"
+      onClick={() => {
+        pushSnapshot(pieces, grading)
+        const newPiece = createEmptyPiece(suggestedPieceName(pieces.length))
+        setPieces((prev) => [...prev, newPiece])
+        setActivePieceIndex(pieces.length)
+      }}
+      className="btn-secondary px-2 py-1 text-small"
+    >
+      New piece
+    </button>
+    <button
+      type="button"
+      onClick={() => {
+        if (!piece) return
+        pushSnapshot(pieces, grading)
+        const copy = createEmptyPiece()
+        copy.name = `${piece.name || 'Piece'} copy`
+        copy.closed = piece.closed
+        copy.seamAllowanceMm = piece.seamAllowanceMm ?? 0
+        copy.seamAllowance = piece.seamAllowance ? { ...piece.seamAllowance, perSegment: { ...(piece.seamAllowance.perSegment ?? {}) } } : undefined
+        copy.grainLine = piece.grainLine ? { from: { ...piece.grainLine.from }, to: { ...piece.grainLine.to } } : null
+        copy.grainLineLocked = Boolean(piece.grainLineLocked)
+        copy.group = piece.group ?? ''
+        copy.appearance = piece.appearance ? { ...piece.appearance } : undefined
+
+        const idMap = new Map<string, string>()
+        copy.points = (piece.points ?? []).map((pt) => {
+          const id = createPointId()
+          idMap.set(pt.id, id)
+          return {
+            ...pt,
+            id,
+            curve: pt.curve ? { in: { ...pt.curve.in }, out: { ...pt.curve.out } } : undefined,
+          }
+        })
+        copy.notches = (piece.notches ?? []).map((n) => ({
+          ...n,
+          id: `notch-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+          pointId: idMap.get(n.pointId) ?? n.pointId,
+        }))
+
+        setPieces((prev) => {
+          const next = [...prev]
+          next.splice(activePieceIndex + 1, 0, copy)
+          return next
+        })
+        setActivePieceIndex((i) => i + 1)
+        setMessage('Piece duplicated.', 1600)
+      }}
+      className="btn-secondary px-2 py-1 text-small"
+      title="Duplicate active piece"
+    >
+      Duplicate
+    </button>
+    <BlockLibraryControls
+      piece={piece}
+      pieces={pieces}
+      activePieceIndex={activePieceIndex}
+      grading={grading}
+      blockLibrary={blockLibrary}
+      setBlockLibrary={setBlockLibrary}
+      pushSnapshot={pushSnapshot}
+      setPieces={setPieces}
+      setActivePieceIndex={setActivePieceIndex}
+      setMessage={setMessage}
+      setPromptState={setPromptState}
+    />
+    {pieces.length > 1 && (
+      <button
+        type="button"
+        onClick={() => setConfirmAction('remove-piece')}
+        className="btn-destructive px-2 py-1 text-small"
+      >
+        Remove piece
+      </button>
+    )}
+  </div>
+
+  <h3 className="text-panel-title mb-2">Piece order &amp; visibility</h3>
+  <div className="panel-chrome p-3 mb-4 space-y-2">
+    {pieces.map((p, idx) => (
+      <div key={p.id} className="flex items-center gap-2">
+        <span className="text-small truncate flex-1 min-w-0" title={p.name}>{p.name || `Piece ${idx + 1}`}</span>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          onClick={() => {
+            setHiddenPieceIds((prev) => {
+              const next = new Set(prev)
+              if (next.has(p.id)) next.delete(p.id)
+              else next.add(p.id)
+              return next
+            })
+          }}
+          title={hiddenPieceIds.has(p.id) ? 'Show piece' : 'Hide piece'}
+        >
+          {hiddenPieceIds.has(p.id) ? 'Show' : 'Hide'}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          disabled={idx === 0}
+          onClick={() => {
+            if (idx === 0) return
+            pushSnapshot(pieces, grading)
+            setPieces((prev) => {
+              const next = [...prev]
+              const tmp = next[idx - 1]
+              next[idx - 1] = next[idx]
+              next[idx] = tmp
+              return next
+            })
+          }}
+          title="Move up"
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          disabled={idx === pieces.length - 1}
+          onClick={() => {
+            if (idx >= pieces.length - 1) return
+            pushSnapshot(pieces, grading)
+            setPieces((prev) => {
+              const next = [...prev]
+              const tmp = next[idx + 1]
+              next[idx + 1] = next[idx]
+              next[idx] = tmp
+              return next
+            })
+          }}
+          title="Move down"
+        >
+          ↓
+        </button>
+      </div>
+    ))}
+  </div>
+  <h3 className="text-panel-title mb-2">Layers</h3>
+  <div className="panel-chrome p-3 mb-4 space-y-2">
+    {(layers.length ? layers : [{ id: 'layer-default', name: 'Default', visible: true, locked: false }]).map((l, idx) => (
+      <div key={l.id} className="flex items-center gap-2">
+        <input
+          type="text"
+          value={l.name}
+          onChange={(e) => {
+            const name = e.target.value
+            pushSnapshot(pieces, grading)
+            setLayers((prev) => prev.map((x) => (x.id === l.id ? { ...x, name } : x)))
+          }}
+          className="input-base flex-1 px-2 py-1.5 text-small"
+          aria-label={`Layer name ${idx + 1}`}
+        />
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          onClick={() => {
+            pushSnapshot(pieces, grading)
+            setLayers((prev) => prev.map((x) => (x.id === l.id ? { ...x, visible: !x.visible } : x)))
+          }}
+          title={l.visible ? 'Hide layer' : 'Show layer'}
+        >
+          {l.visible ? 'Hide' : 'Show'}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          onClick={() => {
+            pushSnapshot(pieces, grading)
+            setLayers((prev) => prev.map((x) => (x.id === l.id ? { ...x, locked: !x.locked } : x)))
+          }}
+          title={l.locked ? 'Unlock layer' : 'Lock layer'}
+        >
+          {l.locked ? 'Unlock' : 'Lock'}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          disabled={idx === 0}
+          onClick={() => {
+            if (idx === 0) return
+            pushSnapshot(pieces, grading)
+            setLayers((prev) => {
+              const next = [...prev]
+              const tmp = next[idx - 1]
+              next[idx - 1] = next[idx]
+              next[idx] = tmp
+              return next
+            })
+          }}
+          title="Move up"
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          disabled={idx === layers.length - 1}
+          onClick={() => {
+            if (idx >= layers.length - 1) return
+            pushSnapshot(pieces, grading)
+            setLayers((prev) => {
+              const next = [...prev]
+              const tmp = next[idx + 1]
+              next[idx + 1] = next[idx]
+              next[idx] = tmp
+              return next
+            })
+          }}
+          title="Move down"
+        >
+          ↓
+        </button>
+        <button
+          type="button"
+          className="btn-destructive px-2 py-1 text-small"
+          disabled={l.id === 'layer-default'}
+          onClick={() => {
+            if (l.id === 'layer-default') return
+            pushSnapshot(pieces, grading)
+            setPieces((prev) => prev.map((p) => (p.layerId === l.id ? { ...p, layerId: 'layer-default' } : p)))
+            setLayers((prev) => prev.filter((x) => x.id !== l.id))
+          }}
+          title="Remove layer"
+        >
+          ×
+        </button>
+      </div>
+    ))}
+    <div className="flex items-center justify-between gap-2 pt-2 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+      <button
+        type="button"
+        className="btn-secondary px-3 py-2 text-small"
+        onClick={() => {
+          const id = `layer-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+          pushSnapshot(pieces, grading)
+          setLayers((prev) => [...prev, { id, name: `Layer ${prev.length + 1}`, visible: true, locked: false }])
+        }}
+      >
+        Add layer
+      </button>
+      <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+        Hidden layers are excluded from export/print.
+      </span>
+    </div>
+  </div>
+
+  <div className="panel-chrome p-3 mb-4 space-y-2">
+    <label className="block text-small">
+      <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Piece name</span>
+      <input
+        type="text"
+        value={piece.name ?? ''}
+        onChange={(e) => setPiece((p) => ({ ...p, name: e.target.value }))}
+        className="input-base w-full px-2 py-1.5 text-small"
+        placeholder="e.g. Front"
+        aria-label="Piece name"
+      />
+    </label>
+    <label className="block text-small">
+      <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Group</span>
+      <input
+        type="text"
+        value={piece.group ?? ''}
+        onChange={(e) => setPiece((p) => ({ ...p, group: e.target.value }))}
+        className="input-base w-full px-2 py-1.5 text-small"
+        placeholder="e.g. Bodice"
+        aria-label="Piece group"
+      />
+    </label>
+    <label className="block text-small">
+      <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Layer</span>
+      <select
+        value={piece.layerId ?? 'layer-default'}
+        onChange={(e) => {
+          const id = e.target.value
+          pushSnapshot(pieces, grading)
+          setPiece((p) => ({ ...p, layerId: id }))
+        }}
+        className="input-base w-full px-2 py-1.5 text-small"
+        aria-label="Piece layer"
+      >
+        {layers.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.name}
+          </option>
+        ))}
+      </select>
+    </label>
+    <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+      Groups help organize multi-piece patterns (shown in the piece list and exports).
+    </p>
+    <PieceTransformControls isEditingBase={isEditingBase} onRotate={rotateActivePiece} onFlip={flipActivePiece} />
+    {isEditingBase && piece.points.length > 0 && (
+      <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
+        <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Stretch reduction</span>
+        <select
+          className="input-base px-2 py-1 text-small"
+          value={stretchAxis}
+          onChange={(e) => setStretchAxis(e.target.value as 'H' | 'V')}
+          aria-label="Axis"
+        >
+          <option value="H">Horizontal</option>
+          <option value="V">Vertical</option>
+        </select>
+        <input
+          type="number"
+          min={0.01}
+          max={1}
+          step={0.05}
+          value={stretchFactor}
+          onChange={(e) => setStretchFactor(e.target.value)}
+          className="input-base w-16 px-2 py-1 text-small font-mono"
+          aria-label="Scale factor (e.g. 0.95 = 5% reduction)"
+        />
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          onClick={() => {
+            const f = Number(stretchFactor)
+            if (!Number.isFinite(f) || f <= 0 || f > 1) return
+            pushSnapshot(pieces, grading)
+            setPiece((p) => scalePieceAlongAxis(p, stretchAxis, f))
+            setMessage(`${stretchAxis === 'H' ? 'Horizontal' : 'Vertical'} stretch ${((1 - f) * 100).toFixed(0)}% applied.`, 2000)
+          }}
+        >
+          Apply
+        </button>
+      </div>
+    )}
+    {piece.points.length >= 2 && (
+      <label className="flex items-center gap-2 mt-3 text-small cursor-pointer">
+        <input
+          type="checkbox"
+          checked={piece.closed}
+          onChange={(e) => {
+            pushSnapshot(pieces, grading)
+            setPiece((p) => ({ ...p, closed: e.target.checked }))
+            setMessage(e.target.checked ? 'Path closed.' : 'Path opened.', 1200)
+          }}
+          className="rounded"
+          aria-label="Close path"
+        />
+        <span style={{ color: 'var(--color-text-muted)' }}>Close path</span>
+      </label>
+    )}
+  </div>
+  <MaterialPanel piece={piece} setPiece={setPiece} fabrics={fabrics} fabricsError={fabricsError} />
+  <h3 className="text-panel-title mb-2">Properties</h3>
+  <div className="mb-4 panel-chrome p-3">
+    <div className="flex items-center justify-between gap-2 mb-2">
+      <p className="text-small font-medium">Annotations</p>
+      <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{annotations.length}</span>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="btn-secondary px-2 py-1 text-small"
+        onClick={() => setActiveTool('annotate')}
+        title="Annotate (T)"
+      >
+        Add text…
+      </button>
+      <button
+        type="button"
+        className="text-xs hover:underline"
+        style={{ color: 'var(--color-error)' }}
+        disabled={annotations.length === 0}
+        onClick={() => {
+          pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
+          setAnnotations([])
+          setMessage('Annotations cleared.', 1400)
+        }}
+      >
+        Clear
+      </button>
+    </div>
+    {annotations.length > 0 && (
+      <ul className="mt-2 space-y-1">
+        {annotations.slice(0, 8).map((a) => (
+          <li key={a.id} className="flex items-center justify-between gap-2">
+            <span className="text-xs truncate" title={a.kind === 'text' ? a.text : (a.text ?? 'Arrow')}>
+              {a.kind === 'text' ? a.text : (a.text ?? 'Arrow')}
+            </span>
+            <button
+              type="button"
+              className="text-xs hover:underline"
+              style={{ color: 'var(--color-error)' }}
+              onClick={() => {
+                pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
+                setAnnotations((prev) => prev.filter((x) => x.id !== a.id))
+              }}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+    )}
+    {annotations.length > 8 && (
+      <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
+        Showing first 8.
+      </p>
+    )}
+  </div>
+  <div className="mb-4 panel-chrome p-3">
+    <div className="flex items-center justify-between gap-2 mb-2">
+      <p className="text-small font-medium">Seams (experimental)</p>
+      <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{seams.length}</span>
+    </div>
+    <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
+      Define segment-to-segment “stitches” between pieces, then preview in 3D.
+    </p>
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="btn-secondary px-2 py-1 text-small"
+        disabled={!selectedSegment}
+        onClick={() => {
+          if (!selectedSegment) return
+          setSeamDraft({ pieceId: piece.id, segmentIndex: selectedSegment.index })
+          setMessage('Seam started. Switch piece/segment, then click Complete.', 2200)
+        }}
+        title="Start seam from selected segment"
+      >
+        Start
+      </button>
+      <button
+        type="button"
+        className="btn-secondary px-2 py-1 text-small"
+        disabled={!seamDraft || !selectedSegment}
+        onClick={() => {
+          if (!seamDraft || !selectedSegment) return
+          const b = { pieceId: piece.id, segmentIndex: selectedSegment.index }
+          if (seamDraft.pieceId === b.pieceId && seamDraft.segmentIndex === b.segmentIndex) return
+          pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
+          setSeams((prev) => [...prev, { id: createSeamId(), a: seamDraft, b, reversed: seamReversed }])
+          setSeamDraft(null)
+          setMessage('Seam added.', 1600)
+        }}
+        title="Complete seam to selected segment"
+      >
+        Complete
+      </button>
+      <label className="flex items-center gap-2 text-small">
+        <input
+          type="checkbox"
+          checked={seamReversed}
+          onChange={(e) => setSeamReversed(e.target.checked)}
+          aria-label="Reverse seam direction"
+        />
+        Reverse
+      </label>
+      <button
+        type="button"
+        className="text-xs hover:underline"
+        style={{ color: 'var(--color-error)' }}
+        disabled={!seamDraft}
+        onClick={() => setSeamDraft(null)}
+      >
+        Cancel
+      </button>
+    </div>
+    {seamDraft && (
+      <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
+        Draft: {seamDraft.pieceId} seg {seamDraft.segmentIndex}
+      </p>
+    )}
+    {seams.length > 0 && (
+      <ul className="mt-2 space-y-1">
+        {seams.slice(0, 8).map((s) => (
+          <li key={s.id} className="flex items-center justify-between gap-2">
+            <span className="text-xs truncate" title={`${s.a.pieceId}:${s.a.segmentIndex} ↔ ${s.b.pieceId}:${s.b.segmentIndex}`}>
+              {s.a.segmentIndex} ↔ {s.b.segmentIndex} {s.reversed ? '(rev)' : ''}
+            </span>
+            <button
+              type="button"
+              className="text-xs hover:underline"
+              style={{ color: 'var(--color-error)' }}
+              onClick={() => {
+                pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
+                setSeams((prev) => prev.filter((x) => x.id !== s.id))
+                if (seamDraft?.pieceId === s.a.pieceId && seamDraft.segmentIndex === s.a.segmentIndex) {
+                  setSeamDraft(null)
+                }
+              }}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+  <div className="mb-4 panel-chrome p-3">
+    <p className="text-small font-medium mb-2">Construction</p>
+    <div className="flex items-center gap-2">
+      <label className="text-small flex-1">
+        <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Seam allowance</span>
+        <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={effectiveSeamAllowance.defaultMm > 0}
+            onChange={(e) => {
+              pushSnapshot(pieces, grading)
+              const next = e.target.checked ? Math.max(10, effectiveSeamAllowance.defaultMm || 10) : 0
+              setPiece((p) => ({
+                ...p,
+                seamAllowance: p.seamAllowance ? { ...p.seamAllowance, defaultMm: next } : { defaultMm: next },
+              }))
+            }}
+            aria-label="Enable seam allowance"
+          />
+          <input
+            type="number"
+            min={0}
+            max={200}
+            step={1}
+            value={Math.max(0, effectiveSeamAllowance.defaultMm)}
+            disabled={!(effectiveSeamAllowance.defaultMm > 0)}
+            onChange={(e) => {
+              const v = Math.max(0, Number(e.target.value) || 0)
+              pushSnapshot(pieces, grading)
+              setPiece((p) => ({
+                ...p,
+                seamAllowance: p.seamAllowance ? { ...p.seamAllowance, defaultMm: v } : { defaultMm: v },
+              }))
+            }}
+            className="input-base w-24 px-2 py-1 text-small font-mono"
+            aria-label={`Seam allowance in ${settings.units}`}
+          />
+          <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
+        </div>
+      </label>
+    </div>
+    <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
+      The red dashed outline is exported/printed as an offset. For complex shapes, verify before cutting.
+    </p>
+    <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
+      <label className="flex items-center gap-2 text-small">
+        <input
+          type="checkbox"
+          checked={Boolean(piece.grainLineLocked)}
+          onChange={(e) => {
+            pushSnapshot(pieces, grading)
+            setPiece((p) => ({ ...p, grainLineLocked: e.target.checked }))
+          }}
+          aria-label="Lock grainline"
+        />
+        Lock grainline
+      </label>
+      <div className="flex flex-wrap items-center gap-2 mt-2">
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          onClick={() => {
+            pushSnapshot(pieces, grading)
+            setPiece((p) => ({ ...p, grainLine: null }))
+            setGrainlineDraft(null)
+            grainlineDragRef.current = null
+            setMessage('Grainline cleared.', 1500)
+          }}
+          disabled={!piece.grainLine && !grainlineDraft}
+        >
+          Clear grainline
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          onClick={() => setActiveTool('grainline')}
+          title="Grainline (G)"
+        >
+          Set grainline
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-2 py-1 text-small"
+          onClick={() => setActiveTool('notch')}
+          title="Notch (N)"
+        >
+          Add notch
+        </button>
+      </div>
+      <div className="flex items-center justify-between mt-2">
+        <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+          Notches: {(piece.notches ?? []).length}
+        </span>
+        <button
+          type="button"
+          className="text-xs hover:underline"
+          style={{ color: 'var(--color-error)' }}
+          disabled={!selectedNotchId}
+          onClick={() => {
+            if (!selectedNotchId) return
+            pushSnapshot(pieces, grading)
+            setPiece((p) => ({ ...p, notches: (p.notches ?? []).filter((n) => n.id !== selectedNotchId) }))
+            setSelectedNotchId(null)
+            setMessage('Notch removed.', 1200)
+          }}
+        >
+          Remove selected notch
+        </button>
+      </div>
+      <div className="flex items-center justify-between mt-2">
+        <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+          Darts: {(piece.darts ?? []).length}
+        </span>
+        <button
+          type="button"
+          className="text-xs hover:underline"
+          disabled={!selectedDartId}
+          onClick={() => {
+            if (!selectedDartId) return
+            setDartRotateStep('pivot')
+            setDartRotatePivotId(null)
+            setMessage('Rotate dart: click a pivot point on the piece.', 3000)
+          }}
+        >
+          {dartRotateStep ? (dartRotateStep === 'pivot' ? 'Click pivot point…' : 'Click target point…') : 'Rotate dart…'}
+        </button>
+        <button
+          type="button"
+          className="text-xs hover:underline"
+          style={{ color: 'var(--color-error)' }}
+          disabled={!selectedDartId}
+          onClick={() => {
+            if (!selectedDartId) return
+            pushSnapshot(pieces, grading)
+            setPiece((p) => ({ ...p, darts: (p.darts ?? []).filter((d) => d.id !== selectedDartId) }))
+            setSelectedDartId(null)
+            setDartRotateStep(null)
+            setDartRotatePivotId(null)
+            setMessage('Dart removed.', 1200)
+          }}
+        >
+          Remove selected dart
+        </button>
+      </div>
+      {selectedSegment != null && (
+        <>
+          <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (this segment)</span>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={effectiveSeamAllowance.perSegment[selectedSegment.index] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value === '' ? undefined : Number(e.target.value)
+                pushSnapshot(pieces, grading)
+                setPiece((p) => {
+                  const base = p.seamAllowance ?? { defaultMm: effectiveSeamAllowance.defaultMm }
+                  const perSegment = { ...(base.perSegment ?? {}) }
+                  if (v != null && Number.isFinite(v)) perSegment[selectedSegment.index] = v
+                  else delete perSegment[selectedSegment.index]
+                  return { ...p, seamAllowance: { ...base, perSegment } }
+                })
+              }}
+              placeholder={String(effectiveSeamAllowance.defaultMm)}
+              className="input-base w-20 px-2 py-1 text-small font-mono"
+              aria-label="Seam allowance for this segment (mm)"
+            />
+            <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
+          </div>
+          <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Add notch at distance</span>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={notchAtDistanceMm}
+              onChange={(e) => setNotchAtDistanceMm(e.target.value)}
+              className="input-base w-20 px-2 py-1 text-small font-mono"
+              placeholder="mm"
+              aria-label="Distance along segment (mm)"
+            />
+            <button
+              type="button"
+              className="btn-secondary px-2 py-1 text-small"
+              onClick={() => {
+                const mm = Number(notchAtDistanceMm)
+                if (!Number.isFinite(mm) || mm < 0 || selectedSegment == null) return
+                const t = arcLengthToT(piece, selectedSegment.index, mm)
+                const a0 = piece.points[selectedSegment.index]
+                const id = `notch-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+                pushSnapshot(pieces, grading)
+                setPiece((p) => ({
+                  ...p,
+                  notches: [...(p.notches ?? []), { id, pointId: a0.id, t, side: 'left', type: 'v', depthMm: 5 }],
+                }))
+                setNotchAtDistanceMm('')
+                setMessage('Notch added.', 1200)
+              }}
+            >
+              Add
+            </button>
+          </div>
+                </>
+              )}
+            </div>
+          </div>
+          {activeTool === 'measure' && (
+            <div className="mb-4 panel-chrome p-3">
+              <p className="text-small font-medium mb-2">Measure</p>
+              <label className="flex items-center gap-2 text-small mb-2">
+                <input
+                  type="checkbox"
+                  checked={measureChainMode}
+                  onChange={(e) => {
+                    setMeasureChainMode(e.target.checked)
+                    if (!e.target.checked) setMeasureChainIds([])
+                  }}
+                  aria-label="Chain measure mode"
+                />
+                Chain (click points along path for seam length)
+              </label>
+              {measureChainMode && measureChainIds.length >= 2 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-small font-mono">
+                    Seam length: {pathLengthThroughPointIds(gradedPiece, measureChainIds).toFixed(2)} mm
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary px-2 py-1 text-small"
+                    onClick={() => setMeasureChainIds([])}
+                  >
+                    Clear chain
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {selectedSegmentIndices.length === 2 && isEditingBase && gradedPiece && (() => {
+            const [i, j] = selectedSegmentIndices
+            const lenA = getSegmentLengthMm(gradedPiece, i)
+            const lenB = getSegmentLengthMm(gradedPiece, j)
+            const diff = Math.abs(lenA - lenB)
+            return (
+              <div className="mb-4 panel-chrome p-3">
+                <p className="text-small font-medium mb-2">Curve length comparison</p>
+                <p className="text-xs font-mono mb-1">Segment {i + 1}: {lenA.toFixed(2)} mm</p>
+                <p className="text-xs font-mono mb-1">Segment {j + 1}: {lenB.toFixed(2)} mm</p>
+                <p className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                  Difference: {diff.toFixed(2)} mm
+                </p>
+              </div>
+            )
+          })()}
+          {selectedSegmentIndices.length >= 1 && isEditingBase && (
+            <div className="mb-4 panel-chrome p-3">
+              <p className="text-small font-medium mb-2">Batch adjust</p>
+              <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
+                {selectedSegmentIndices.length} segment(s) selected (Shift+click to add/remove).
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0.1}
+                  step={1}
+                  value={batchLengthMm}
+                  onChange={(e) => setBatchLengthMm(e.target.value)}
+                  className="input-base w-24 px-2 py-1 text-small font-mono"
+                  placeholder="mm"
+                  aria-label="Target length (mm)"
+                />
+                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
+                <button
+                  type="button"
+                  className="btn-primary px-3 py-1.5 text-small"
+                  onClick={applyBatchLength}
+                >
+                  Set all to length
+                </button>
+              </div>
+            </div>
+          )}
+          {selectedDimSeg != null && isEditingBase && (
+            <div className="mb-4 panel-chrome p-3">
+              <p className="text-small font-medium mb-2">Dimension</p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={dimValue}
+                  onChange={(e) => setDimValue(e.target.value)}
+                  className="input-base w-24 px-2 py-1 text-small font-mono"
+                  aria-label={`Segment length in ${settings.units}`}
+                />
+                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
+                <button
+                  type="button"
+                  className="btn-primary px-3 py-1.5 text-small"
+                  onClick={applyDim}
+                >
+                  Apply
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary px-3 py-1.5 text-small"
+                  onClick={() => setSelectedDimSeg(null)}
+                >
+                  Done
+                </button>
+              </div>
+              <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
+                Sets the straight-line distance by moving the segment’s end point.
+              </p>
+            </div>
+          )}
+          {selectedPoint && (
+            <div className="mb-3">
+              <p className="text-small mb-1" style={{ color: 'var(--color-text-muted)' }}>
+                Point {selectedPoint.id.slice(0, 8)}…
+              </p>
+              {selectedPoint.curve ? (
+                <button
+                  type="button"
+                  onClick={() => { pushSnapshot(pieces, grading); setPointCurve(selectedPoint.id, undefined); }}
+                  className="btn-secondary px-2 py-1 text-small"
+                >
+                  Straighten
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushSnapshot(pieces, grading)
+                    setPointCurve(selectedPoint.id, {
+                      in: { x: selectedPoint.x, y: selectedPoint.y },
+                      out: { x: selectedPoint.x, y: selectedPoint.y },
+                    })
+                  }}
+                  className="btn-secondary px-2 py-1 text-small"
+                >
+                  Add curve
+                </button>
+              )}
+            </div>
+          )}
+          <h3 className="text-panel-title mb-2">Grading</h3>
+          <p className="text-small mb-2" style={{ color: 'var(--color-text-muted)' }}>
+            Base size: {grading.baseSize}. Select a point and set dx/dy for other sizes.
+          </p>
+          {grading.sizes.length >= 2 && (
+            <div className="panel-chrome p-3 mb-3">
+              <h4 className="text-small font-medium mb-2">Interpolate between sizes</h4>
+              <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
+                Blend two graded sizes and apply to base piece. t=0 → size A, t=1 → size B.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <select
+                  className="input-base px-2 py-1.5 text-small"
+                  value={blendSizeA}
+                  onChange={(e) => setBlendSizeA(e.target.value)}
+                  aria-label="Size A"
+                >
+                  <option value="">Size A</option>
+                  {grading.sizes.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+                <select
+                  className="input-base px-2 py-1.5 text-small"
+                  value={blendSizeB}
+                  onChange={(e) => setBlendSizeB(e.target.value)}
+                  aria-label="Size B"
+                >
+                  <option value="">Size B</option>
+                  {grading.sizes.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+                <label className="flex items-center gap-1.5 text-small">
+                  <span style={{ color: 'var(--color-text-muted)' }}>t</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={blendT}
+                    onChange={(e) => setBlendT(Number(e.target.value))}
+                    className="w-20"
+                  />
+                  <span className="font-mono w-8">{blendT.toFixed(2)}</span>
+                </label>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary px-3 py-1.5 text-small"
+                disabled={!blendSizeA || !blendSizeB || blendSizeA === blendSizeB}
+                onClick={() => {
+                  if (!blendSizeA || !blendSizeB || blendSizeA === blendSizeB) return
+                  const pa = applyGradingToPiece(piece, grading, blendSizeA)
+                  const pb = applyGradingToPiece(piece, grading, blendSizeB)
+                  const blended = blendPieces(pa, pb, blendT)
+                  pushSnapshot(pieces, grading)
+                  setPiece((p) => ({ ...p, points: blended.points }))
+                  setMessage('Blend applied to base piece.', 2000)
+                }}
+              >
+                Apply blend to base
+              </button>
+            </div>
+          )}
+          {selectedPoint && (
+            <div className="space-y-2">
+              <p className="text-small font-medium">Point {selectedPoint.id.slice(0, 8)}…</p>
+              {grading.sizes
+                .filter((s) => s !== grading.baseSize)
+                .map((sizeName) => {
+                  const d = grading.deltas[sizeName]?.[selectedPoint.id] ?? { dx: 0, dy: 0 }
+                  const rule = computeBoundRulesDeltaMm(grading, selectedPoint.id, sizeName)
+                  const total = { dx: rule.dx + d.dx, dy: rule.dy + d.dy }
+                  const breakdown = computePointGradingBreakdown(grading, selectedPoint.id, sizeName)
+                  return (
+                    <div key={sizeName} className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2 text-small">
+                        <span className="w-6">{sizeName}</span>
+                        <input
+                          type="number"
+                          placeholder="dx"
+                          value={d.dx}
+                          onChange={(e) =>
+                            setPointGrading(sizeName, selectedPoint.id, Number(e.target.value) || 0, d.dy)
+                          }
+                          className="input-base w-14 px-2 py-1 text-small font-mono"
+                          title={`Manual dx (${settings.units})`}
+                        />
+                        <input
+                          type="number"
+                          placeholder="dy"
+                          value={d.dy}
+                          onChange={(e) =>
+                            setPointGrading(sizeName, selectedPoint.id, d.dx, Number(e.target.value) || 0)
+                          }
+                          className="input-base w-14 px-2 py-1 text-small font-mono"
+                          title="Manual dy (mm)"
+                        />
+                        <span className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }} title="Rules + manual">
+                          = {total.dx.toFixed(1)},{total.dy.toFixed(1)}
+                        </span>
+                      </div>
+                      {breakdown.ruleContributions.length > 0 && (
+                        <div className="pl-6 space-y-0.5" title="Which grade rule contributed what, before the manual override is added">
+                          {breakdown.ruleContributions.map((c) => (
+                            <div
+                              key={c.ruleId}
+                              className="text-xs font-mono pl-2"
+                              style={{ borderLeft: '2px solid var(--color-computed)', color: 'var(--color-text-muted)' }}
+                            >
+                              {c.ruleName}: <span style={{ color: 'var(--color-computed)' }}>{c.dx.toFixed(1)},{c.dy.toFixed(1)}</span>
+                            </div>
+                          ))}
+                          {breakdown.ruleContributions.length > 1 && (
+                            <div className="text-xs font-mono pl-2" style={{ color: 'var(--color-text-muted)' }}>
+                              = rules: <span style={{ color: 'var(--color-computed)' }}>{breakdown.ruleDx.toFixed(1)},{breakdown.ruleDy.toFixed(1)}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+            </div>
+          )}
+
+          <div className="mt-4 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <h4 className="text-small font-medium mb-2">Grade table</h4>
+            <GradeTable
+              piece={piece}
+              grading={grading}
+              onSetPointGrading={setPointGrading}
+              units={settings.units}
+            />
+          </div>
+          <div className="mt-4 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <h4 className="text-small font-medium mb-2">Grade rules</h4>
+            <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
+              Rules compute dx/dy per size step. Variables: <span className="font-mono">step</span>, <span className="font-mono">absStep</span>, <span className="font-mono">sign</span>.
+            </p>
+            <div className="flex items-center gap-2 mb-2">
+              <button
+                type="button"
+                className="btn-secondary px-2 py-1 text-small"
+                disabled={(grading.rules ?? []).length === 0}
+                title="Save these grade rules to a standalone file others can import"
+                onClick={() => {
+                  const json = serializeGradeRules(grading.rules ?? [], `${piece?.name || 'Pattern'} grade rules`)
+                  const blob = new Blob([json], { type: 'application/json' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = 'grade-rules.json'
+                  a.click()
+                  URL.revokeObjectURL(url)
+                  setMessage('Exported grade rules.', 1800)
+                }}
+              >
+                Export rules
+              </button>
+              <label className="btn-secondary px-2 py-1 text-small cursor-pointer" title="Import grade rules from a file (added alongside existing rules, not bound to any point yet)">
+                Import rules
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="sr-only"
+                  aria-label="Import grade rules"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    const reader = new FileReader()
+                    reader.onload = () => {
+                      try {
+                        const lib = parseGradeRuleLibrary(String(reader.result ?? ''))
+                        pushSnapshot(pieces, grading)
+                        setGrading((g) => ({
+                          ...g,
+                          rules: [
+                            ...(g.rules ?? []),
+                            ...lib.rules.map((r) => ({ ...r, id: createGradeRuleId() })),
+                          ],
+                        }))
+                        setMessage(`Imported ${lib.rules.length} grade rule${lib.rules.length === 1 ? '' : 's'}.`, 2200)
+                      } catch (err) {
+                        setMessage(err instanceof Error ? err.message : 'Failed to import grade rules.', 3000)
+                      }
+                    }
+                    reader.readAsText(file)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+
+            {(grading.rules ?? []).length === 0 ? (
+              <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                No rules yet.
+              </div>
+            ) : (
+              <ul className="space-y-2 mb-3">
+                {(grading.rules ?? []).map((r) => (
+                  <li key={r.id} className="panel-chrome p-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-small font-medium truncate">{r.name}</div>
+                        <div className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                          dx: {r.dxExpr || '0'} · dy: {r.dyExpr || '0'}
+                          {r.stepThreshold != null && ((r.dxExprAbove ?? '').trim() || (r.dyExprAbove ?? '').trim()) ? (
+                            <span className="block mt-0.5" style={{ color: 'var(--color-accent)' }}>+ above step {r.stepThreshold}</span>
+                          ) : null}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-xs hover:underline"
+                        style={{ color: 'var(--color-error)' }}
+                        onClick={() => {
+                          pushSnapshot(pieces, grading)
+                          setGrading((g) => {
+                            const nextRules = (g.rules ?? []).filter((x) => x.id !== r.id)
+                            const nextBindings: Record<string, string[]> = {}
+                            for (const [pid, ids] of Object.entries(g.bindings ?? {})) {
+                              const filtered = (ids ?? []).filter((id) => id !== r.id)
+                              if (filtered.length) nextBindings[pid] = filtered
+                            }
+                            const nextSeamAllowanceBindings: Record<string, string[]> = {}
+                            for (const [pid, ids] of Object.entries(g.seamAllowanceBindings ?? {})) {
+                              const filtered = (ids ?? []).filter((id) => id !== r.id)
+                              if (filtered.length) nextSeamAllowanceBindings[pid] = filtered
+                            }
+                            return { ...g, rules: nextRules, bindings: nextBindings, seamAllowanceBindings: nextSeamAllowanceBindings }
+                          })
+                          if (assignRuleId === r.id) setAssignRuleId('')
+                          if (assignSeamAllowanceRuleId === r.id) setAssignSeamAllowanceRuleId('')
+                        }}
+                        title="Remove rule"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="grid grid-cols-1 gap-2 mb-3">
+              <input
+                className="input-base px-3 py-2 text-small"
+                placeholder="Rule name (e.g. Shoulder width)"
+                value={newRuleName}
+                onChange={(e) => setNewRuleName(e.target.value)}
+              />
+              <label className="text-small">
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Preset</span>
+                <select
+                  className="input-base px-3 py-2 text-small w-full"
+                  value={gradeRulePreset}
+                  onChange={(e) => {
+                    const v = e.target.value as 'custom' | 'linear' | 'quadratic'
+                    setGradeRulePreset(v)
+                    if (v === 'linear') {
+                      setNewRuleDx('step * 4')
+                      setNewRuleDy('0')
+                    } else if (v === 'quadratic') {
+                      setNewRuleDx('sign * 4 * step * step')
+                      setNewRuleDy('0')
+                    }
+                  }}
+                  aria-label="Grade rule preset"
+                >
+                  <option value="custom">Custom</option>
+                  <option value="linear">Linear (e.g. step * 4)</option>
+                  <option value="quadratic">Quadratic (e.g. sign * 4 * step²)</option>
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  className="input-base px-3 py-2 text-small font-mono"
+                  placeholder="dx expr (e.g. 4*step)"
+                  value={newRuleDx}
+                  onChange={(e) => { setNewRuleDx(e.target.value); setGradeRulePreset('custom'); }}
+                />
+                <input
+                  className="input-base px-3 py-2 text-small font-mono"
+                  placeholder="dy expr (e.g. 0)"
+                  value={newRuleDy}
+                  onChange={(e) => { setNewRuleDy(e.target.value); setGradeRulePreset('custom'); }}
+                />
+              </div>
+              <div className="text-xs mb-1" style={{ color: 'var(--color-text-muted)' }}>Plus-size: use larger increments above a step</div>
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                <input
+                  type="number"
+                  className="input-base px-3 py-2 text-small"
+                  placeholder="Above step"
+                  value={newRuleStepThreshold}
+                  onChange={(e) => setNewRuleStepThreshold(e.target.value)}
+                  title="When step > this value, dx/dy above are used"
+                />
+                <input
+                  className="input-base px-3 py-2 text-small font-mono"
+                  placeholder="dx above"
+                  value={newRuleDxAbove}
+                  onChange={(e) => setNewRuleDxAbove(e.target.value)}
+                />
+                <input
+                  className="input-base px-3 py-2 text-small font-mono"
+                  placeholder="dy above"
+                  value={newRuleDyAbove}
+                  onChange={(e) => setNewRuleDyAbove(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn-secondary px-3 py-2 text-small"
+                onClick={() => {
+                  const name = newRuleName.trim()
+                  if (!name) return
+                  const stepThreshold = newRuleStepThreshold.trim() ? Math.max(0, parseInt(newRuleStepThreshold, 10) || 0) : undefined
+                  const dxAbove = newRuleDxAbove.trim() || undefined
+                  const dyAbove = newRuleDyAbove.trim() || undefined
+                  const rule = {
+                    id: createGradeRuleId(),
+                    name,
+                    dxExpr: newRuleDx.trim(),
+                    dyExpr: newRuleDy.trim(),
+                    ...(stepThreshold != null && (dxAbove ?? dyAbove) ? { stepThreshold, dxExprAbove: dxAbove, dyExprAbove: dyAbove } : {}),
+                  }
+                  pushSnapshot(pieces, grading)
+                  setGrading((g) => ({ ...g, rules: [...(g.rules ?? []), rule], bindings: g.bindings ?? {} }))
+                  setNewRuleName('')
+                  setNewRuleDx('')
+                  setNewRuleDy('')
+                  setNewRuleStepThreshold('')
+                  setNewRuleDxAbove('')
+                  setNewRuleDyAbove('')
+                  setAssignRuleId(rule.id)
+                }}
+              >
+                Add rule
+              </button>
+            </div>
+
+            {selectedPoint ? (
+              <div className="panel-chrome p-3">
+                <div className="text-small font-medium mb-2">Bind rules to selected point</div>
+                <div className="flex items-center gap-2 mb-2">
+                  <select
+                    className="input-base px-2 py-2 text-small flex-1"
+                    value={assignRuleId}
+                    onChange={(e) => setAssignRuleId(e.target.value)}
+                    aria-label="Rule to assign"
+                  >
+                    <option value="">Select a rule…</option>
+                    {(grading.rules ?? []).map((r) => (
+                      <option key={r.id} value={r.id}>{r.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-primary px-3 py-2 text-small"
+                    disabled={!assignRuleId}
+                    onClick={() => {
+                      if (!assignRuleId) return
+                      pushSnapshot(pieces, grading)
+                      setGrading((g) => {
+                        const pid = selectedPoint.id
+                        const existing = getBoundRuleIds(g, pid)
+                        if (existing.includes(assignRuleId)) return g
+                        return { ...g, bindings: { ...(g.bindings ?? {}), [pid]: [...existing, assignRuleId] } }
+                      })
+                    }}
+                  >
+                    Bind
+                  </button>
+                </div>
+                {(() => {
+                  const bound = getBoundRuleIds(grading, selectedPoint.id)
+                  if (!bound.length) {
+                    return (
+                      <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                        No bound rules for this point.
+                      </div>
+                    )
+                  }
+                  const rulesById = new Map((grading.rules ?? []).map((r) => [r.id, r]))
+                  return (
+                    <ul className="space-y-1">
+                      {bound.map((id) => (
+                        <li key={id} className="flex items-center justify-between gap-2">
+                          <span className="text-xs truncate">{rulesById.get(id)?.name ?? id}</span>
+                          <button
+                            type="button"
+                            className="text-xs hover:underline"
+                            style={{ color: 'var(--color-error)' }}
+                            onClick={() => {
+                              pushSnapshot(pieces, grading)
+                              setGrading((g) => {
+                                const pid = selectedPoint.id
+                                const next = getBoundRuleIds(g, pid).filter((x) => x !== id)
+                                const nextBindings = { ...(g.bindings ?? {}) }
+                                if (next.length) nextBindings[pid] = next
+                                else delete nextBindings[pid]
+                                return { ...g, bindings: nextBindings }
+                              })
+                            }}
+                          >
+                            Unbind
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                })()}
+              </div>
+            ) : (
+              <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                Select a point to bind rules.
+              </div>
+            )}
+
+            {piece && (
+              <div className="panel-chrome p-3 mt-3">
+                <div className="text-small font-medium mb-1">Bind rules to seam allowance (active piece)</div>
+                <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
+                  Optional — seam allowance conventionally stays constant across sizes. Bind a rule
+                  here only if this piece's allowance should genuinely change by size (e.g. a wider
+                  allowance for plus sizes). Uses each rule's <span className="font-mono">dxExpr</span> as
+                  the mm delta; <span className="font-mono">dyExpr</span> is unused.
+                </p>
+                <div className="flex items-center gap-2 mb-2">
+                  <select
+                    className="input-base px-2 py-2 text-small flex-1"
+                    value={assignSeamAllowanceRuleId}
+                    onChange={(e) => setAssignSeamAllowanceRuleId(e.target.value)}
+                    aria-label="Rule to assign to seam allowance"
+                  >
+                    <option value="">Select a rule…</option>
+                    {(grading.rules ?? []).map((r) => (
+                      <option key={r.id} value={r.id}>{r.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn-primary px-3 py-2 text-small"
+                    disabled={!assignSeamAllowanceRuleId}
+                    onClick={() => {
+                      if (!assignSeamAllowanceRuleId) return
+                      pushSnapshot(pieces, grading)
+                      setGrading((g) => {
+                        const pid = piece.id
+                        const existing = getBoundSeamAllowanceRuleIds(g, pid)
+                        if (existing.includes(assignSeamAllowanceRuleId)) return g
+                        return {
+                          ...g,
+                          seamAllowanceBindings: { ...(g.seamAllowanceBindings ?? {}), [pid]: [...existing, assignSeamAllowanceRuleId] },
+                        }
+                      })
+                    }}
+                  >
+                    Bind
+                  </button>
+                </div>
+                {(() => {
+                  const bound = getBoundSeamAllowanceRuleIds(grading, piece.id)
+                  if (!bound.length) {
+                    return (
+                      <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                        No bound rules — seam allowance is fixed across sizes for this piece.
+                      </div>
+                    )
+                  }
+                  const rulesById = new Map((grading.rules ?? []).map((r) => [r.id, r]))
+                  return (
+                    <ul className="space-y-1">
+                      {bound.map((id) => (
+                        <li key={id} className="flex items-center justify-between gap-2">
+                          <span className="text-xs truncate">{rulesById.get(id)?.name ?? id}</span>
+                          <button
+                            type="button"
+                            className="text-xs hover:underline"
+                            style={{ color: 'var(--color-error)' }}
+                            onClick={() => {
+                              pushSnapshot(pieces, grading)
+                              setGrading((g) => {
+                                const pid = piece.id
+                                const next = getBoundSeamAllowanceRuleIds(g, pid).filter((x) => x !== id)
+                                const nextBindings = { ...(g.seamAllowanceBindings ?? {}) }
+                                if (next.length) nextBindings[pid] = next
+                                else delete nextBindings[pid]
+                                return { ...g, seamAllowanceBindings: nextBindings }
+                              })
+                            }}
+                          >
+                            Unbind
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                })()}
+              </div>
+            )}
+          </div>
+    </>
+  )
+  const pieceInspectorFooter = (
+  <div className="panel-chrome p-4 shrink-0 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
+    <div className="flex items-center justify-between gap-2 mb-2">
+      <h3 className="text-panel-title">Save to repository</h3>
+      {canSave && (
+        <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+          Unsaved changes
+        </span>
+      )}
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <input
+        type="text"
+        placeholder={openedPattern?.name ?? 'Pattern name'}
+        id="visual-pattern-name"
+        className="input-base px-3 py-2 text-small w-56"
+      />
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            const res = await saveToRepository()
+            const msg = (res as { message?: string } | void)?.message
+            setMessage(msg ?? 'Saved.', 2200)
+          } catch (e) {
+            setSaveError(e instanceof Error ? e.message : 'Save failed')
+          }
+        }}
+        className="btn-primary px-4 py-2 text-small"
+      >
+        {openedPattern?.id ? 'Update in repository' : 'Save to repository'}
+      </button>
+    </div>
+    {saveError && (
+      <p className="text-small mt-2" style={{ color: 'var(--color-error)' }}>{saveError}</p>
+    )}
+  </div>
+  )
+
+  // Layout is a mode of this same editor (Draft/Detail/Grade/Layout), not a separate document —
+  // LayoutView still takes a PatternRecord (its existing, unchanged contract), so synthesize one
+  // from live state the same way "Send to Layout" used to when it opened a new document tab.
+  const layoutOpenedPattern: PatternRecord = openedPattern
+    ? { ...openedPattern, visual: { pieces, grading } }
+    : {
+        id: 'unsaved',
+        type: 'visual',
+        name: 'Untitled',
+        description: '',
+        tags: [],
+        sizes: grading.sizes,
+        thumbnailPath: null,
+        projectPath: null,
+        createdAt: '',
+        updatedAt: '',
+        visual: { pieces, grading },
+      }
 
   return (
     <div className="flex flex-col h-full min-h-0" style={{ gap: 'var(--space-4)' }}>
@@ -2511,7 +4042,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         x={headsUpScreenPos?.x ?? 0}
         y={headsUpScreenPos?.y ?? 0}
         visible={!!lineDraft && !!headsUpScreenPos}
-        placeholder="Length (mm) or length, angle°"
+        placeholder={`Length (${settings.units}) or length, angle°`}
+        units={settings.units}
         onSubmit={commitLineFromHeadsUp}
         onCancel={() => { setLineDraft(null); setHeadsUpScreenPos(null) }}
       />
@@ -2562,6 +4094,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               >
                 Grade
               </button>
+              <button
+                type="button"
+                className="rounded text-xs font-medium shrink-0 focus-outline disabled:opacity-50"
+                style={{
+                  padding: 'var(--space-1) var(--space-2)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: canvasViewMode === 'layout' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+                  color: canvasViewMode === 'layout' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+                }}
+                disabled={!pieces.some((p) => (p.points?.length ?? 0) > 0)}
+                title="Layout mode — arrange pieces on fabric for print/export"
+                onClick={() => setCanvasViewMode('layout')}
+              >
+                Layout
+              </button>
             </span>
             <label className="text-small font-medium">View size</label>
             <select
@@ -2581,8 +4128,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setExportOpen(true)} role="menuitem">Export…</button>
                 <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { const printable = pieces.filter((p) => isPieceVisible(p)); if (!printable.some((p) => p.points.length > 0)) { setMessage('Nothing to print yet.', 3000); return }; setPrintOpen(true); }} role="menuitem">Print…</button>
                 <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { const usable = pieces.filter((p) => isPieceVisible(p)).filter((p) => (p.points?.length ?? 0) >= 3); if (!usable.length) { setMessage('Nothing to preview in 3D yet.', 3000); return }; setPreview3dOpen(true); }} role="menuitem">3D…</button>
-                {openedPattern?.id && (
-                  <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { const layoutRecord = openedPattern && { ...openedPattern, visual: { pieces, grading } }; openDocument({ id: `layout-${openedPattern.id}-${Date.now()}`, type: 'layout', name: `${openedPattern.name ?? 'Pattern'} (layout)`, pattern: layoutRecord ?? openedPattern }); setMessage('Opened in layout view.', 3000); }} role="menuitem">Send to Layout</button>
+                {pieces.some((p) => (p.points?.length ?? 0) > 0) && (
+                  <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setCanvasViewMode('layout')} role="menuitem">Send to Layout</button>
                 )}
               </div>
             </details>
@@ -2697,6 +4244,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           >
             Grade
           </button>
+          <button
+            type="button"
+            className="rounded text-xs font-medium shrink-0 focus-outline disabled:opacity-50"
+            style={{
+              padding: 'var(--space-1) var(--space-2)',
+              borderRadius: 'var(--radius-sm)',
+              background: canvasViewMode === 'layout' ? 'var(--color-accent-subtle)' : 'var(--color-surface-elevated)',
+              color: canvasViewMode === 'layout' ? 'var(--color-accent)' : 'var(--color-text-muted)',
+            }}
+            disabled={!pieces.some((p) => (p.points?.length ?? 0) > 0)}
+            title="Layout mode — arrange pieces on fabric for print/export"
+            onClick={() => setCanvasViewMode('layout')}
+          >
+            Layout
+          </button>
         </span>
         <div className="flex items-center gap-0 border-b-2 border-transparent" style={{ borderColor: 'var(--color-border-subtle)' }} role="toolbar" aria-label="Draft tools">
           {VISUAL_TOOLS_ORDER.map((tool) => {
@@ -2796,21 +4358,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         >
           3D…
         </button>
-        {openedPattern?.id && (
+        {pieces.some((p) => (p.points?.length ?? 0) > 0) && (
           <button
             type="button"
             className="btn-secondary px-4 py-2 text-small"
-            onClick={() => {
-              const layoutRecord = openedPattern && { ...openedPattern, visual: { pieces, grading } }
-              openDocument({
-                id: `layout-${openedPattern.id}-${Date.now()}`,
-                type: 'layout',
-                name: `${openedPattern.name ?? 'Pattern'} (layout)`,
-                pattern: layoutRecord ?? openedPattern,
-              })
-              setMessage('Opened in layout view. Arrange pieces and export or print.', 3000)
-            }}
-            title="Arrange for print — open in Layout view"
+            onClick={() => setCanvasViewMode('layout')}
+            title="Arrange for print — switch to Layout mode"
           >
             Send to Layout
           </button>
@@ -3063,8 +4616,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         </div>
       )}
 
+      {canvasViewMode === 'layout' ? (
+        <LayoutView openedPattern={layoutOpenedPattern} />
+      ) : (
       <div className="flex flex-1 min-h-0" style={{ gap: 'var(--space-4)' }}>
-        <div className="flex-[0_0_70%] min-w-0 min-h-0 flex flex-col overflow-hidden">
+        <div className={inEditorShell ? "flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden" : "flex-[0_0_70%] min-w-0 min-h-0 flex flex-col overflow-hidden"}>
           <CanvasErrorBoundary fallbackTitle="Canvas error">
             <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden relative">
             <div
@@ -3454,23 +5010,39 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               />
             )}
             {gradedPiece.points.map((pt) => (
-              <circle
-                key={pt.id}
-                cx={pt.x}
-                cy={pt.y}
-                r={HANDLE_R}
-                fill={
-                  selectedPointId === pt.id
-                    ? 'var(--color-accent)'
-                    : selectedPointIds.includes(pt.id)
-                      ? 'rgba(14,165,164,0.55)'
-                      : 'var(--color-gray-500)'
-                }
-                stroke={hoveredPointId === pt.id ? 'var(--color-accent)' : 'transparent'}
-                strokeWidth={hoveredPointId === pt.id ? 2.5 : 0}
-                opacity={hoveredPointId === pt.id && selectedPointId !== pt.id && !selectedPointIds.includes(pt.id) ? 1 : undefined}
-                className="cursor-move"
-              />
+              <g key={pt.id}>
+                {sharedRulePointIds.has(pt.id) && (
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={HANDLE_R + 4}
+                    fill="none"
+                    stroke="var(--color-computed)"
+                    strokeWidth={2}
+                    strokeDasharray="3 2"
+                    style={{ pointerEvents: 'none' }}
+                    aria-hidden
+                  >
+                    <title>Shares a grade rule with the selected point</title>
+                  </circle>
+                )}
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={HANDLE_R}
+                  fill={
+                    selectedPointId === pt.id
+                      ? 'var(--color-accent)'
+                      : selectedPointIds.includes(pt.id)
+                        ? 'rgba(14,165,164,0.55)'
+                        : 'var(--color-gray-500)'
+                  }
+                  stroke={hoveredPointId === pt.id ? 'var(--color-accent)' : 'transparent'}
+                  strokeWidth={hoveredPointId === pt.id ? 2.5 : 0}
+                  opacity={hoveredPointId === pt.id && selectedPointId !== pt.id && !selectedPointIds.includes(pt.id) ? 1 : undefined}
+                  className="cursor-move"
+                />
+              </g>
             ))}
             {isEditingBase && selectedPoint && selectedPoint.curve && (activeTool === 'curve' || activeTool === 'select') && (
               <g aria-hidden>
@@ -3560,1495 +5132,34 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           </CanvasErrorBoundary>
         </div>
 
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col panel-chrome overflow-hidden">
-          <div
-            className="flex-1 min-h-0 overflow-auto p-4"
-            style={{ scrollbarGutter: 'stable' }}
-          >
-          <div className="mb-4 panel-chrome p-3">
-            <p className="text-small font-medium mb-2">Selection filter</p>
-            <div className="flex flex-wrap gap-3 text-small">
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={selectionFilter.vertices}
-                  onChange={(e) => setSelectionFilter((f) => ({ ...f, vertices: e.target.checked }))}
-                  aria-label="Select vertices"
-                />
-                Vertices
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={selectionFilter.segments}
-                  onChange={(e) => setSelectionFilter((f) => ({ ...f, segments: e.target.checked }))}
-                  aria-label="Select segments"
-                />
-                Segments
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={selectionFilter.notches}
-                  onChange={(e) => setSelectionFilter((f) => ({ ...f, notches: e.target.checked }))}
-                  aria-label="Select notches"
-                />
-                Notches
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={selectionFilter.internal}
-                  onChange={(e) => setSelectionFilter((f) => ({ ...f, internal: e.target.checked }))}
-                  aria-label="Select internal paths"
-                />
-                Internal only
-              </label>
-            </div>
-          </div>
-          <h3 className="text-panel-title mb-2">Pieces</h3>
-          <ul className="space-y-1 mb-4">
-            {pieces.map((p, idx) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => setActivePieceIndex(idx)}
-                  className="w-full text-left px-2 py-1.5 rounded text-small"
-                  style={{
-                    background: idx === activePieceIndex ? 'var(--color-accent)' : 'transparent',
-                    color: idx === activePieceIndex ? 'white' : 'var(--color-text)',
-                  }}
-                >
-                  {(() => {
-                    const layer = getLayer(p.layerId)
-                    const layerName = layer?.name ?? 'Default'
-                    const hidden = layer ? !layer.visible : false
-                    return (
-                  <div className="flex flex-col leading-tight">
-                    <span className="truncate">{p.name}</span>
-                    <span className="text-xs opacity-80 truncate">
-                      {(p.group ?? '').trim() ? `${p.group} · ` : ''}
-                      {layerName}{hidden ? ' (hidden)' : ''}
-                    </span>
-                  </div>
-                    )
-                  })()}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <div className="flex gap-1 mb-4">
-            <button
-              type="button"
-              onClick={() => {
-                pushSnapshot(pieces, grading)
-                const newPiece = createEmptyPiece(suggestedPieceName(pieces.length))
-                setPieces((prev) => [...prev, newPiece])
-                setActivePieceIndex(pieces.length)
-              }}
-              className="btn-secondary px-2 py-1 text-small"
+        {!inEditorShell && (
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col panel-chrome overflow-hidden">
+            <div
+              className="flex-1 min-h-0 overflow-auto p-4"
+              style={{ scrollbarGutter: 'stable' }}
             >
-              New piece
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!piece) return
-                pushSnapshot(pieces, grading)
-                const copy = createEmptyPiece()
-                copy.name = `${piece.name || 'Piece'} copy`
-                copy.closed = piece.closed
-                copy.seamAllowanceMm = piece.seamAllowanceMm ?? 0
-                copy.grainLine = piece.grainLine ? { from: { ...piece.grainLine.from }, to: { ...piece.grainLine.to } } : null
-                copy.grainLineLocked = Boolean(piece.grainLineLocked)
-                copy.group = piece.group ?? ''
-                copy.appearance = piece.appearance ? { ...piece.appearance } : undefined
-
-                const idMap = new Map<string, string>()
-                copy.points = (piece.points ?? []).map((pt) => {
-                  const id = createPointId()
-                  idMap.set(pt.id, id)
-                  return {
-                    ...pt,
-                    id,
-                    curve: pt.curve ? { in: { ...pt.curve.in }, out: { ...pt.curve.out } } : undefined,
-                  }
-                })
-                copy.notches = (piece.notches ?? []).map((n) => ({
-                  ...n,
-                  id: `notch-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-                  pointId: idMap.get(n.pointId) ?? n.pointId,
-                }))
-
-                setPieces((prev) => {
-                  const next = [...prev]
-                  next.splice(activePieceIndex + 1, 0, copy)
-                  return next
-                })
-                setActivePieceIndex((i) => i + 1)
-                setMessage('Piece duplicated.', 1600)
-              }}
-              className="btn-secondary px-2 py-1 text-small"
-              title="Duplicate active piece"
-            >
-              Duplicate
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmAction('mirror-h')}
-              className="btn-secondary px-2 py-1 text-small"
-              title="Mirror horizontally"
-            >
-              Mirror ↔
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmAction('mirror-v')}
-              className="btn-secondary px-2 py-1 text-small"
-              title="Mirror vertically"
-            >
-              Mirror ↕
-            </button>
-            {pieces.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setConfirmAction('remove-piece')}
-                className="btn-destructive px-2 py-1 text-small"
-              >
-                Remove piece
-              </button>
-            )}
+              {pieceInspectorBody}
+            </div>
+            {pieceInspectorFooter}
           </div>
-
-          <h3 className="text-panel-title mb-2">Pieces</h3>
-          <div className="panel-chrome p-3 mb-4 space-y-2">
-            {pieces.map((p, idx) => (
-              <div key={p.id} className="flex items-center gap-2">
-                <span className="text-small truncate flex-1 min-w-0" title={p.name}>{p.name || `Piece ${idx + 1}`}</span>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => {
-                    setHiddenPieceIds((prev) => {
-                      const next = new Set(prev)
-                      if (next.has(p.id)) next.delete(p.id)
-                      else next.add(p.id)
-                      return next
-                    })
-                  }}
-                  title={hiddenPieceIds.has(p.id) ? 'Show piece' : 'Hide piece'}
-                >
-                  {hiddenPieceIds.has(p.id) ? 'Show' : 'Hide'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  disabled={idx === 0}
-                  onClick={() => {
-                    if (idx === 0) return
-                    pushSnapshot(pieces, grading)
-                    setPieces((prev) => {
-                      const next = [...prev]
-                      const tmp = next[idx - 1]
-                      next[idx - 1] = next[idx]
-                      next[idx] = tmp
-                      return next
-                    })
-                  }}
-                  title="Move up"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  disabled={idx === pieces.length - 1}
-                  onClick={() => {
-                    if (idx >= pieces.length - 1) return
-                    pushSnapshot(pieces, grading)
-                    setPieces((prev) => {
-                      const next = [...prev]
-                      const tmp = next[idx + 1]
-                      next[idx + 1] = next[idx]
-                      next[idx] = tmp
-                      return next
-                    })
-                  }}
-                  title="Move down"
-                >
-                  ↓
-                </button>
-              </div>
-            ))}
-          </div>
-          <h3 className="text-panel-title mb-2">Layers</h3>
-          <div className="panel-chrome p-3 mb-4 space-y-2">
-            {(layers.length ? layers : [{ id: 'layer-default', name: 'Default', visible: true, locked: false }]).map((l, idx) => (
-              <div key={l.id} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={l.name}
-                  onChange={(e) => {
-                    const name = e.target.value
-                    pushSnapshot(pieces, grading)
-                    setLayers((prev) => prev.map((x) => (x.id === l.id ? { ...x, name } : x)))
-                  }}
-                  className="input-base flex-1 px-2 py-1.5 text-small"
-                  aria-label={`Layer name ${idx + 1}`}
-                />
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => {
-                    pushSnapshot(pieces, grading)
-                    setLayers((prev) => prev.map((x) => (x.id === l.id ? { ...x, visible: !x.visible } : x)))
-                  }}
-                  title={l.visible ? 'Hide layer' : 'Show layer'}
-                >
-                  {l.visible ? 'Hide' : 'Show'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => {
-                    pushSnapshot(pieces, grading)
-                    setLayers((prev) => prev.map((x) => (x.id === l.id ? { ...x, locked: !x.locked } : x)))
-                  }}
-                  title={l.locked ? 'Unlock layer' : 'Lock layer'}
-                >
-                  {l.locked ? 'Unlock' : 'Lock'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  disabled={idx === 0}
-                  onClick={() => {
-                    if (idx === 0) return
-                    pushSnapshot(pieces, grading)
-                    setLayers((prev) => {
-                      const next = [...prev]
-                      const tmp = next[idx - 1]
-                      next[idx - 1] = next[idx]
-                      next[idx] = tmp
-                      return next
-                    })
-                  }}
-                  title="Move up"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  disabled={idx === layers.length - 1}
-                  onClick={() => {
-                    if (idx >= layers.length - 1) return
-                    pushSnapshot(pieces, grading)
-                    setLayers((prev) => {
-                      const next = [...prev]
-                      const tmp = next[idx + 1]
-                      next[idx + 1] = next[idx]
-                      next[idx] = tmp
-                      return next
-                    })
-                  }}
-                  title="Move down"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  className="btn-destructive px-2 py-1 text-small"
-                  disabled={l.id === 'layer-default'}
-                  onClick={() => {
-                    if (l.id === 'layer-default') return
-                    pushSnapshot(pieces, grading)
-                    setPieces((prev) => prev.map((p) => (p.layerId === l.id ? { ...p, layerId: 'layer-default' } : p)))
-                    setLayers((prev) => prev.filter((x) => x.id !== l.id))
-                  }}
-                  title="Remove layer"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-            <div className="flex items-center justify-between gap-2 pt-2 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <button
-                type="button"
-                className="btn-secondary px-3 py-2 text-small"
-                onClick={() => {
-                  const id = `layer-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-                  pushSnapshot(pieces, grading)
-                  setLayers((prev) => [...prev, { id, name: `Layer ${prev.length + 1}`, visible: true, locked: false }])
-                }}
-              >
-                Add layer
-              </button>
-              <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                Hidden layers are excluded from export/print.
-              </span>
-            </div>
-          </div>
-
-          <div className="panel-chrome p-3 mb-4 space-y-2">
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Piece name</span>
-              <input
-                type="text"
-                value={piece.name ?? ''}
-                onChange={(e) => setPiece((p) => ({ ...p, name: e.target.value }))}
-                className="input-base w-full px-2 py-1.5 text-small"
-                placeholder="e.g. Front"
-                aria-label="Piece name"
-              />
-            </label>
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Group</span>
-              <input
-                type="text"
-                value={piece.group ?? ''}
-                onChange={(e) => setPiece((p) => ({ ...p, group: e.target.value }))}
-                className="input-base w-full px-2 py-1.5 text-small"
-                placeholder="e.g. Bodice"
-                aria-label="Piece group"
-              />
-            </label>
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Layer</span>
-              <select
-                value={piece.layerId ?? 'layer-default'}
-                onChange={(e) => {
-                  const id = e.target.value
-                  pushSnapshot(pieces, grading)
-                  setPiece((p) => ({ ...p, layerId: id }))
-                }}
-                className="input-base w-full px-2 py-1.5 text-small"
-                aria-label="Piece layer"
-              >
-                {layers.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              Groups help organize multi-piece patterns (shown in the piece list and exports).
-            </p>
-            <div className="flex flex-wrap items-center gap-1 pt-1">
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                onClick={() => rotateActivePiece(-90)}
-                disabled={!isEditingBase}
-                title="Rotate piece -90°"
-              >
-                ⟲ 90°
-              </button>
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                onClick={() => rotateActivePiece(90)}
-                disabled={!isEditingBase}
-                title="Rotate piece +90°"
-              >
-                ⟳ 90°
-              </button>
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                onClick={() => rotateActivePiece(180)}
-                disabled={!isEditingBase}
-                title="Rotate piece 180°"
-              >
-                180°
-              </button>
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                onClick={() => flipActivePiece('h')}
-                disabled={!isEditingBase}
-                title="Flip piece horizontally"
-              >
-                Flip ↔
-              </button>
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                onClick={() => flipActivePiece('v')}
-                disabled={!isEditingBase}
-                title="Flip piece vertically"
-              >
-                Flip ↕
-              </button>
-            </div>
-            {isEditingBase && piece.points.length > 0 && (
-              <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Stretch reduction</span>
-                <select
-                  className="input-base px-2 py-1 text-small"
-                  value={stretchAxis}
-                  onChange={(e) => setStretchAxis(e.target.value as 'H' | 'V')}
-                  aria-label="Axis"
-                >
-                  <option value="H">Horizontal</option>
-                  <option value="V">Vertical</option>
-                </select>
-                <input
-                  type="number"
-                  min={0.01}
-                  max={1}
-                  step={0.05}
-                  value={stretchFactor}
-                  onChange={(e) => setStretchFactor(e.target.value)}
-                  className="input-base w-16 px-2 py-1 text-small font-mono"
-                  aria-label="Scale factor (e.g. 0.95 = 5% reduction)"
-                />
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => {
-                    const f = Number(stretchFactor)
-                    if (!Number.isFinite(f) || f <= 0 || f > 1) return
-                    pushSnapshot(pieces, grading)
-                    setPiece((p) => scalePieceAlongAxis(p, stretchAxis, f))
-                    setMessage(`${stretchAxis === 'H' ? 'Horizontal' : 'Vertical'} stretch ${((1 - f) * 100).toFixed(0)}% applied.`, 2000)
-                  }}
-                >
-                  Apply
-                </button>
-              </div>
-            )}
-            {piece.points.length >= 2 && (
-              <label className="flex items-center gap-2 mt-3 text-small cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={piece.closed}
-                  onChange={(e) => {
-                    pushSnapshot(pieces, grading)
-                    setPiece((p) => ({ ...p, closed: e.target.checked }))
-                    setMessage(e.target.checked ? 'Path closed.' : 'Path opened.', 1200)
-                  }}
-                  className="rounded"
-                  aria-label="Close path"
-                />
-                <span style={{ color: 'var(--color-text-muted)' }}>Close path</span>
-              </label>
-            )}
-          </div>
-          <h3 className="text-panel-title mb-2">Material</h3>
-          <div className="panel-chrome p-3 mb-4 space-y-2">
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Fabric</span>
-              <select
-                value={selectedFabricId}
-                onChange={(e) => {
-                  const id = e.target.value
-                  if (!id) return
-                  const fabric = fabrics.find((f) => f.id === id)
-                  if (!fabric) return
-                  setPiece((p) => ({
-                    ...p,
-                    appearance: {
-                      ...(p.appearance ?? {}),
-                      material: fabric.name,
-                      color: fabric.color,
-                      texture: (fabric.texture ?? 'solid') as TextureType,
-                    },
-                  }))
-                }}
-                className="input-base w-full px-2 py-1.5 text-small"
-                aria-label="Fabric"
-              >
-                <option value="">Custom</option>
-                {fabrics.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-              {fabricsError && (
-                <div className="text-xs mt-1" style={{ color: 'var(--color-error)' }}>
-                  {fabricsError}
-                </div>
-              )}
-            </label>
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Type</span>
-              <input
-                type="text"
-                value={piece.appearance?.material ?? ''}
-                onChange={(e) => setPiece((p) => ({ ...p, appearance: { ...(p.appearance ?? {}), material: e.target.value } }))}
-                className="input-base w-full px-2 py-1.5 text-small"
-                placeholder="e.g. Cotton"
-              />
-            </label>
-            <div className="flex items-center gap-2">
-              <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Color</span>
-                <input
-                  type="color"
-                  value={piece.appearance?.color ?? '#ffffff'}
-                  onChange={(e) => setPiece((p) => ({ ...p, appearance: { ...(p.appearance ?? {}), color: e.target.value } }))}
-                  className="h-9 w-14 p-1 rounded"
-                  aria-label="Material color"
-                />
-              </label>
-              <label className="block text-small flex-1">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Texture</span>
-                <select
-                  value={piece.appearance?.texture ?? 'none'}
-                  onChange={(e) =>
-                    setPiece((p) => ({
-                      ...p,
-                      appearance: { ...(p.appearance ?? {}), texture: e.target.value as TextureType },
-                    }))
-                  }
-                  className="input-base w-full px-2 py-1.5 text-small"
-                  aria-label="Texture"
-                >
-                  <option value="none">None</option>
-                  <option value="solid">Solid fill</option>
-                  <option value="diagonal">Diagonal</option>
-                  <option value="dots">Dots</option>
-                </select>
-              </label>
-            </div>
-            <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              Applied per-piece in the editor (visual preview).
-            </p>
-          </div>
-          <h3 className="text-panel-title mb-2">Properties</h3>
-          <div className="mb-4 panel-chrome p-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <p className="text-small font-medium">Annotations</p>
-              <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{annotations.length}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                onClick={() => setActiveTool('annotate')}
-                title="Annotate (T)"
-              >
-                Add text…
-              </button>
-              <button
-                type="button"
-                className="text-xs hover:underline"
-                style={{ color: 'var(--color-error)' }}
-                disabled={annotations.length === 0}
-                onClick={() => {
-                  pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
-                  setAnnotations([])
-                  setMessage('Annotations cleared.', 1400)
-                }}
-              >
-                Clear
-              </button>
-            </div>
-            {annotations.length > 0 && (
-              <ul className="mt-2 space-y-1">
-                {annotations.slice(0, 8).map((a) => (
-                  <li key={a.id} className="flex items-center justify-between gap-2">
-                    <span className="text-xs truncate" title={a.kind === 'text' ? a.text : (a.text ?? 'Arrow')}>
-                      {a.kind === 'text' ? a.text : (a.text ?? 'Arrow')}
-                    </span>
-                    <button
-                      type="button"
-                      className="text-xs hover:underline"
-                      style={{ color: 'var(--color-error)' }}
-                      onClick={() => {
-                        pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
-                        setAnnotations((prev) => prev.filter((x) => x.id !== a.id))
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {annotations.length > 8 && (
-              <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-                Showing first 8.
-              </p>
-            )}
-          </div>
-          <div className="mb-4 panel-chrome p-3">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <p className="text-small font-medium">Seams (experimental)</p>
-              <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{seams.length}</span>
-            </div>
-            <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
-              Define segment-to-segment “stitches” between pieces, then preview in 3D.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                disabled={!selectedSegment}
-                onClick={() => {
-                  if (!selectedSegment) return
-                  setSeamDraft({ pieceId: piece.id, segmentIndex: selectedSegment.index })
-                  setMessage('Seam started. Switch piece/segment, then click Complete.', 2200)
-                }}
-                title="Start seam from selected segment"
-              >
-                Start
-              </button>
-              <button
-                type="button"
-                className="btn-secondary px-2 py-1 text-small"
-                disabled={!seamDraft || !selectedSegment}
-                onClick={() => {
-                  if (!seamDraft || !selectedSegment) return
-                  const b = { pieceId: piece.id, segmentIndex: selectedSegment.index }
-                  if (seamDraft.pieceId === b.pieceId && seamDraft.segmentIndex === b.segmentIndex) return
-                  pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
-                  setSeams((prev) => [...prev, { id: createSeamId(), a: seamDraft, b, reversed: seamReversed }])
-                  setSeamDraft(null)
-                  setMessage('Seam added.', 1600)
-                }}
-                title="Complete seam to selected segment"
-              >
-                Complete
-              </button>
-              <label className="flex items-center gap-2 text-small">
-                <input
-                  type="checkbox"
-                  checked={seamReversed}
-                  onChange={(e) => setSeamReversed(e.target.checked)}
-                  aria-label="Reverse seam direction"
-                />
-                Reverse
-              </label>
-              <button
-                type="button"
-                className="text-xs hover:underline"
-                style={{ color: 'var(--color-error)' }}
-                disabled={!seamDraft}
-                onClick={() => setSeamDraft(null)}
-              >
-                Cancel
-              </button>
-            </div>
-            {seamDraft && (
-              <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-                Draft: {seamDraft.pieceId} seg {seamDraft.segmentIndex}
-              </p>
-            )}
-            {seams.length > 0 && (
-              <ul className="mt-2 space-y-1">
-                {seams.slice(0, 8).map((s) => (
-                  <li key={s.id} className="flex items-center justify-between gap-2">
-                    <span className="text-xs truncate" title={`${s.a.pieceId}:${s.a.segmentIndex} ↔ ${s.b.pieceId}:${s.b.segmentIndex}`}>
-                      {s.a.segmentIndex} ↔ {s.b.segmentIndex} {s.reversed ? '(rev)' : ''}
-                    </span>
-                    <button
-                      type="button"
-                      className="text-xs hover:underline"
-                      style={{ color: 'var(--color-error)' }}
-                      onClick={() => {
-                        pushSnapshotInternal(pieces, { grading, layers, annotations, seams })
-                        setSeams((prev) => prev.filter((x) => x.id !== s.id))
-                        if (seamDraft?.pieceId === s.a.pieceId && seamDraft.segmentIndex === s.a.segmentIndex) {
-                          setSeamDraft(null)
-                        }
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="mb-4 panel-chrome p-3">
-            <p className="text-small font-medium mb-2">Construction</p>
-            <div className="flex items-center gap-2">
-              <label className="text-small flex-1">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Seam allowance</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={(piece.seamAllowanceMm ?? 0) > 0}
-                    onChange={(e) => {
-                      pushSnapshot(pieces, grading)
-                      const next = e.target.checked ? Math.max(10, Number(piece.seamAllowanceMm ?? 0) || 10) : 0
-                      setPiece((p) => ({ ...p, seamAllowanceMm: next }))
-                    }}
-                    aria-label="Enable seam allowance"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    max={200}
-                    step={1}
-                    value={Math.max(0, Number(piece.seamAllowanceMm ?? 0) || 0)}
-                    disabled={!((piece.seamAllowanceMm ?? 0) > 0)}
-                    onChange={(e) => {
-                      const v = Math.max(0, Number(e.target.value) || 0)
-                      pushSnapshot(pieces, grading)
-                      setPiece((p) => ({ ...p, seamAllowanceMm: v }))
-                    }}
-                    className="input-base w-24 px-2 py-1 text-small font-mono"
-                    aria-label={`Seam allowance in ${settings.units}`}
-                  />
-                  <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
-                </div>
-              </label>
-            </div>
-            <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-              The red dashed outline is exported/printed as an offset. For complex shapes, verify before cutting.
-            </p>
-            <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <label className="flex items-center gap-2 text-small">
-                <input
-                  type="checkbox"
-                  checked={Boolean(piece.grainLineLocked)}
-                  onChange={(e) => {
-                    pushSnapshot(pieces, grading)
-                    setPiece((p) => ({ ...p, grainLineLocked: e.target.checked }))
-                  }}
-                  aria-label="Lock grainline"
-                />
-                Lock grainline
-              </label>
-              <div className="flex flex-wrap items-center gap-2 mt-2">
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => {
-                    pushSnapshot(pieces, grading)
-                    setPiece((p) => ({ ...p, grainLine: null }))
-                    setGrainlineDraft(null)
-                    grainlineDragRef.current = null
-                    setMessage('Grainline cleared.', 1500)
-                  }}
-                  disabled={!piece.grainLine && !grainlineDraft}
-                >
-                  Clear grainline
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => setActiveTool('grainline')}
-                  title="Grainline (G)"
-                >
-                  Set grainline
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  onClick={() => setActiveTool('notch')}
-                  title="Notch (N)"
-                >
-                  Add notch
-                </button>
-              </div>
-              <div className="flex items-center justify-between mt-2">
-                <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  Notches: {(piece.notches ?? []).length}
-                </span>
-                <button
-                  type="button"
-                  className="text-xs hover:underline"
-                  style={{ color: 'var(--color-error)' }}
-                  disabled={!selectedNotchId}
-                  onClick={() => {
-                    if (!selectedNotchId) return
-                    pushSnapshot(pieces, grading)
-                    setPiece((p) => ({ ...p, notches: (p.notches ?? []).filter((n) => n.id !== selectedNotchId) }))
-                    setSelectedNotchId(null)
-                    setMessage('Notch removed.', 1200)
-                  }}
-                >
-                  Remove selected notch
-                </button>
-              </div>
-              <div className="flex items-center justify-between mt-2">
-                <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  Darts: {(piece.darts ?? []).length}
-                </span>
-                <button
-                  type="button"
-                  className="text-xs hover:underline"
-                  style={{ color: 'var(--color-error)' }}
-                  disabled={!selectedDartId}
-                  onClick={() => {
-                    if (!selectedDartId) return
-                    pushSnapshot(pieces, grading)
-                    setPiece((p) => ({ ...p, darts: (p.darts ?? []).filter((d) => d.id !== selectedDartId) }))
-                    setSelectedDartId(null)
-                    setMessage('Dart removed.', 1200)
-                  }}
-                >
-                  Remove selected dart
-                </button>
-              </div>
-              {selectedSegment != null && (
-                <>
-                  <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                    <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Seam allowance (this edge)</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      value={piece.segmentSeamAllowances?.[selectedSegment.index] ?? ''}
-                      onChange={(e) => {
-                        const v = e.target.value === '' ? undefined : Number(e.target.value)
-                        pushSnapshot(pieces, grading)
-                        setPiece((p) => ({
-                          ...p,
-                          segmentSeamAllowances:
-                            v != null && Number.isFinite(v)
-                              ? { ...(p.segmentSeamAllowances ?? {}), [selectedSegment.index]: v }
-                              : (() => {
-                                  const next = { ...(p.segmentSeamAllowances ?? {}) }
-                                  delete next[selectedSegment.index]
-                                  return Object.keys(next).length ? next : undefined
-                                })(),
-                        }))
-                      }}
-                      placeholder={String(piece.seamAllowanceMm ?? 0)}
-                      className="input-base w-20 px-2 py-1 text-small font-mono"
-                      aria-label="Seam allowance for this segment (mm)"
-                    />
-                    <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
-                  </div>
-                  <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                    <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>Add notch at distance</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step={1}
-                      value={notchAtDistanceMm}
-                      onChange={(e) => setNotchAtDistanceMm(e.target.value)}
-                      className="input-base w-20 px-2 py-1 text-small font-mono"
-                      placeholder="mm"
-                      aria-label="Distance along segment (mm)"
-                    />
-                    <button
-                      type="button"
-                      className="btn-secondary px-2 py-1 text-small"
-                      onClick={() => {
-                        const mm = Number(notchAtDistanceMm)
-                        if (!Number.isFinite(mm) || mm < 0 || selectedSegment == null) return
-                        const t = arcLengthToT(piece, selectedSegment.index, mm)
-                        const a0 = piece.points[selectedSegment.index]
-                        const id = `notch-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-                        pushSnapshot(pieces, grading)
-                        setPiece((p) => ({
-                          ...p,
-                          notches: [...(p.notches ?? []), { id, pointId: a0.id, t, side: 'left', type: 'v', depthMm: 5 }],
-                        }))
-                        setNotchAtDistanceMm('')
-                        setMessage('Notch added.', 1200)
-                      }}
-                    >
-                      Add
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-          {activeTool === 'measure' && (
-            <div className="mb-4 panel-chrome p-3">
-              <p className="text-small font-medium mb-2">Measure</p>
-              <label className="flex items-center gap-2 text-small mb-2">
-                <input
-                  type="checkbox"
-                  checked={measureChainMode}
-                  onChange={(e) => {
-                    setMeasureChainMode(e.target.checked)
-                    if (!e.target.checked) setMeasureChainIds([])
-                  }}
-                  aria-label="Chain measure mode"
-                />
-                Chain (click points along path for seam length)
-              </label>
-              {measureChainMode && measureChainIds.length >= 2 && (
-                <div className="flex items-center gap-2">
-                  <span className="text-small font-mono">
-                    Seam length: {pathLengthThroughPointIds(gradedPiece, measureChainIds).toFixed(2)} mm
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-secondary px-2 py-1 text-small"
-                    onClick={() => setMeasureChainIds([])}
-                  >
-                    Clear chain
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          {selectedSegmentIndices.length === 2 && isEditingBase && gradedPiece && (() => {
-            const [i, j] = selectedSegmentIndices
-            const lenA = getSegmentLengthMm(gradedPiece, i)
-            const lenB = getSegmentLengthMm(gradedPiece, j)
-            const diff = Math.abs(lenA - lenB)
-            return (
-              <div className="mb-4 panel-chrome p-3">
-                <p className="text-small font-medium mb-2">Curve length comparison</p>
-                <p className="text-xs font-mono mb-1">Segment {i + 1}: {lenA.toFixed(2)} mm</p>
-                <p className="text-xs font-mono mb-1">Segment {j + 1}: {lenB.toFixed(2)} mm</p>
-                <p className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                  Difference: {diff.toFixed(2)} mm
-                </p>
-              </div>
-            )
-          })()}
-          {selectedSegmentIndices.length >= 1 && isEditingBase && (
-            <div className="mb-4 panel-chrome p-3">
-              <p className="text-small font-medium mb-2">Batch adjust</p>
-              <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
-                {selectedSegmentIndices.length} segment(s) selected (Shift+click to add/remove).
-              </p>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={0.1}
-                  step={1}
-                  value={batchLengthMm}
-                  onChange={(e) => setBatchLengthMm(e.target.value)}
-                  className="input-base w-24 px-2 py-1 text-small font-mono"
-                  placeholder="mm"
-                  aria-label="Target length (mm)"
-                />
-                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
-                <button
-                  type="button"
-                  className="btn-primary px-3 py-1.5 text-small"
-                  onClick={applyBatchLength}
-                >
-                  Set all to length
-                </button>
-              </div>
-            </div>
-          )}
-          {selectedDimSeg != null && isEditingBase && (
-            <div className="mb-4 panel-chrome p-3">
-              <p className="text-small font-medium mb-2">Dimension</p>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  value={dimValue}
-                  onChange={(e) => setDimValue(e.target.value)}
-                  className="input-base w-24 px-2 py-1 text-small font-mono"
-                  aria-label={`Segment length in ${settings.units}`}
-                />
-                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
-                <button
-                  type="button"
-                  className="btn-primary px-3 py-1.5 text-small"
-                  onClick={applyDim}
-                >
-                  Apply
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-3 py-1.5 text-small"
-                  onClick={() => setSelectedDimSeg(null)}
-                >
-                  Done
-                </button>
-              </div>
-              <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-                Sets the straight-line distance by moving the segment’s end point.
-              </p>
-            </div>
-          )}
-          {selectedPoint && (
-            <div className="mb-3">
-              <p className="text-small mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                Point {selectedPoint.id.slice(0, 8)}…
-              </p>
-              {selectedPoint.curve ? (
-                <button
-                  type="button"
-                  onClick={() => { pushSnapshot(pieces, grading); setPointCurve(selectedPoint.id, undefined); }}
-                  className="btn-secondary px-2 py-1 text-small"
-                >
-                  Straighten
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    pushSnapshot(pieces, grading)
-                    setPointCurve(selectedPoint.id, {
-                      in: { x: selectedPoint.x, y: selectedPoint.y },
-                      out: { x: selectedPoint.x, y: selectedPoint.y },
-                    })
-                  }}
-                  className="btn-secondary px-2 py-1 text-small"
-                >
-                  Add curve
-                </button>
-              )}
-            </div>
-          )}
-          <h3 className="text-panel-title mb-2">Grading</h3>
-          <p className="text-small mb-2" style={{ color: 'var(--color-text-muted)' }}>
-            Base size: {grading.baseSize}. Select a point and set dx/dy for other sizes.
-          </p>
-          {grading.sizes.length >= 2 && (
-            <div className="panel-chrome p-3 mb-3">
-              <h4 className="text-small font-medium mb-2">Interpolate between sizes</h4>
-              <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
-                Blend two graded sizes and apply to base piece. t=0 → size A, t=1 → size B.
-              </p>
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <select
-                  className="input-base px-2 py-1.5 text-small"
-                  value={blendSizeA}
-                  onChange={(e) => setBlendSizeA(e.target.value)}
-                  aria-label="Size A"
-                >
-                  <option value="">Size A</option>
-                  {grading.sizes.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                <select
-                  className="input-base px-2 py-1.5 text-small"
-                  value={blendSizeB}
-                  onChange={(e) => setBlendSizeB(e.target.value)}
-                  aria-label="Size B"
-                >
-                  <option value="">Size B</option>
-                  {grading.sizes.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-                <label className="flex items-center gap-1.5 text-small">
-                  <span style={{ color: 'var(--color-text-muted)' }}>t</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={blendT}
-                    onChange={(e) => setBlendT(Number(e.target.value))}
-                    className="w-20"
-                  />
-                  <span className="font-mono w-8">{blendT.toFixed(2)}</span>
-                </label>
-              </div>
-              <button
-                type="button"
-                className="btn-secondary px-3 py-1.5 text-small"
-                disabled={!blendSizeA || !blendSizeB || blendSizeA === blendSizeB}
-                onClick={() => {
-                  if (!blendSizeA || !blendSizeB || blendSizeA === blendSizeB) return
-                  const pa = applyGradingToPiece(piece, grading, blendSizeA)
-                  const pb = applyGradingToPiece(piece, grading, blendSizeB)
-                  const blended = blendPieces(pa, pb, blendT)
-                  pushSnapshot(pieces, grading)
-                  setPiece((p) => ({ ...p, points: blended.points }))
-                  setMessage('Blend applied to base piece.', 2000)
-                }}
-              >
-                Apply blend to base
-              </button>
-            </div>
-          )}
-          {selectedPoint && (
-            <div className="space-y-2">
-              <p className="text-small font-medium">Point {selectedPoint.id.slice(0, 8)}…</p>
-              {grading.sizes
-                .filter((s) => s !== grading.baseSize)
-                .map((sizeName) => {
-                  const d = grading.deltas[sizeName]?.[selectedPoint.id] ?? { dx: 0, dy: 0 }
-                  const rule = computeBoundRulesDeltaMm(grading, selectedPoint.id, sizeName)
-                  const total = { dx: rule.dx + d.dx, dy: rule.dy + d.dy }
-                  return (
-                    <div key={sizeName} className="flex flex-col gap-1">
-                      <div className="flex items-center gap-2 text-small">
-                        <span className="w-6">{sizeName}</span>
-                        <input
-                          type="number"
-                          placeholder="dx"
-                          value={d.dx}
-                          onChange={(e) =>
-                            setPointGrading(sizeName, selectedPoint.id, Number(e.target.value) || 0, d.dy)
-                          }
-                          className="input-base w-14 px-2 py-1 text-small font-mono"
-                          title={`Manual dx (${settings.units})`}
-                        />
-                        <input
-                          type="number"
-                          placeholder="dy"
-                          value={d.dy}
-                          onChange={(e) =>
-                            setPointGrading(sizeName, selectedPoint.id, d.dx, Number(e.target.value) || 0)
-                          }
-                          className="input-base w-14 px-2 py-1 text-small font-mono"
-                          title="Manual dy (mm)"
-                        />
-                        <span className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }} title="Rules + manual">
-                          = {total.dx.toFixed(1)},{total.dy.toFixed(1)}
-                        </span>
-                      </div>
-                      {(Math.abs(rule.dx) > 1e-6 || Math.abs(rule.dy) > 1e-6) && (
-                        <div className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                          rules: {rule.dx.toFixed(1)},{rule.dy.toFixed(1)}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-            </div>
-          )}
-
-          <div className="mt-4 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
-            <h4 className="text-small font-medium mb-2">Grade table</h4>
-            <GradeTable
-              piece={piece}
-              grading={grading}
-              onSetPointGrading={setPointGrading}
-              units={settings.units}
-            />
-          </div>
-          <div className="mt-4 border-t pt-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
-            <h4 className="text-small font-medium mb-2">Grade rules</h4>
-            <p className="text-xs mb-2" style={{ color: 'var(--color-text-muted)' }}>
-              Rules compute dx/dy per size step. Variables: <span className="font-mono">step</span>, <span className="font-mono">absStep</span>, <span className="font-mono">sign</span>.
-            </p>
-
-            {(grading.rules ?? []).length === 0 ? (
-              <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                No rules yet.
-              </div>
-            ) : (
-              <ul className="space-y-2 mb-3">
-                {(grading.rules ?? []).map((r) => (
-                  <li key={r.id} className="panel-chrome p-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-small font-medium truncate">{r.name}</div>
-                        <div className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                          dx: {r.dxExpr || '0'} · dy: {r.dyExpr || '0'}
-                          {r.stepThreshold != null && ((r.dxExprAbove ?? '').trim() || (r.dyExprAbove ?? '').trim()) ? (
-                            <span className="block mt-0.5" style={{ color: 'var(--color-accent)' }}>+ above step {r.stepThreshold}</span>
-                          ) : null}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="text-xs hover:underline"
-                        style={{ color: 'var(--color-error)' }}
-                        onClick={() => {
-                          pushSnapshot(pieces, grading)
-                          setGrading((g) => {
-                            const nextRules = (g.rules ?? []).filter((x) => x.id !== r.id)
-                            const nextBindings: Record<string, string[]> = {}
-                            for (const [pid, ids] of Object.entries(g.bindings ?? {})) {
-                              const filtered = (ids ?? []).filter((id) => id !== r.id)
-                              if (filtered.length) nextBindings[pid] = filtered
-                            }
-                            return { ...g, rules: nextRules, bindings: nextBindings }
-                          })
-                          if (assignRuleId === r.id) setAssignRuleId('')
-                        }}
-                        title="Remove rule"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="grid grid-cols-1 gap-2 mb-3">
-              <input
-                className="input-base px-3 py-2 text-small"
-                placeholder="Rule name (e.g. Shoulder width)"
-                value={newRuleName}
-                onChange={(e) => setNewRuleName(e.target.value)}
-              />
-              <label className="text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Preset</span>
-                <select
-                  className="input-base px-3 py-2 text-small w-full"
-                  value={gradeRulePreset}
-                  onChange={(e) => {
-                    const v = e.target.value as 'custom' | 'linear' | 'quadratic'
-                    setGradeRulePreset(v)
-                    if (v === 'linear') {
-                      setNewRuleDx('step * 4')
-                      setNewRuleDy('0')
-                    } else if (v === 'quadratic') {
-                      setNewRuleDx('sign * 4 * step * step')
-                      setNewRuleDy('0')
-                    }
-                  }}
-                  aria-label="Grade rule preset"
-                >
-                  <option value="custom">Custom</option>
-                  <option value="linear">Linear (e.g. step * 4)</option>
-                  <option value="quadratic">Quadratic (e.g. sign * 4 * step²)</option>
-                </select>
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  className="input-base px-3 py-2 text-small font-mono"
-                  placeholder="dx expr (e.g. 4*step)"
-                  value={newRuleDx}
-                  onChange={(e) => { setNewRuleDx(e.target.value); setGradeRulePreset('custom'); }}
-                />
-                <input
-                  className="input-base px-3 py-2 text-small font-mono"
-                  placeholder="dy expr (e.g. 0)"
-                  value={newRuleDy}
-                  onChange={(e) => { setNewRuleDy(e.target.value); setGradeRulePreset('custom'); }}
-                />
-              </div>
-              <div className="text-xs mb-1" style={{ color: 'var(--color-text-muted)' }}>Plus-size: use larger increments above a step</div>
-              <div className="grid grid-cols-3 gap-2 mb-2">
-                <input
-                  type="number"
-                  className="input-base px-3 py-2 text-small"
-                  placeholder="Above step"
-                  value={newRuleStepThreshold}
-                  onChange={(e) => setNewRuleStepThreshold(e.target.value)}
-                  title="When step > this value, dx/dy above are used"
-                />
-                <input
-                  className="input-base px-3 py-2 text-small font-mono"
-                  placeholder="dx above"
-                  value={newRuleDxAbove}
-                  onChange={(e) => setNewRuleDxAbove(e.target.value)}
-                />
-                <input
-                  className="input-base px-3 py-2 text-small font-mono"
-                  placeholder="dy above"
-                  value={newRuleDyAbove}
-                  onChange={(e) => setNewRuleDyAbove(e.target.value)}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn-secondary px-3 py-2 text-small"
-                onClick={() => {
-                  const name = newRuleName.trim()
-                  if (!name) return
-                  const stepThreshold = newRuleStepThreshold.trim() ? Math.max(0, parseInt(newRuleStepThreshold, 10) || 0) : undefined
-                  const dxAbove = newRuleDxAbove.trim() || undefined
-                  const dyAbove = newRuleDyAbove.trim() || undefined
-                  const rule = {
-                    id: createGradeRuleId(),
-                    name,
-                    dxExpr: newRuleDx.trim(),
-                    dyExpr: newRuleDy.trim(),
-                    ...(stepThreshold != null && (dxAbove ?? dyAbove) ? { stepThreshold, dxExprAbove: dxAbove, dyExprAbove: dyAbove } : {}),
-                  }
-                  pushSnapshot(pieces, grading)
-                  setGrading((g) => ({ ...g, rules: [...(g.rules ?? []), rule], bindings: g.bindings ?? {} }))
-                  setNewRuleName('')
-                  setNewRuleDx('')
-                  setNewRuleDy('')
-                  setNewRuleStepThreshold('')
-                  setNewRuleDxAbove('')
-                  setNewRuleDyAbove('')
-                  setAssignRuleId(rule.id)
-                }}
-              >
-                Add rule
-              </button>
-            </div>
-
-            {selectedPoint ? (
-              <div className="panel-chrome p-3">
-                <div className="text-small font-medium mb-2">Bind rules to selected point</div>
-                <div className="flex items-center gap-2 mb-2">
-                  <select
-                    className="input-base px-2 py-2 text-small flex-1"
-                    value={assignRuleId}
-                    onChange={(e) => setAssignRuleId(e.target.value)}
-                    aria-label="Rule to assign"
-                  >
-                    <option value="">Select a rule…</option>
-                    {(grading.rules ?? []).map((r) => (
-                      <option key={r.id} value={r.id}>{r.name}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="btn-primary px-3 py-2 text-small"
-                    disabled={!assignRuleId}
-                    onClick={() => {
-                      if (!assignRuleId) return
-                      pushSnapshot(pieces, grading)
-                      setGrading((g) => {
-                        const pid = selectedPoint.id
-                        const existing = getBoundRuleIds(g, pid)
-                        if (existing.includes(assignRuleId)) return g
-                        return { ...g, bindings: { ...(g.bindings ?? {}), [pid]: [...existing, assignRuleId] } }
-                      })
-                    }}
-                  >
-                    Bind
-                  </button>
-                </div>
-                {(() => {
-                  const bound = getBoundRuleIds(grading, selectedPoint.id)
-                  if (!bound.length) {
-                    return (
-                      <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                        No bound rules for this point.
-                      </div>
-                    )
-                  }
-                  const rulesById = new Map((grading.rules ?? []).map((r) => [r.id, r]))
-                  return (
-                    <ul className="space-y-1">
-                      {bound.map((id) => (
-                        <li key={id} className="flex items-center justify-between gap-2">
-                          <span className="text-xs truncate">{rulesById.get(id)?.name ?? id}</span>
-                          <button
-                            type="button"
-                            className="text-xs hover:underline"
-                            style={{ color: 'var(--color-error)' }}
-                            onClick={() => {
-                              pushSnapshot(pieces, grading)
-                              setGrading((g) => {
-                                const pid = selectedPoint.id
-                                const next = getBoundRuleIds(g, pid).filter((x) => x !== id)
-                                const nextBindings = { ...(g.bindings ?? {}) }
-                                if (next.length) nextBindings[pid] = next
-                                else delete nextBindings[pid]
-                                return { ...g, bindings: nextBindings }
-                              })
-                            }}
-                          >
-                            Unbind
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )
-                })()}
-              </div>
-            ) : (
-              <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                Select a point to bind rules.
-              </div>
-            )}
-          </div>
-        </div>
-          <div className="panel-chrome p-4 shrink-0 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="text-panel-title">Save to repository</h3>
-              {canSave && (
-                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                  Unsaved changes
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                placeholder={openedPattern?.name ?? 'Pattern name'}
-                id="visual-pattern-name"
-                className="input-base px-3 py-2 text-small w-56"
-              />
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const res = await saveToRepository()
-                    const msg = (res as { message?: string } | void)?.message
-                    setMessage(msg ?? 'Saved.', 2200)
-                  } catch (e) {
-                    setSaveError(e instanceof Error ? e.message : 'Save failed')
-                  }
-                }}
-                className="btn-primary px-4 py-2 text-small"
-              >
-                {openedPattern?.id ? 'Update in repository' : 'Save to repository'}
-              </button>
-            </div>
-            {saveError && (
-              <p className="text-small mt-2" style={{ color: 'var(--color-error)' }}>{saveError}</p>
-            )}
-          </div>
-        </div>
+        )}
+        {inEditorShell && pieceSlot && createPortal(
+          <>
+            {pieceInspectorBody}
+            {pieceInspectorFooter}
+          </>,
+          pieceSlot
+        )}
       </div>
+      )}
       <ConfirmDialog
         open={confirmAction !== null}
-        title={
-          confirmAction === 'remove-piece'
-            ? 'Remove piece'
-            : confirmAction === 'mirror-h'
-              ? 'Mirror horizontally'
-              : 'Mirror vertically'
-        }
-        message={
-          confirmAction === 'remove-piece'
-            ? 'Remove this piece? This cannot be undone.'
-            : confirmAction === 'mirror-h'
-              ? 'Mirror this piece horizontally?'
-              : 'Mirror this piece vertically?'
-        }
-        confirmLabel={confirmAction === 'remove-piece' ? 'Remove' : 'Mirror'}
+        title="Remove piece"
+        message="Remove this piece? This cannot be undone."
+        confirmLabel="Remove"
         variant="destructive"
         onConfirm={() => {
-          if (confirmAction === 'mirror-h' && piece) {
-            pushSnapshot(pieces, grading)
-            const b = getBounds(piece)
-            const cx = (b.minX + b.maxX) / 2
-            setPiece((p) => ({
-              ...p,
-              points: p.points.map((pt) => ({
-                ...pt,
-                x: 2 * cx - pt.x,
-                curve: pt.curve
-                  ? {
-                      in: { x: 2 * cx - pt.curve.in.x, y: pt.curve.in.y },
-                      out: { x: 2 * cx - pt.curve.out.x, y: pt.curve.out.y },
-                    }
-                  : undefined,
-              })),
-              grainLine: p.grainLine
-                ? {
-                    from: { x: 2 * cx - p.grainLine.from.x, y: p.grainLine.from.y },
-                    to: { x: 2 * cx - p.grainLine.to.x, y: p.grainLine.to.y },
-                  }
-                : p.grainLine,
-              notches: (p.notches ?? []).map((n) => ({ ...n, side: n.side === 'left' ? 'right' : 'left' })),
-            }))
-            setMessage('Piece mirrored.', 1600)
-          } else if (confirmAction === 'mirror-v' && piece) {
-            pushSnapshot(pieces, grading)
-            const b = getBounds(piece)
-            const cy = (b.minY + b.maxY) / 2
-            setPiece((p) => ({
-              ...p,
-              points: p.points.map((pt) => ({
-                ...pt,
-                y: 2 * cy - pt.y,
-                curve: pt.curve
-                  ? {
-                      in: { x: pt.curve.in.x, y: 2 * cy - pt.curve.in.y },
-                      out: { x: pt.curve.out.x, y: 2 * cy - pt.curve.out.y },
-                    }
-                  : undefined,
-              })),
-              grainLine: p.grainLine
-                ? {
-                    from: { x: p.grainLine.from.x, y: 2 * cy - p.grainLine.from.y },
-                    to: { x: p.grainLine.to.x, y: 2 * cy - p.grainLine.to.y },
-                  }
-                : p.grainLine,
-              notches: (p.notches ?? []).map((n) => ({ ...n, side: n.side === 'left' ? 'right' : 'left' })),
-            }))
-            setMessage('Piece mirrored.', 1600)
-          } else if (confirmAction === 'remove-piece') {
+          if (confirmAction === 'remove-piece') {
             pushSnapshot(pieces, grading)
             setPieces((prev) => prev.filter((_, i) => i !== activePieceIndex))
             setActivePieceIndex((prev) => Math.max(0, prev - 1))
@@ -5140,37 +5251,25 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   No issues found. Pattern is ready for production.
                 </p>
               ) : (
-                <ul className="space-y-2">
-                  {validationResult.issues.map((issue, idx) => (
-                    <li
-                      key={`${issue.code}-${idx}`}
-                      className={`text-small flex items-start gap-2 ${issue.pieceId ? 'cursor-pointer hover:underline' : ''}`}
-                      style={{
-                        color: issue.severity === 'error' ? 'var(--color-error, #b91c1c)' : 'var(--color-warning, #b45309)',
-                      }}
-                      onClick={() => {
-                        if (issue.pieceId) {
-                          const piece = pieces.find((p) => p.id === issue.pieceId)
-                          if (piece) {
-                            setSelection({
-                              piece,
-                              selectedPointIds: issue.targetId ? [issue.targetId] : [],
-                              selectedSegmentIndex: issue.segmentIndex ?? null,
-                              selectedNotchIds: [],
-                              selectedGrainlinePieceId: null,
-                              selectedInternalPathId: null,
-                            })
-                            const idx = pieces.indexOf(piece)
-                            if (idx >= 0) setActivePieceIndex(idx)
-                          }
-                        }
-                      }}
-                    >
-                      <span className="shrink-0 font-medium">{issue.severity === 'error' ? 'Error' : 'Warning'}:</span>
-                      <span>{issue.message}</span>
-                    </li>
-                  ))}
-                </ul>
+                <ValidationPanel
+                  result={validationResult}
+                  showValidateButton={false}
+                  onJumpToIssue={(issue: ValidationIssue) => {
+                    if (!issue.pieceId) return
+                    const piece = pieces.find((p) => p.id === issue.pieceId)
+                    if (!piece) return
+                    setSelection({
+                      piece,
+                      selectedPointIds: issue.targetId ? [issue.targetId] : [],
+                      selectedSegmentIndex: issue.segmentIndex ?? null,
+                      selectedNotchIds: [],
+                      selectedGrainlinePieceId: null,
+                      selectedInternalPathId: null,
+                    })
+                    const idx = pieces.indexOf(piece)
+                    if (idx >= 0) setActivePieceIndex(idx)
+                  }}
+                />
               )}
               {!validationResult.valid && validationResult.issues.length > 0 && (
                 <p className="mt-3 text-small" style={{ color: 'var(--color-text-muted)' }}>
@@ -5210,6 +5309,68 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         pieces={pieces.filter((p) => isPieceVisible(p))}
         seams={seams}
       />
+      <DialogShell
+        open={historyDrawerOpen}
+        onClose={() => setHistoryDrawerOpen(false)}
+        header="Version history"
+        maxWidth="max-w-2xl"
+      >
+        <VersionHistoryPanel
+          snapshots={snapshots}
+          loading={snapshotsLoading}
+          currentProject={{
+            version: 1,
+            pieces,
+            grading,
+            layers,
+            annotations,
+            seams,
+            metadata: { name: openedPattern?.name ?? '', description: openedPattern?.description ?? '' },
+          }}
+          onCreate={() => {
+            if (!openedPattern?.id) {
+              setMessage('Save the pattern once before creating a snapshot.', 2600)
+              return
+            }
+            const snapshot = createSnapshot(
+              openedPattern.id,
+              {
+                version: 1,
+                pieces,
+                grading,
+                layers,
+                annotations,
+                seams,
+                metadata: { name: openedPattern.name, description: openedPattern.description ?? '' },
+              },
+              'Manual snapshot'
+            )
+            addSnapshot(snapshot)
+              .then(() => refreshSnapshots(openedPattern.id))
+              .then(() => setMessage('Snapshot saved.', 1800))
+              .catch((e) => setMessage(e instanceof Error ? e.message : 'Failed to save snapshot.', 3000))
+          }}
+          onRestore={(snapshot) => {
+            pushSnapshot(pieces, grading)
+            setPieces(snapshot.project.pieces)
+            setGrading(snapshot.project.grading)
+            if (snapshot.project.layers) setLayers(snapshot.project.layers)
+            if (snapshot.project.annotations) setAnnotations(snapshot.project.annotations)
+            if (snapshot.project.seams) setSeams(snapshot.project.seams)
+            setActivePieceIndex((i) => Math.min(i, Math.max(0, snapshot.project.pieces.length - 1)))
+            setMessage(`Restored "${snapshot.label || 'snapshot'}".`, 2200)
+          }}
+          onDelete={(snapshot) => {
+            const patternId = openedPattern?.id
+            removeSnapshot(snapshot.id)
+              .then(() => {
+                if (patternId) return refreshSnapshots(patternId)
+              })
+              .catch(() => {})
+            setSnapshots((prev) => prev.filter((s) => s.id !== snapshot.id))
+          }}
+        />
+      </DialogShell>
     </div>
   )
 }

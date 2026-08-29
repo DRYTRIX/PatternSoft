@@ -19,12 +19,10 @@ import {
 } from '../../services/visualEngine'
 import { formatLengthMm } from '../../utils/units'
 import { formatPieceLabel } from '../../utils/pieceLabel'
-import { validateForProduction } from '../../services/validation'
-import type { NotchType, PatternPiece, GradingTable } from '../../types/visual'
+import type { NotchType } from '../../types/visual'
 import { ValidationPanel } from '../ValidationPanel'
 import { EmptyState } from '../EmptyState'
-import { labelForMeasurementKey } from '../../services/measurements/labels'
-import type { Pattern } from '../../types/pattern'
+import { useVisualValidation } from '../../hooks/useVisualValidation'
 
 export function PropertiesPanelContent() {
   const { activeDocument, updateDocument } = useAppLayout()
@@ -36,9 +34,6 @@ export function PropertiesPanelContent() {
   const pattern = activeDocument?.pattern ?? null
   const canEditNotes = Boolean(pattern?.id)
   const isVisual = activeDocument?.type === 'visual'
-  const isParametric = activeDocument?.type === 'parametric'
-  const parametricData = pattern?.type === 'parametric' ? (pattern as Pattern).parametric : null
-  const measurementSets = parametricData?.measurementSets ?? []
 
   const initialNotes = useMemo(() => pattern?.notes ?? '', [pattern?.id, pattern?.notes])
   const initialTags = useMemo(() => (pattern?.tags ?? []).join(', '), [pattern?.id, pattern?.tags])
@@ -92,13 +87,7 @@ export function PropertiesPanelContent() {
     return getPieceAreaMm(selection.piece)
   }, [isVisual, selection.piece])
 
-  const validationResult = useMemo(() => {
-    if (!isVisual || !pattern?.visual) return null
-    const v = pattern.visual as { pieces?: PatternPiece[]; grading?: GradingTable }
-    const pieces = Array.isArray(v.pieces) ? v.pieces : []
-    const grading = v.grading ?? { sizes: [], baseSize: '', deltas: {}, rules: [] }
-    return validateForProduction(pieces, grading)
-  }, [isVisual, pattern?.visual])
+  const validationResult = useVisualValidation()
 
   const hasSelection =
     isVisual &&
@@ -110,9 +99,7 @@ export function PropertiesPanelContent() {
       (selection.selectedPointIds?.length ?? 0) > 0 ||
       (selection.selectedNotchIds?.length ?? 0) > 0)
 
-  const hasParametricMeasurements = isParametric && measurementSets.length > 0
-
-  if (!canEditNotes && !hasSelection && !hasParametricMeasurements) {
+  if (!canEditNotes && !hasSelection) {
     return (
       <EmptyState
         compact
@@ -162,27 +149,6 @@ export function PropertiesPanelContent() {
               : undefined
           }
         />
-      )}
-      {hasParametricMeasurements && (
-        <div className="panel-chrome p-3 space-y-3">
-          <h3 className="text-panel-title">Measurements</h3>
-          <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-            Body measurements used by this parametric pattern. Edit in the parametric view; changing a value updates the draft and impacted points are highlighted.
-          </p>
-          {measurementSets.map((set: { name: string; measurements: Record<string, number> }, idx: number) => (
-            <div key={idx} className="space-y-2">
-              <p className="text-small font-medium">{set.name}</p>
-              <ul className="space-y-1 text-small font-mono">
-                {Object.entries(set.measurements ?? {}).map(([key, value]) => (
-                  <li key={key} className="flex justify-between gap-2">
-                    <span style={{ color: 'var(--color-text-muted)' }}>{labelForMeasurementKey(key)}</span>
-                    <span>{formatLengthMm(Number(value), settings.units)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
       )}
       {hasSelection && selection.piece && (
         <div className="panel-chrome p-3 space-y-3">
@@ -598,10 +564,7 @@ export function PropertiesPanelContent() {
                         delete perSegment[segIdx]
                         const next =
                           Object.keys(perSegment).length === 0
-                            ? (() => {
-                                const { perSegment: _p, ...rest } = p.seamAllowance!
-                                return rest
-                              })()
+                            ? { defaultMm: p.seamAllowance!.defaultMm, cornerMode: p.seamAllowance!.cornerMode }
                             : { ...p.seamAllowance, perSegment }
                         return { ...p, seamAllowance: next }
                       })

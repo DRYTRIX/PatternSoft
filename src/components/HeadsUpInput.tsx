@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState } from 'react'
+import type { Units } from '../context/SettingsContext'
 
 /**
  * Parses input like "50", "50 90", "50, 90", "50 90°" into length (mm) and optional angle (degrees).
@@ -18,21 +19,28 @@ export interface HeadsUpInputProps {
   y: number
   visible: boolean
   placeholder?: string
-  /** Called with parsed length (mm) and optional angle (degrees) when user presses Enter. */
+  /**
+   * Called with the parsed length and optional angle (degrees) when the user presses
+   * Enter. The length is in the caller's chosen `units` (mm by default) — the caller
+   * is responsible for converting to mm via `unitToMm` if it isn't already mm.
+   */
   onSubmit: (value: { length?: number; angle?: number }) => void
   onCancel: () => void
   /** Optional default value to show (e.g. current length). */
   defaultValue?: string
+  /** Display unit for the placeholder/aria-label only; the parsed value is unit-less. Default 'mm'. */
+  units?: Units
 }
 
 export function HeadsUpInput({
   x,
   y,
   visible,
-  placeholder = 'e.g. 50 or 50, 90°',
+  placeholder,
   onSubmit,
   onCancel,
   defaultValue = '',
+  units = 'mm',
 }: HeadsUpInputProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(defaultValue)
@@ -78,10 +86,10 @@ export function HeadsUpInput({
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
         onBlur={() => onCancel()}
-        placeholder={placeholder}
+        placeholder={placeholder ?? `e.g. 50 or 50, 90° (${units})`}
         className="input-base w-full px-2 py-1.5 text-small font-mono shadow-lg"
         style={{ background: 'var(--color-surface)' }}
-        aria-label="Enter length (mm) or length, angle (degrees)"
+        aria-label={`Enter length (${units}) or length, angle (degrees)`}
       />
     </div>
   )

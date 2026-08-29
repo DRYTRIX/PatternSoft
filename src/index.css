@@ -27,6 +27,9 @@
   --color-warning: #F59E0B;
   --color-error: #DC2626;
   --color-info: #2563EB;
+  /* A value derived from a formula reference, grade rule, or fabric-substitute suggestion —
+     distinct from a value the user typed directly. */
+  --color-computed: #7C5CBF;
 
   /* Pattern semantics (visual language) */
   --pattern-boundary-stroke: #111827;
@@ -102,7 +105,10 @@
   --color-surface-elevated: #1E293B;
 
   --color-text: #E2E8F0;
-  --color-text-muted: var(--color-gray-500);
+  /* #64748B (gray-500, shared with the light theme) is only 3.7:1 against this
+     surface — below WCAG AA's 4.5:1 for normal text. Use the lighter gray
+     dark-dim already verified at ~7.3:1 instead. */
+  --color-text-muted: #94A3B8;
   --color-border: rgba(255, 255, 255, 0.08);
   --color-border-subtle: rgba(255, 255, 255, 0.05);
   --color-accent-subtle: rgba(14, 165, 164, 0.15);
@@ -184,6 +190,15 @@ body {
 .text-body { font-size: 14px; font-weight: 450; }
 .text-small { font-size: 12px; font-weight: 450; }
 .font-mono { font-family: Consolas, Menlo, ui-monospace, monospace; }
+
+/* Numeric inputs: tabular figures + monospace so digits align in columns
+   (measurements, grading deltas, seam allowance, point coordinates) — applies
+   everywhere at once rather than requiring .font-mono on every individual
+   <input type="number">, most of which didn't have it. */
+input[type="number"].input-base {
+  font-family: Consolas, Menlo, ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Buttons — design system */
 .btn-primary {

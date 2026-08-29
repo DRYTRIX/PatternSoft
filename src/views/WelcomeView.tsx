@@ -1,5 +1,4 @@
 import { useState, useCallback } from 'react'
-import { useTranslation } from 'react-i18next'
 
 const WELCOME_DISMISSED_KEY = 'patternsoft-welcome-dismissed'
 
@@ -39,52 +38,52 @@ export function WelcomeView({
   onOpenProjects: () => void
   onTrySample?: () => void
 }) {
-  const { t } = useTranslation()
   return (
     <div
       className="flex flex-col items-center justify-center text-center max-w-lg mx-auto"
       style={{ gap: 'var(--space-6)', padding: 'var(--space-6)', minHeight: 320 }}
     >
       <h2 className="text-panel-title" style={{ color: 'var(--color-text)', fontSize: 'var(--text-lg)' }}>
-        {t('welcome.title')}
+        Welcome to PatternSoft
       </h2>
       <p className="text-body" style={{ color: 'var(--color-text-muted)' }}>
-        {t('welcome.subtitle')}
+        Draft patterns visually or from measurement formulas, grade them across sizes, and export
+        files a cutting room can actually use — all stored locally, no account required.
       </p>
       <div className="flex flex-col w-full" style={{ gap: 'var(--space-3)' }}>
         <button
           type="button"
           className="btn-primary w-full px-4 py-3 text-small font-medium focus-outline"
-          aria-label={t('welcome.createFirst')}
+          aria-label="Create your first pattern"
           onClick={() => {
             onDismiss()
             onCreateFirstPattern()
           }}
         >
-          {t('welcome.createFirst')}
+          Create your first pattern
         </button>
         <button
           type="button"
           className="btn-secondary w-full px-4 py-3 text-small focus-outline"
-          aria-label={t('welcome.openProjects')}
+          aria-label="Open from Projects"
           onClick={() => {
             onDismiss()
             onOpenProjects()
           }}
         >
-          {t('welcome.openProjects')}
+          Open from Projects
         </button>
         {onTrySample && (
           <button
             type="button"
             className="btn-secondary w-full px-4 py-3 text-small focus-outline"
-            aria-label={t('welcome.trySample')}
+            aria-label="Try a sample project"
             onClick={() => {
               onDismiss()
               onTrySample()
             }}
           >
-            {t('welcome.trySample')}
+            Try a sample project
           </button>
         )}
       </div>

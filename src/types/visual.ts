@@ -148,20 +148,6 @@ export interface Seam {
   name?: string
 }
 
-/** Review: comment pinned to a seam (for collaboration). */
-export interface SeamComment {
-  id: string
-  seamId: string
-  /** Optional position along seam (0..1) for pin display. */
-  t?: number
-  text: string
-  createdAt?: string
-  author?: string
-}
-
-/** Review status per piece or document. */
-export type ReviewStatus = 'draft' | 'reviewed' | 'approved'
-
 export interface PointGradingDeltas {
   [pointId: string]: { dx: number; dy: number }
 }
@@ -189,6 +175,14 @@ export interface GradingTable {
   rules?: GradeRule[]
   /** PointId -> list of ruleIds to apply (sum). */
   bindings?: Record<string, string[]>
+  /**
+   * PieceId -> list of ruleIds whose `dxExpr` (evaluated the same as for points)
+   * adjusts that piece's seam allowance per size — e.g. a wider allowance for
+   * plus sizes. `dyExpr` is unused here since seam allowance is a scalar mm
+   * value, not an (x,y) offset. Most pieces won't need this; seam allowance
+   * conventionally stays constant across sizes.
+   */
+  seamAllowanceBindings?: Record<string, string[]>
 }
 
 /** Canvas background image (picture or PDF rendered to image). Position and size in mm. */
@@ -207,10 +201,6 @@ export interface VisualProject {
   layers?: Layer[]
   annotations?: Annotation[]
   seams?: Seam[]
-  /** Review: comments pinned to seams. */
-  seamComments?: SeamComment[]
-  /** Review status for the document. */
-  reviewStatus?: ReviewStatus
   metadata: { name: string; description: string }
 }
 

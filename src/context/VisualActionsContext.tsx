@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import type { PatternPiece } from '../types/visual'
+import type { GradingTable, PatternPiece } from '../types/visual'
 
 export interface FocusPieceOptions {
   segmentIndex?: number
@@ -10,6 +10,8 @@ export interface VisualActions {
   setPiece: (updater: PatternPiece | ((prev: PatternPiece) => PatternPiece)) => void
   piece: PatternPiece
   pieces: PatternPiece[]
+  /** Live grading table for the pattern currently open in VisualView — not the last-saved snapshot. */
+  grading: GradingTable
   /** Move selected points by (dx, dy) in mm; pushes undo snapshot. */
   moveSelectionBy: (dx: number, dy: number) => void
   /** Rotate selected points (2+) by angle in degrees about their centroid; pushes undo snapshot. */

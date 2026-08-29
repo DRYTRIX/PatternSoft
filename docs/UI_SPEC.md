@@ -15,10 +15,9 @@ Navigation is **document-based** (no URL routes): the active document type deter
 | **Repository** | Open "Repository" tab or first launch | Project list: search, folders, create/open pattern, try sample |
 | **Welcome** | First launch, single doc = Repository | Welcome CTA: Create first pattern, Open projects, Try sample |
 | **Visual editor** | Open a visual pattern | Main pattern canvas: pieces, tools, draft/detail/grade, inspector |
-| **Parametric** | Open a parametric pattern | Measurement-based draft UI |
 | **Formula** | Open a formula draft | Formula draft UI |
 | **Layout** | Open layout for a pattern | Nesting/layout canvas, export/print options |
-| **Generator** | Open Generator doc | Flounce, circle skirt, parametric shapes |
+| **Generator** | Open Generator doc | Flounce, circle skirt, and other parametric shapes |
 | **Settings** | Open Settings tab | App settings (theme, units, expert mode, etc.) |
 | **Empty** | No document / no tab | “No document open” empty state with Open/New actions |
 
@@ -27,33 +26,33 @@ Modals/dialogs (overlays): **NewDocumentModal**, **TemplatePickerModal**, **Bloc
 ### Primary user flows
 
 1. **Create & edit pattern**  
-   Repository → New → Visual/Parametric/Block/Template → Visual editor (or Parametric/Formula). Edit on canvas; save via Save/Save as file/Export bundle.
+   Repository → New → Visual/Block/Template/Formula → Visual editor (or Formula). Edit on canvas; save via Save/Save as file/Export bundle.
 
 2. **Open existing**  
-   Repository (or File → Open from repository/file/bundle) → open doc → Visual/Parametric/Layout.
+   Repository (or File → Open from repository/file/bundle) → open doc → Visual/Formula.
 
 3. **Export / print**  
-   From Visual or Layout → Export… or Print… → ExportDialog / PrintPreviewDialog.
+   From Visual (Draft/Detail/Grade/Layout mode) → Export… or Print… → ExportDialog / PrintPreviewDialog.
 
 4. **Layout for print**  
-   Visual → Layout (menu or doc switch) → adjust placement → Export/Print.
+   Visual → switch to Layout mode (mode-switcher tab, "Send to Layout" action, or QuickAccessBar) → adjust placement → Export/Print. Layout is a mode of the same visual-editor window now, not a separate document — `LayoutView` is unchanged internally, just fed live `pieces`/`grading` from `VisualView` instead of being opened via `openDocument`.
 
 5. **Settings**  
    QuickAccessBar → Settings → SettingsView.
 
 ### Editor shell (main canvas screen)
 
-The **editor shell** is the layout when a **pattern document** (visual, parametric, formula, layout) is active:
+The **editor shell** (`EditorShell.tsx`) is the layout when a **pattern-editor document** (visual, formula, layout — see `isPatternEditorDocument` in `App.tsx`) is active. Repository, Settings, Generator, and Measurement Manager use the older flat `App.tsx` layout instead (optional left/right `Panel` around `main`), not this shell.
 
-- **App.tsx** structure:
-  - **Top:** QuickAccessBar (menu + actions) + DocumentTabs (open docs).
-  - **Center row:** Optional left **Panel** (Tools when visual/formula/layout; Projects when repository) | **main** (padding from `--panel-padding`) | optional right **Panel** (Inspector/Properties).
+- **EditorShell structure:**
+  - **No top bar of its own.** `EditorShellTopBar` (Undo/Redo, Save, Export, Print, Commands, panel toggles) was removed — every action it offered was already reachable one row up in `QuickAccessBar` and/or inline in the active document view's own toolbar (see below), so it was a fully redundant stacked bar, not a distinct one.
+  - **Center row:** `ToolRail` (left, vertical tool icons — the single tool-rail implementation; `AppShell`'s earlier `ToolStackPanel` was a byte-for-byte duplicate and has been removed) | **main** (padding from `--panel-padding`) | `InspectorTabs` (right — Properties / Piece / Pieces / Validation).
   - **Bottom:** StatusBar (message, cursor/zoom/snap/units).
+  - Above `EditorShell` itself, `App.tsx` still renders `QuickAccessBar` (menu + actions) and `DocumentTabs` (open docs).
 
-- **VisualView** (visual editor) adds:
-  - **Inline toolbar:** Undo/Redo, Save, Draft/Detail/Grade tabs, **horizontal toolstrip** (Select, Add point, Curve, Grainline, Notch, Measure, etc.), view size, Add point, Validate/Export/Print/3D.
-  - **Content row:** Canvas (flex-1) | right column (piece list + inline inspector: piece actions, annotations, seams, construction, grading).
-- **Left Panel** when in visual/formula/layout shows **ToolStackPanel** (vertical tool list); tools are **duplicated** in VisualView’s horizontal toolstrip.
+- **VisualView** (visual editor), rendered inside `EditorShell`'s main area, keeps its own Draft/Detail/Grade/**Layout** mode tabs and horizontal tool strip (view-size selector, Actions menu, Import SVG, Snap/Pts — all specific to visual editing, not available elsewhere). Its former large inline right-hand column (piece properties, material/fabric, annotations, seams, grading, grade rules) is portaled wholesale into `InspectorTabs`' new "Piece" tab instead of rendering beside the canvas — same component, same live state and handlers, relocated via `InspectorSlotsContext` (a stable DOM-node ref InspectorTabs publishes) rather than duplicated. The canvas now fills the full row width in this mode. `InspectorTabs`' former "Layers" tab was actually a piece switcher (`LayersPanelContent` → `focusPiece`), not layer management, and duplicated VisualView's own inline piece list — renamed "Pieces" and de-duplicated (the inline copy remains only in kiosk mode, which has no Inspector). `InspectorTabs` reads live editing state through `useVisualValidation`/`VisualActionsContext` rather than the last-saved `activeDocument.pattern`, so it no longer lags behind unsaved edits.
+- **Layout mode**: selecting "Layout" in the mode tabs (or "Send to Layout", or QuickAccessBar's Layout menu) sets shared `canvasViewMode` state (`InspectorSlotsContext`) to `'layout'`; VisualView then renders `LayoutView` in place of its own canvas+Inspector row, passing a `PatternRecord` synthesized from its live `pieces`/`grading`. `LayoutView`'s own props contract is unchanged. The global Undo/Redo in `QuickAccessBar`/command palette follows `canvasViewMode` (not `activeDocument.type`) to pick between the visual and layout undo stacks, since entering Layout mode no longer changes the document type.
+- **Version history drawer**: `QuickAccessBar` has a "History" button (visible when a visual document is active) that opens `VersionHistoryPanel` in a `DialogShell`-based drawer, fed by `InspectorSlotsContext`'s `historyDrawerOpen` state — it's a per-pattern timeline, not a property of the current selection, so it doesn't live in the tabbed Inspector. Block-library actions ("Save as block"/"Insert block") stay inline in VisualView's own piece toolbar — they're two compact actions, not a browsable library section.
 
 ### Shared UI components (used across the app)
 
@@ -63,7 +62,8 @@ The **editor shell** is the layout when a **pattern document** (visual, parametr
 | **DocumentTabs** | AppShell | Tab row for open documents |
 | **Panel** | AppShell | Left/right collapsible panel (Tools, Projects, Inspector/Properties) |
 | **StatusBar** | AppShell | Footer: message, cursor/zoom/snap/units |
-| **ToolStackPanel** | AppShell | Left panel: vertical list of visual tools (when visual doc open) |
+| **ToolRail** | EditorShell | Left panel in the editor shell: vertical list of visual tools (single implementation — see note above) |
+| **InspectorTabs** | EditorShell | Right panel in the editor shell: Properties / Piece / Pieces / Validation tabs |
 | **DialogShell** | components | Modal container: backdrop, focus trap, Escape, panel-chrome |
 | **ConfirmDialog** | components | Alert dialog with confirm/cancel (uses DialogShell) |
 | **EmptyState** | components | Empty/placeholder: title, description, primary/secondary actions; compact variant |
@@ -225,7 +225,6 @@ Use this to roll the redesign across remaining screens. For each screen:
 | **ExportDialog** | ✅ | n/a | ✅ error | ✅ |
 | **Visual editor** | ✅ | — | — | ✅ toolstrip |
 | **LayoutView** | ✅ | ✅ (wrong type) | — | ✅ |
-| **ParametricView** | ✅ | — | — | ✅ |
 | **FormulaView** | ✅ | — | — | ✅ |
 | **GeneratorView** | ✅ | — | — | ✅ |
 | **SettingsView** | ✅ | — | — | ✅ |
@@ -237,7 +236,7 @@ Use this to roll the redesign across remaining screens. For each screen:
 
 ### Global
 
-- [ ] Contrast: semantic colors meet WCAG AA where required.
-- [ ] Keyboard: dialogs (Escape, focus trap); DocumentTabs (Enter/Space); toolstrip (focus + shortcuts).
-- [ ] StatusBar: `aria-live="polite"` for message (already in place).
-- [ ] Responsive: panels collapse to icon-only or hide; main content does not overflow; min viewport ~1024px documented.
+- [x] Contrast: semantic colors meet WCAG AA where required. Spot-checked the text-muted/border/error token pairs against each theme's surface/panel backgrounds; found and fixed one real failure — `.dark`'s `--color-text-muted` reused the light theme's `--color-gray-500` (3.7:1 on `#111827`, below the 4.5:1 normal-text minimum) instead of the lighter gray `dark-dim` already uses (`#94A3B8`, ~7.3:1). `--color-border-subtle` is low-contrast by design but only used for decorative `.panel-chrome` dividers, not a required-to-perceive control boundary, so it's exempt from the 3:1 non-text criterion.
+- [x] Keyboard: dialogs (Escape, focus trap); DocumentTabs (Enter/Space); toolstrip (focus + shortcuts). All dialogs route through `DialogShell` (Escape, `role="dialog"`/`aria-modal`, full Tab focus trap, focus restore on close) except `CommandPalette`, which had Escape/`role`/`aria-modal` but no trap — added the same trap pattern directly to it. `DocumentTabs` already had `role="tab"`/`onKeyDown` for Enter/Space.
+- [x] StatusBar: `aria-live="polite"` for message (already in place).
+- [x] Responsive: panels collapse to icon-only or hide; main content does not overflow; min viewport ~1024px documented. Already enforced/documented in `src/index.css` (`.editor-shell-root` min-width 800px at the ≥1024px breakpoint, with a comment noting the ~1024px target).

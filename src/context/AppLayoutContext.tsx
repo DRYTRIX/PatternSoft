@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
 import type { PatternRecord } from '../services/repository'
 
-export type DocumentType = 'repository' | 'settings' | 'parametric' | 'visual' | 'formula' | 'layout' | 'generator'
+export type DocumentType = 'repository' | 'settings' | 'visual' | 'formula' | 'layout' | 'generator' | 'measurementManager'
 
 export interface OpenDocument {
   id: string
@@ -30,7 +30,7 @@ interface AppLayoutContextValue extends AppLayoutState {
   closeDocument: (id: string) => void
   updateDocument: (id: string, patch: Partial<OpenDocument>) => void
   replaceDocument: (oldId: string, doc: OpenDocument) => void
-  newDocument: (type: Exclude<DocumentType, 'repository' | 'settings'>) => void
+  newDocument: (type: Exclude<DocumentType, 'repository' | 'settings' | 'measurementManager'>) => void
   setActiveDocument: (id: string) => void
   setNewDocumentModalOpen: (open: boolean) => void
   setKioskMode: (on: boolean) => void
@@ -151,7 +151,7 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  const newDocument = useCallback((type: Exclude<DocumentType, 'repository' | 'settings'>) => {
+  const newDocument = useCallback((type: Exclude<DocumentType, 'repository' | 'settings' | 'measurementManager'>) => {
     setState((s) => {
       const untitledCount = s.documents.filter((d) => d.name.startsWith('Untitled')).length
       const name = untitledCount === 0 ? 'Untitled' : `Untitled ${untitledCount + 1}`

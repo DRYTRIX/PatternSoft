@@ -2,28 +2,20 @@ import { useState } from 'react'
 import { PropertiesPanelContent } from '../Panels/PropertiesPanelContent'
 import { LayersPanelContent } from '../Panels/LayersPanelContent'
 import { ValidationPanel } from '../ValidationPanel'
-import { useAppLayout } from '../../context/AppLayoutContext'
-import { validateForProduction } from '../../services/validation'
-import type { PatternPiece, GradingTable } from '../../types/visual'
+import { useVisualValidation } from '../../hooks/useVisualValidation'
+import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 
 const TABS = [
   { id: 'properties', label: 'Properties' },
-  { id: 'layers', label: 'Layers' },
+  { id: 'piece', label: 'Piece' },
+  { id: 'pieces', label: 'Pieces' },
   { id: 'validation', label: 'Validation' },
 ] as const
 
 export function InspectorTabs() {
   const [activeTab, setActiveTab] = useState<(typeof TABS)[number]['id']>('properties')
-  const { activeDocument } = useAppLayout()
-  const pattern = activeDocument?.pattern ?? null
-  const isVisual = activeDocument?.type === 'visual'
-  const validationResult =
-    isVisual && pattern?.visual
-      ? validateForProduction(
-          (pattern.visual as { pieces?: PatternPiece[] }).pieces ?? [],
-          (pattern.visual as { grading?: GradingTable }).grading ?? { sizes: [], baseSize: '', deltas: {}, rules: [] }
-        )
-      : null
+  const validationResult = useVisualValidation()
+  const { setPieceSlot } = useInspectorSlots()
 
   return (
     <div
@@ -63,33 +55,43 @@ export function InspectorTabs() {
         ))}
       </div>
       <div className="flex-1 overflow-auto min-h-0" style={{ padding: 'var(--panel-padding)' }}>
-        {activeTab === 'properties' && (
-          <div
-            id="inspector-panel-properties"
-            role="tabpanel"
-            aria-labelledby="inspector-tab-properties"
-          >
-            <PropertiesPanelContent />
-          </div>
-        )}
-        {activeTab === 'layers' && (
-          <div
-            id="inspector-panel-layers"
-            role="tabpanel"
-            aria-labelledby="inspector-tab-layers"
-          >
-            <LayersPanelContent />
-          </div>
-        )}
-        {activeTab === 'validation' && (
-          <div
-            id="inspector-panel-validation"
-            role="tabpanel"
-            aria-labelledby="inspector-tab-validation"
-          >
-            <ValidationPanel result={validationResult} />
-          </div>
-        )}
+        {/*
+          Tab panels stay mounted (hidden via the `hidden` attribute, not removed from the
+          tree) rather than conditionally rendered: the "piece" panel's ref is a portal
+          target VisualView renders into (InspectorSlotsContext), and that target must stay
+          stable across tab switches instead of unmounting/remounting.
+        */}
+        <div
+          id="inspector-panel-properties"
+          role="tabpanel"
+          aria-labelledby="inspector-tab-properties"
+          hidden={activeTab !== 'properties'}
+        >
+          <PropertiesPanelContent />
+        </div>
+        <div
+          id="inspector-panel-piece"
+          role="tabpanel"
+          aria-labelledby="inspector-tab-piece"
+          hidden={activeTab !== 'piece'}
+          ref={setPieceSlot}
+        />
+        <div
+          id="inspector-panel-pieces"
+          role="tabpanel"
+          aria-labelledby="inspector-tab-pieces"
+          hidden={activeTab !== 'pieces'}
+        >
+          <LayersPanelContent />
+        </div>
+        <div
+          id="inspector-panel-validation"
+          role="tabpanel"
+          aria-labelledby="inspector-tab-validation"
+          hidden={activeTab !== 'validation'}
+        >
+          <ValidationPanel result={validationResult} />
+        </div>
       </div>
     </div>
   )

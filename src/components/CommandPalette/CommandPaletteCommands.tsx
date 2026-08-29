@@ -5,6 +5,7 @@ import { useUndoRedoContext } from '../../context/UndoRedoContext'
 import { useLayoutUndoContext } from '../../context/LayoutUndoContext'
 import { useCommandPalette } from '../../context/CommandPaletteContext'
 import { useHelp } from '../../context/HelpContext'
+import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 
 export function CommandPaletteCommands() {
   const { registerCommands } = useCommandPalette()
@@ -15,18 +16,20 @@ export function CommandPaletteCommands() {
     toggleLeftPanel,
     toggleRightPanel,
     activeDocument,
+    openDocument,
   } = useAppLayout()
   const { requestSave } = useSave()
   const { undoRedo } = useUndoRedoContext()
   const { layoutUndoRedo } = useLayoutUndoContext()
   const { openHelp } = useHelp()
+  const { canvasViewMode, setHistoryDrawerOpen } = useInspectorSlots()
 
+  // Layout is a mode within the visual editor now, not a separate document type, so its undo
+  // stack is selected by canvasViewMode rather than activeDocument.type.
   const docUndo =
     activeDocument?.type === 'visual'
-      ? undoRedo
-      : activeDocument?.type === 'layout'
-        ? layoutUndoRedo
-        : null
+      ? (canvasViewMode === 'layout' ? layoutUndoRedo : undoRedo)
+      : null
 
   const commands = useMemo(
     () => [
@@ -107,6 +110,24 @@ export function CommandPaletteCommands() {
         keywords: ['help', 'shortcuts'],
         run: () => openHelp(),
       },
+      {
+        id: 'measurement-manager',
+        label: 'Open Measurement Manager',
+        keywords: ['measurements', 'library', 'sizes'],
+        run: () => openDocument({ id: 'measurement-manager', type: 'measurementManager', name: 'Measurement Manager' }),
+      },
+      // Only listed while a visual pattern is open — its content is rendered by VisualView,
+      // so the drawer has nothing to attach to otherwise.
+      ...(activeDocument?.type === 'visual'
+        ? [
+            {
+              id: 'version-history',
+              label: 'Open version history',
+              keywords: ['history', 'versions', 'snapshots', 'restore'],
+              run: () => setHistoryDrawerOpen(true),
+            },
+          ]
+        : []),
     ],
     [
       setNewDocumentModalOpen,
@@ -117,6 +138,9 @@ export function CommandPaletteCommands() {
       requestSave,
       docUndo,
       openHelp,
+      openDocument,
+      activeDocument?.type,
+      setHistoryDrawerOpen,
     ]
   )
 

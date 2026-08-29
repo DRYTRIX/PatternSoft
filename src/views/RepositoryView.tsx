@@ -40,7 +40,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
   const [error, setError] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [newName, setNewName] = useState('')
-  const [newType, setNewType] = useState<'parametric' | 'visual' | 'formula'>('parametric')
+  const [newType, setNewType] = useState<'visual' | 'formula'>('visual')
   const [newFolder, setNewFolder] = useState('')
   const [notesEditorId, setNotesEditorId] = useState<string | null>(null)
   const [notesDraft, setNotesDraft] = useState('')
@@ -404,11 +404,10 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
             <select
               id="new-pattern-type"
               value={newType}
-              onChange={(e) => setNewType(e.target.value as 'parametric' | 'visual' | 'formula')}
+              onChange={(e) => setNewType(e.target.value as 'visual' | 'formula')}
               className="input-base px-3 py-2 text-small focus-outline"
               aria-label="Pattern type"
             >
-              <option value="parametric">Parametric</option>
               <option value="visual">Visual</option>
               <option value="formula">Formula</option>
             </select>
@@ -461,7 +460,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
                         <img src={p.thumbnailPath} alt="" className="h-full w-full object-contain" />
                       ) : (
                         <div className="h-full w-full flex items-center justify-center text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                          {p.type === 'parametric' ? 'P' : 'V'}
+                          {p.type === 'formula' ? 'F' : 'V'}
                         </div>
                       )}
                     </div>

@@ -1,11 +1,9 @@
 import { useState, useEffect } from 'react'
-import { useTranslation } from 'react-i18next'
 
-export type HelpTab = 'getting-started' | 'visual' | 'parametric' | 'layout-print' | 'shortcuts'
+export type HelpTab = 'getting-started' | 'visual' | 'layout-print' | 'shortcuts'
 
 export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?: () => void; initialTab?: HelpTab }) {
   const [tab, setTab] = useState<HelpTab>(initialTab ?? 'getting-started')
-  const { t } = useTranslation()
   useEffect(() => {
     if (initialTab) setTab(initialTab)
   }, [initialTab])
@@ -42,19 +40,6 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
         <button
           type="button"
           role="tab"
-          aria-selected={tab === 'parametric'}
-          className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
-          style={{
-            borderColor: tab === 'parametric' ? 'var(--color-accent)' : 'transparent',
-            color: tab === 'parametric' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-          }}
-          onClick={() => setTab('parametric')}
-        >
-          Parametric
-        </button>
-        <button
-          type="button"
-          role="tab"
           aria-selected={tab === 'layout-print'}
           className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
           style={{
@@ -86,61 +71,44 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>What is PatternSoft?</h4>
               <p>
-                PatternSoft is a pattern-making app for sewing. You can create and edit patterns visually, use parametric (measurement-based) drafts, or work with formula drafts. Projects live in the repository; you can also open and save project files or export bundles.
+                PatternSoft is a pattern-making app for sewing. You can create and edit patterns visually, from a base block, or work with formula drafts. Projects live in the repository; you can also open and save project files or export bundles.
               </p>
               {onStartTutorial && (
                 <button type="button" className="btn-primary mt-2 px-3 py-2 text-small" onClick={onStartTutorial}>
-                  {t('help.firstPatternTutorial')}
+                  Start first-pattern tutorial
                 </button>
               )}
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Opening and creating</h4>
               <ul className="list-disc list-inside space-y-1">
-                <li><strong>New</strong> — Create a new document. Choose Visual pattern, Parametric pattern, or Formula draft. For visual, you can start blank or from a template.</li>
+                <li><strong>New</strong> — Create a new document. Choose Visual pattern, Formula draft, Generator, or From block. For visual, you can start blank or from a template.</li>
                 <li><strong>Open</strong> — From repository (Projects panel), from a project file (Ctrl/Cmd+O), or from a .patternsoftbundle.</li>
                 <li><strong>Projects panel</strong> — Lists your saved patterns; open one to edit.</li>
+                <li><strong>History</strong> (top bar, when a visual pattern is open) — Browse and restore saved versions of the current pattern; a version is recorded on every save.</li>
               </ul>
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Document types</h4>
               <ul className="list-disc list-inside space-y-1">
                 <li><strong>Visual pattern</strong> — Draw pieces with points and curves, add grainlines and notches. Best for drafting from scratch or tracing a background image.</li>
-                <li><strong>Parametric pattern</strong> — FreeSewing-style drafts driven by measurements. Pick a design, set measurements, generate the pattern.</li>
                 <li><strong>Formula draft (beta)</strong> — Draft from measurement formulas.</li>
                 <li><strong>Generator</strong> — Flounce, circle skirt (quarter, half, three-quarter), and other parametric shapes.</li>
+                <li><strong>From block</strong> — Start from a base block (bodice, skirt, sleeve) and adjust key measurements.</li>
               </ul>
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Export and CLO3D</h4>
               <p>
-                Use <strong>Export…</strong> to save as PDF, SVG, DXF, PNG, and more. For <strong>CLO3D</strong> (virtual fashion / 3D), choose format <strong>DXF (CLO3D)</strong> to export a DXF with sewing line and seam allowance on standard layers. In CLO3D, import the .dxf file; you may need to use the program’s DXF import options (e.g. swap cutting/sewing lines, optimize curves) depending on your workflow.
-              </p>
-            </section>
-          </>
-        )}
-
-        {tab === 'parametric' && (
-          <>
-            <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Parametric patterns</h4>
-              <p>
-                Parametric patterns are generated from body measurements using FreeSewing designs. Pick a design (e.g. Florence, Simon), enter or load measurements, then generate the pattern for one size or all size sets.
+                Use <strong>Export…</strong> to save as PDF, SVG, DXF, PNG, HPGL (plotter/cutter), OBJ/EPS/PS, or a tech pack (BOM, point-of-measure chart, thumbnails). For <strong>CLO3D</strong> (virtual fashion / 3D), choose format <strong>DXF (CLO3D)</strong> to export a DXF with sewing line and seam allowance on standard layers. In CLO3D, import the .dxf file; you may need to use the program’s DXF import options (e.g. swap cutting/sewing lines, optimize curves) depending on your workflow.
               </p>
             </section>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Workflow</h4>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Measurement Manager and Local API</h4>
               <ul className="list-disc list-inside space-y-1">
-                <li><strong>Design</strong> — Select a FreeSewing design from the dropdown. Use the search to find designs.</li>
-                <li><strong>Size set</strong> — Add or load size sets. Use <strong>Load preset…</strong> for standard S/M/L/XL or plus sizes, or <strong>Import CSV</strong> with a size chart (first column = size name, other columns = measurement keys in mm).</li>
-                <li><strong>Measurements</strong> — Edit values per size set. Required keys depend on the design.</li>
-                <li><strong>Generate</strong> — Click &quot;Generate (one size)&quot; or &quot;Generate all sizes&quot; to preview. Use <strong>Send to Layout</strong> to arrange for print, or <strong>Edit in canvas</strong> to open in the visual editor.</li>
-                <li><strong>Save to repository</strong> — Saves the parametric config (design, size sets, options) so you can reopen and regenerate later.</li>
+                <li><strong>Measurements</strong> (top bar) — A library of reusable measurement sets, independent of any one pattern; load a saved set into a size in the Visual editor.</li>
+                <li><strong>Local API</strong> (Settings → Local API) — An optional local HTTP server, off by default, for reading your pattern data from another tool on the same machine (e.g. a script or a PLM integration). Bearer-token gated, bound to 127.0.0.1 only.</li>
               </ul>
-            </section>
-            <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Options</h4>
-              <p>Design options (e.g. ease, style) apply to all sizes. Enable <strong>Paperless</strong> to get a pattern with grid and dimensions for cutting without printing.</p>
             </section>
           </>
         )}
@@ -150,7 +118,7 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Layout view</h4>
               <p>
-                The layout view arranges pattern pieces on a virtual sheet for printing or export. You can open it from a visual pattern (Layout tab) or after generating a parametric pattern via <strong>Send to Layout</strong>.
+                The layout view arranges pattern pieces on a virtual sheet for printing or export. Open it from a visual pattern via <strong>Send to Layout</strong>.
               </p>
             </section>
             <section>

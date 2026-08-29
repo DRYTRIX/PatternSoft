@@ -4,7 +4,7 @@ const MM_PER_IN = 25.4
 
 /**
  * Convert a length in mm to the display value in the given unit.
- * Internal pattern coordinates are always in mm (FreeSewing convention).
+ * Internal pattern coordinates are always in mm.
  */
 export function mmToUnit(valueMm: number, units: Units): number {
   switch (units) {

@@ -1,6 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppLayout } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
+import { useSave } from './context/SaveContext'
+import { isTauri } from './services/repository'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { QuickAccessBar, DocumentTabs, Panel, StatusBar } from './components/AppShell'
 import { EditorShell } from './components/EditorShell'
 import { EditorShellProvider } from './context/EditorShellContext'
@@ -9,11 +12,12 @@ import { ProjectsPanel } from './components/Panels/ProjectsPanel'
 import { PropertiesPanelContent } from './components/Panels/PropertiesPanelContent'
 import { VisualEditorProvider } from './context/VisualEditorContext'
 import { VisualActionsProvider } from './context/VisualActionsContext'
+import { InspectorSlotsProvider } from './context/InspectorSlotsContext'
 import { RepositoryView } from './views/RepositoryView'
-import { ParametricView } from './views/ParametricView'
 import { VisualView } from './views/VisualView'
 import { FormulaView } from './views/FormulaView'
 import { SettingsView } from './views/SettingsView'
+import { MeasurementManagerView } from './views/MeasurementManagerView'
 import { LayoutView } from './views/LayoutView'
 import { GeneratorView } from './views/GeneratorView'
 import { WelcomeView, useWelcomeDismissed } from './views/WelcomeView'
@@ -108,12 +112,8 @@ function MainContent() {
     return <SettingsView />
   }
 
-  if (activeDocument?.type === 'parametric') {
-    return (
-      <ParametricView
-        openedPattern={activeDocument.pattern ?? null}
-      />
-    )
+  if (activeDocument?.type === 'measurementManager') {
+    return <MeasurementManagerView />
   }
 
   if (activeDocument?.type === 'visual') {
@@ -147,7 +147,7 @@ function MainContent() {
   return (
     <EmptyState
       title="No document open"
-      description="Open a pattern from the Projects panel or create a new visual, parametric, or formula draft."
+      description="Open a pattern from the Projects panel or create a new visual or formula draft."
       action={{
         label: 'Open from Projects',
         onClick: () => {
@@ -173,9 +173,77 @@ function KioskEscape() {
   return null
 }
 
-function panelHelpTabForDocument(type: string | undefined): 'getting-started' | 'visual' | 'parametric' | 'layout-print' | undefined {
+/**
+ * Guards against silently discarding unsaved work on quit: intercepts the Tauri window's
+ * close request (and, for the web/dev build, the browser tab close) while the active
+ * document is dirty, and asks for confirmation before actually closing.
+ */
+function QuitGuard() {
+  const { dirty } = useSave()
+  const dirtyRef = useRef(dirty)
+  useEffect(() => {
+    dirtyRef.current = dirty
+  }, [dirty])
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [])
+
+  useEffect(() => {
+    if (!isTauri()) return
+    let unlisten: (() => void) | undefined
+    let cancelled = false
+    void (async () => {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window')
+      const win = getCurrentWindow()
+      const un = await win.onCloseRequested((event) => {
+        if (!dirtyRef.current) return
+        event.preventDefault()
+        setConfirmOpen(true)
+      })
+      if (cancelled) {
+        un()
+      } else {
+        unlisten = un
+      }
+    })()
+    return () => {
+      cancelled = true
+      unlisten?.()
+    }
+  }, [])
+
+  const handleQuitAnyway = async () => {
+    setConfirmOpen(false)
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    // destroy() bypasses the close-requested guard we just intercepted — close() would
+    // re-trigger the same onCloseRequested handler above and loop.
+    await getCurrentWindow().destroy()
+  }
+
+  return (
+    <ConfirmDialog
+      open={confirmOpen}
+      title="Unsaved changes"
+      message="This document has unsaved changes. Quitting now will discard them."
+      confirmLabel="Quit without saving"
+      variant="destructive"
+      icon="warning"
+      onConfirm={() => void handleQuitAnyway()}
+      onCancel={() => setConfirmOpen(false)}
+    />
+  )
+}
+
+function panelHelpTabForDocument(type: string | undefined): 'getting-started' | 'visual' | 'layout-print' | undefined {
   if (type === 'visual') return 'visual'
-  if (type === 'parametric') return 'parametric'
   if (type === 'layout') return 'layout-print'
   return 'getting-started'
 }
@@ -196,7 +264,7 @@ export default function App() {
   }, [activeDocument?.id, activeDocument?.name, activeDocument?.type, addRecent])
 
   return (
-    <>
+    <InspectorSlotsProvider>
       <CommandPaletteCommands />
       {commandPaletteOpen && (
         <CommandPalette
@@ -208,6 +276,7 @@ export default function App() {
       <ThemeSync />
       <HighContrastSync />
       <KioskEscape />
+      <QuitGuard />
     <div
       className="h-screen flex flex-col overflow-hidden"
       style={{
@@ -215,17 +284,17 @@ export default function App() {
         color: 'var(--color-text)',
       }}
     >
+      <VisualActionsProvider>
+      <VisualEditorProvider>
       {!kioskMode && (
         <>
           <QuickAccessBar />
           <DocumentTabs />
         </>
       )}
-      <VisualActionsProvider>
-      <VisualEditorProvider>
       {!kioskMode && isPatternEditorDocument(activeDocument?.type) ? (
         <EditorShellProvider inEditorShell>
-          <EditorShell onCommandPalette={() => setCommandPaletteOpen(true)}>
+          <EditorShell>
             <div className="h-full min-h-0 relative">
               <MainContent />
             </div>
@@ -279,6 +348,6 @@ export default function App() {
 
       {!kioskMode && <StatusBar />}
     </div>
-    </>
+    </InspectorSlotsProvider>
   )
 }

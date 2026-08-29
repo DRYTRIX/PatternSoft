@@ -18,14 +18,21 @@ import { useStatusBarActions } from '../../context/StatusBarContext'
 import { useCommandPalette } from '../../context/CommandPaletteContext'
 import { exportPatternBundle, importPatternBundle } from '../../services/bundle'
 import { tauriReadBinaryFile, tauriWriteBinaryFile } from '../../services/tauriBinary'
+import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 
 export function QuickAccessBar() {
   const { leftPanelOpen, rightPanelOpen, toggleLeftPanel, toggleRightPanel, setLeftPanelOpen, setActiveDocument, newDocument, openDocument, updateDocument, activeDocument, newDocumentModalOpen, setNewDocumentModalOpen, kioskMode, setKioskMode } = useAppLayout()
   const { requestSave, canSave, saving, dirty } = useSave()
+  const { setHistoryDrawerOpen, canvasViewMode, setCanvasViewMode } = useInspectorSlots()
   const { setMessage } = useStatusBarActions()
   const { undoRedo } = useUndoRedoContext()
   const { layoutUndoRedo } = useLayoutUndoContext()
-  const docUndo = activeDocument?.type === 'visual' ? undoRedo : activeDocument?.type === 'layout' ? layoutUndoRedo : null
+  // Layout is a mode within the visual editor now, not a separate document type, so its undo
+  // stack is selected by canvasViewMode rather than activeDocument.type.
+  const docUndo =
+    activeDocument?.type === 'visual'
+      ? (canvasViewMode === 'layout' ? layoutUndoRedo : undoRedo)
+      : null
   const openMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openFileRef = useRef<HTMLInputElement | null>(null)
   const openBundleRef = useRef<HTMLInputElement | null>(null)
@@ -110,7 +117,7 @@ export function QuickAccessBar() {
     if (!maybeRecord || typeof maybeRecord !== 'object') throw new Error('Invalid project file (missing record)')
     const rObj = maybeRecord as Record<string, unknown>
     const t = rObj.type
-    if (t !== 'visual' && t !== 'parametric' && t !== 'formula') throw new Error('Invalid project file (unknown type)')
+    if (t !== 'visual' && t !== 'formula') throw new Error('Invalid project file (unknown type)')
     const r = rObj as unknown as PatternRecord
     const now = new Date().toISOString()
     const id = createId('file')
@@ -378,7 +385,7 @@ export function QuickAccessBar() {
         <details className="relative">
           <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Layout</summary>
           <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { if (activeDocument?.type === 'visual' && activeDocument?.pattern) openDocument({ id: activeDocument.id, type: 'layout', name: activeDocument.name, pattern: activeDocument.pattern }); }} role="menuitem">Open layout for current pattern</button>
+            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={activeDocument?.type !== 'visual'} onClick={() => setCanvasViewMode('layout')} role="menuitem">Switch to Layout mode</button>
           </div>
         </details>
         <details className="relative">
@@ -487,6 +494,16 @@ export function QuickAccessBar() {
         <button
           type="button"
           className="btn-secondary px-3 py-1.5 text-small"
+          title="Measurement Manager"
+          onClick={() => {
+            openDocument({ id: 'measurement-manager', type: 'measurementManager', name: 'Measurement Manager' })
+          }}
+        >
+          Measurements
+        </button>
+        <button
+          type="button"
+          className="btn-secondary px-3 py-1.5 text-small"
           title="Settings"
           onClick={() => {
             openDocument({ id: 'settings', type: 'settings', name: 'Settings' })
@@ -494,6 +511,16 @@ export function QuickAccessBar() {
         >
           Settings
         </button>
+        {activeDocument?.type === 'visual' && (
+          <button
+            type="button"
+            className="btn-secondary px-3 py-1.5 text-small"
+            title="Version history — a per-pattern timeline, not a property of the current selection"
+            onClick={() => setHistoryDrawerOpen(true)}
+          >
+            History
+          </button>
+        )}
         <details className="relative">
           <summary
             className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer"
@@ -545,11 +572,11 @@ export function QuickAccessBar() {
         <button
           type="button"
           className="btn-secondary px-3 py-1.5 text-small"
-          title="Command palette (Ctrl/Cmd+K)"
+          title="Commands (Ctrl/Cmd+K)"
           onClick={() => setCommandPaletteOpen(true)}
-          aria-label="Command palette"
+          aria-label="Commands"
         >
-          ⌘K
+          Commands
         </button>
         <button
           ref={helpTriggerRef}
