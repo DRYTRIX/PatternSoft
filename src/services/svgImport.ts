@@ -5,7 +5,8 @@ import { getBounds } from './visualEngine'
 /**
  * Parse SVG path `d` into points (supports M/L/H/V/C/S/Q/T/Z and relative commands).
  *
- * Note: This is intentionally "good enough" for pattern-template and FreeSewing output.
+ * Note: This is intentionally "good enough" for pattern-template SVGs and simple exported
+ * paths, not a full SVG spec implementation.
  * We approximate arc commands (A/a) by converting them to cubic Beziers.
  */
 function tokenizePathData(d: string): Array<{ t: 'cmd'; v: string } | { t: 'num'; v: number }> {
@@ -405,7 +406,8 @@ export function extractFirstPathD(svgString: string): string | null {
 }
 
 /**
- * Extract all path `d` and optional `id` from an SVG string (e.g. FreeSewing uses path id for part names).
+ * Extract all path `d` and optional `id` from an SVG string (an exported piece SVG typically
+ * uses the path `id` for its part name).
  */
 export function extractAllPathDs(svgString: string): string[]
 export function extractAllPathDs(
@@ -449,7 +451,7 @@ function sanitizePieceName(s: string): string {
 
 /**
  * Convert an SVG string to multiple PatternPieces (one piece per <path>).
- * Uses path `id` from the SVG as piece name when present (e.g. FreeSewing).
+ * Uses path `id` from the SVG as piece name when present.
  */
 export function svgStringToPieces(svgString: string): PatternPiece[] {
   const entries = extractAllPathDs(svgString, true)

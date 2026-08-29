@@ -2,6 +2,17 @@
   "name": "patternsoft",
   "private": true,
   "version": "0.3.0",
+  "description": "Desktop app for drafting, grading, and exporting sewing patterns.",
+  "author": "Dries Peeters",
+  "license": "MIT",
+  "homepage": "https://github.com/DRYTRIX/PatternSoft",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DRYTRIX/PatternSoft.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DRYTRIX/PatternSoft/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=20.12.0"
@@ -21,20 +32,14 @@
     "version": "node scripts/sync-version.mjs"
   },
   "dependencies": {
-    "@freesewing/collection": "^4.4.3",
-    "@freesewing/config": "^4.4.3",
-    "@freesewing/core": "^4.4.3",
-    "@freesewing/florence": "^4.4.3",
     "@tauri-apps/api": "^2.10.1",
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "earcut": "^3.0.2",
-    "i18next": "^25.8.13",
     "jszip": "^3.10.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.4.624",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-i18next": "^16.5.4",
     "svg-path-parser": "^1.1.0",
     "svgpath": "^2.6.0",
     "three": "^0.183.1"
@@ -43,6 +48,9 @@
     "@eslint/js": "^9.39.1",
     "@tailwindcss/vite": "^4.2.0",
     "@tauri-apps/cli": "^2.10.0",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.6",
     "@types/earcut": "^3.0.0",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
@@ -53,9 +61,10 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "jsdom": "^30.0.1",
     "tailwindcss": "^4.2.0",
     "typescript": "~5.9.3",
-"typescript-eslint": "^8.48.0",
+    "typescript-eslint": "^8.48.0",
     "vite": "^6.4.1",
     "vitest": "^2.1.0"
   }

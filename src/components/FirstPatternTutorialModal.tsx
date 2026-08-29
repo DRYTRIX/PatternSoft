@@ -4,20 +4,20 @@ import { DialogShell } from './DialogShell'
 const STEPS: { title: string; body: string; actionLabel?: string }[] = [
   {
     title: 'Create a new pattern',
-    body: 'Click "New" in the toolbar (or press Ctrl/Cmd+N) and choose a document type. For your first pattern, we recommend **Parametric** — you pick a design, enter measurements, and generate the pattern.',
+    body: 'Click "New" in the toolbar (or press Ctrl/Cmd+N) and choose a document type. For your first pattern, we recommend **Visual pattern** — start blank or from a template, or pick **From block** to adjust a base block (bodice, skirt, sleeve) to your measurements.',
     actionLabel: 'Open New document',
   },
   {
-    title: 'Choose design and measurements',
-    body: 'In the Parametric view, select a FreeSewing design (e.g. Florence, Simon). Add a size set: use "Load preset…" for standard S/M/L/XL or enter your measurements. You can also import from CSV.',
+    title: 'Draft your piece',
+    body: 'Use Add point and Curve to draw the outline, or start from a block and adjust key measurements. Add a grainline and notches as you go. Prefer working from formulas? Try a Formula draft (beta) instead.',
   },
   {
-    title: 'Generate the pattern',
-    body: 'Click "Generate (one size)" or "Generate all sizes" to see the pattern. Use "Edit in canvas" to open it in the Visual editor, or "Send to Layout" to arrange pieces for printing.',
+    title: 'Grade and refine',
+    body: 'Add sizes and grade rules in the Visual editor to scale your draft across a size range. Use the Grading tab to see which rule drives each point.',
   },
   {
     title: 'Export or print',
-    body: 'Use Export… to save as PDF (tiled for home printing), SVG, or other formats. In Layout view you can drag and rotate pieces, then Re-nest. Use Print preview for tiled printing.',
+    body: 'Use Export… to save as PDF (tiled for home printing), SVG, DXF, or other formats. Use "Send to Layout" to arrange pieces on fabric, drag and rotate, then Re-nest. Use Print preview for tiled printing.',
   },
 ]
 

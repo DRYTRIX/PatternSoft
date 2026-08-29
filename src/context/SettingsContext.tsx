@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { i18n } from '../i18n/i18n'
 
 export type Units = 'mm' | 'cm' | 'in'
 export type RepositorySort = 'updated' | 'name'
@@ -10,7 +9,6 @@ export interface AppSettings {
   theme: 'light' | 'dark' | 'dark-dim' | 'system'
   units: Units
   repositorySort: RepositorySort
-  language: string
   /** When true, show Formula draft, DXF/OBJ/EPS/PS in export, and other advanced options. */
   expertMode: boolean
   /** Optional workspace folder path (desktop). When set, project files can be stored here for sync/backup. */
@@ -38,7 +36,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   units: 'mm',
   repositorySort: 'updated',
-  language: 'en',
   expertMode: false,
   workspaceDir: null,
   templateLocations: ['templates'],
@@ -68,7 +65,6 @@ function parseSettings(raw: unknown): AppSettings {
   const theme = (r.theme === 'light' || r.theme === 'dark' || r.theme === 'dark-dim' || r.theme === 'system') ? r.theme : DEFAULT_SETTINGS.theme
   const units = r.units === 'mm' || r.units === 'cm' || r.units === 'in' ? r.units : DEFAULT_SETTINGS.units
   const repositorySort = r.repositorySort === 'updated' || r.repositorySort === 'name' ? r.repositorySort : DEFAULT_SETTINGS.repositorySort
-  const language = typeof r.language === 'string' && r.language.trim() ? r.language.trim() : DEFAULT_SETTINGS.language
   const expertMode = typeof r.expertMode === 'boolean' ? r.expertMode : DEFAULT_SETTINGS.expertMode
   const workspaceDir =
     r.workspaceDir == null
@@ -102,7 +98,6 @@ function parseSettings(raw: unknown): AppSettings {
     theme,
     units,
     repositorySort,
-    language,
     expertMode,
     workspaceDir,
     templateLocations: normalizedTemplateLocations,
@@ -147,12 +142,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveSettingsToStorage(settings)
   }, [settings])
-
-  useEffect(() => {
-    if (settings.language && i18n.language !== settings.language) {
-      void i18n.changeLanguage(settings.language)
-    }
-  }, [settings.language])
 
   const setSettings = useCallback((next: AppSettings) => {
     setSettingsState(parseSettings(next))
