@@ -1,34 +1,25 @@
 import type { PatternPiece, PathPoint, GradingTable, PointGradingDeltas } from '../types/visual'
-import { computeBoundRulesDeltaMm } from './gradingRules'
+import { computeBoundRulesDeltaMm, computeSeamAllowanceDeltaMm } from './gradingRules'
+import {
+  cubicAt,
+  cubicTangentAt,
+  arcCenter,
+  arcPoints,
+  arcLengthMm,
+  arcTangentStart,
+  arcTangentEnd,
+  flattenPoints as flattenPointsShared,
+  pointAtSegmentT,
+} from './geometry/flatten'
+import type { XY } from './geometry/flatten'
 
-type XY = { x: number; y: number }
+export type { XY }
 
 /**
  * Returns SVG path `d` for a piece (M/L/C/Z). All coordinates in mm.
  */
 export function pieceToPathD(piece: PatternPiece): string {
   return pieceToSvgPathData(piece.points, piece.closed)
-}
-
-function cubicAt(p0: XY, p1: XY, p2: XY, p3: XY, t: number): XY {
-  const u = 1 - t
-  const tt = t * t
-  const uu = u * u
-  const uuu = uu * u
-  const ttt = tt * t
-  return {
-    x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
-    y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
-  }
-}
-
-/** Cubic Bezier derivative at t (for tangent direction). */
-function cubicTangentAt(p0: XY, p1: XY, p2: XY, p3: XY, t: number): XY {
-  const u = 1 - t
-  return {
-    x: 3 * u * u * (p1.x - p0.x) + 6 * u * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x),
-    y: 3 * u * u * (p1.y - p0.y) + 6 * u * t * (p2.y - p1.y) + 3 * t * t * (p3.y - p2.y),
-  }
 }
 
 function polygonArea(pts: XY[]): number {
@@ -85,8 +76,8 @@ function lineIntersection(a1: XY, a2: XY, b1: XY, b2: XY): XY | null {
   return { x: a1.x + dax * t, y: a1.y + day * t }
 }
 
-/** Segment (a,b) intersect in interior (0 < t < 1, 0 < u < 1)? */
-function segmentSegmentIntersect(a1: XY, a2: XY, b1: XY, b2: XY): boolean {
+/** True if segments a1-a2 and b1-b2 properly cross (touching only at an endpoint doesn't count). */
+export function segmentSegmentIntersect(a1: XY, a2: XY, b1: XY, b2: XY): boolean {
   const dax = a2.x - a1.x
   const day = a2.y - a1.y
   const dbx = b2.x - b1.x
@@ -94,117 +85,19 @@ function segmentSegmentIntersect(a1: XY, a2: XY, b1: XY, b2: XY): boolean {
   const denom = dax * dby - day * dbx
   if (Math.abs(denom) < 1e-9) return false
   const t = ((b1.x - a1.x) * dby - (b1.y - a1.y) * dbx) / denom
-  const u = ((a1.x - b1.x) * day - (a1.y - b1.y) * dax) / denom
+  // u must use (b1-a1), the same reference point as t's numerator — using
+  // (a1-b1) here (as this line previously did, and as snapEngine.ts's
+  // independent copy of this formula also did) flips u's sign, which makes
+  // this silently miss real crossings and can report false ones. Verified
+  // against the standard 2D segment-intersection derivation: t=(q-p)×s/(r×s),
+  // u=(q-p)×r/(r×s) with p=a1,r=a2-a1,q=b1,s=b2-b1.
+  const u = ((b1.x - a1.x) * day - (b1.y - a1.y) * dax) / denom
   return t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9
-}
-
-/** Arc center from chord A->B, radius, and sweep (cw/ccw). Returns null if chord > 2*radius. */
-function arcCenter(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): XY | null {
-  const dx = b.x - a.x
-  const dy = b.y - a.y
-  const chordLen = Math.hypot(dx, dy)
-  const halfChord = chordLen / 2
-  if (chordLen < 1e-9) return { x: a.x, y: a.y }
-  if (r < halfChord - 1e-9) return null
-  const d = Math.sqrt(Math.max(0, r * r - halfChord * halfChord))
-  const mx = (a.x + b.x) / 2
-  const my = (a.y + b.y) / 2
-  const perpX = -dy / chordLen
-  const perpY = dx / chordLen
-  const sign = sweep === 'cw' ? 1 : -1
-  return { x: mx + sign * perpX * d, y: my + sign * perpY * d }
-}
-
-/** Points along arc from a to b (radius, sweep); curveSegments + 1 points including end. */
-function arcPoints(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw', curveSegments: number): XY[] {
-  const center = arcCenter(a, b, r, sweep)
-  if (!center || !Number.isFinite(r) || r < 1e-9) return [b]
-  const out: XY[] = []
-  const angleStart = Math.atan2(a.y - center.y, a.x - center.x)
-  const angleEnd = Math.atan2(b.y - center.y, b.x - center.x)
-  let start = angleStart
-  let end = angleEnd
-  const twoPi = 2 * Math.PI
-  if (sweep === 'cw') {
-    if (end >= start) end -= twoPi
-  } else {
-    if (end <= start) end += twoPi
-  }
-  for (let s = 1; s <= curveSegments; s++) {
-    const t = s / curveSegments
-    const angle = start + t * (end - start)
-    out.push({ x: center.x + r * Math.cos(angle), y: center.y + r * Math.sin(angle) })
-  }
-  return out
-}
-
-/** Arc length in mm (radius * angular span). */
-function arcLengthMm(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): number {
-  const center = arcCenter(a, b, r, sweep)
-  if (!center || !Number.isFinite(r)) return Math.hypot(b.x - a.x, b.y - a.y)
-  const angleStart = Math.atan2(a.y - center.y, a.x - center.x)
-  const angleEnd = Math.atan2(b.y - center.y, b.x - center.x)
-  let span = angleEnd - angleStart
-  if (sweep === 'cw' && span > 0) span -= 2 * Math.PI
-  if (sweep === 'ccw' && span < 0) span += 2 * Math.PI
-  return Math.abs(span) * r
-}
-
-/** Tangent at start of arc (from a toward arc direction). */
-function arcTangentStart(a: XY, center: XY, sweep: 'cw' | 'ccw'): XY {
-  const perpX = a.y - center.y
-  const perpY = -(a.x - center.x)
-  const L = Math.hypot(perpX, perpY) || 1
-  const sign = sweep === 'cw' ? -1 : 1
-  return { x: (sign * perpX) / L, y: (sign * perpY) / L }
-}
-
-/** Tangent at end of arc (from b, along arc direction). */
-function arcTangentEnd(b: XY, center: XY, sweep: 'cw' | 'ccw'): XY {
-  const perpX = b.y - center.y
-  const perpY = -(b.x - center.x)
-  const L = Math.hypot(perpX, perpY) || 1
-  const sign = sweep === 'cw' ? -1 : 1
-  return { x: (sign * perpX) / L, y: (sign * perpY) / L }
 }
 
 /** Flatten path to polyline (line/arc/curve tessellated). Exported for snap engine and tests. */
 export function flattenPoints(points: PathPoint[], closed: boolean, curveSegments = 14): XY[] {
-  if (points.length === 0) return []
-  const out: XY[] = []
-  const n = points.length
-  const segCount = closed ? n : n - 1
-  for (let i = 0; i < segCount; i++) {
-    const a = points[i]
-    const b = points[(i + 1) % n]
-    if (i === 0) out.push({ x: a.x, y: a.y })
-    const useArc = a.arc && Number.isFinite(a.arc.radius) && a.arc.radius > 0
-    if (useArc && a.arc) {
-      const pts = arcPoints(
-        { x: a.x, y: a.y },
-        { x: b.x, y: b.y },
-        a.arc.radius,
-        a.arc.sweep,
-        curveSegments
-      )
-      for (const p of pts) out.push(p)
-    } else {
-      const useCurve = !!a.curve?.out && !!b.curve?.in
-      if (useCurve && a.curve && b.curve) {
-        const p0 = { x: a.x, y: a.y }
-        const p1 = { x: a.curve.out.x, y: a.curve.out.y }
-        const p2 = { x: b.curve.in.x, y: b.curve.in.y }
-        const p3 = { x: b.x, y: b.y }
-        for (let s = 1; s <= curveSegments; s++) {
-          const t = s / curveSegments
-          out.push(cubicAt(p0, p1, p2, p3, t))
-        }
-      } else {
-        out.push({ x: b.x, y: b.y })
-      }
-    }
-  }
-  return out
+  return flattenPointsShared(points, closed, curveSegments)
 }
 
 /** Flatten path for seam allowance with more curve segments and track which flat indices are original path vertices. */
@@ -473,10 +366,8 @@ function offsetPolylineWithTangentHintsPerSegment(
         result.push(p1)
         continue
       }
-      const angle1 = Math.atan2(p1.y - curr.y, p1.x - curr.x)
-      const angle2 = Math.atan2(p2.y - curr.y, p2.x - curr.x)
-      let a1 = angle1
-      let a2 = angle2
+      const a1 = Math.atan2(p1.y - curr.y, p1.x - curr.x)
+      let a2 = Math.atan2(p2.y - curr.y, p2.x - curr.x)
       const cross = ePrev.x * eNext.y - ePrev.y * eNext.x
       if (outwardSign > 0 && cross < 0) {
         if (a2 <= a1) a2 += 2 * Math.PI
@@ -625,7 +516,7 @@ export function applyGradingToPiece(
 ): PatternPiece {
   if (sizeName === grading.baseSize) return piece
   const deltas: PointGradingDeltas | undefined = grading.deltas[sizeName]
-  return {
+  const graded: PatternPiece = {
     ...piece,
     points: piece.points.map((pt) => {
       const rule = computeBoundRulesDeltaMm(grading, pt.id, sizeName)
@@ -636,6 +527,17 @@ export function applyGradingToPiece(
       return { ...pt, x: pt.x + dx, y: pt.y + dy }
     }),
   }
+
+  const saDelta = computeSeamAllowanceDeltaMm(grading, piece.id, sizeName)
+  if (saDelta !== 0) {
+    if (graded.seamAllowance) {
+      graded.seamAllowance = { ...graded.seamAllowance, defaultMm: graded.seamAllowance.defaultMm + saDelta }
+    } else if (typeof graded.seamAllowanceMm === 'number') {
+      graded.seamAllowanceMm = graded.seamAllowanceMm + saDelta
+    }
+  }
+
+  return graded
 }
 
 /** Bounding box of a piece (points, curve handles, arcs) in mm. */
@@ -1116,6 +1018,99 @@ export function scalePieceAlongAxis(
   }
 }
 
+/**
+ * Mirror a piece across a horizontal ('h', flips x) or vertical ('v', flips y)
+ * axis through the piece's bounding-box center — points, curve control points,
+ * grainline, and notch side (left/right swap, since mirroring reverses which
+ * side of the seam a notch sits on) all flip together.
+ */
+export function mirrorPiece(piece: PatternPiece, axis: 'h' | 'v'): PatternPiece {
+  const pts = piece.points
+  if (pts.length === 0) return piece
+  const b = getBounds(piece)
+  const cx = (b.minX + b.maxX) / 2
+  const cy = (b.minY + b.maxY) / 2
+  const flip = (p: XY): XY => (axis === 'h' ? { x: 2 * cx - p.x, y: p.y } : { x: p.x, y: 2 * cy - p.y })
+  return {
+    ...piece,
+    points: pts.map((pt) => {
+      const p = flip({ x: pt.x, y: pt.y })
+      const curve = pt.curve ? { in: flip(pt.curve.in), out: flip(pt.curve.out) } : undefined
+      return { ...pt, x: p.x, y: p.y, curve }
+    }),
+    grainLine: piece.grainLine ? { from: flip(piece.grainLine.from), to: flip(piece.grainLine.to) } : piece.grainLine,
+    notches: (piece.notches ?? []).map((n) => ({ ...n, side: n.side === 'left' ? 'right' : 'left' })),
+  }
+}
+
+/**
+ * Reposition a dart's boundary anchor by rotating it around an existing pivot
+ * point to face a new target point, then snapping the rotated position onto
+ * the nearest point of the piece boundary. Width, length, and side are kept
+ * as authored — for a simple, consistently-wound piece (the normal case),
+ * which side of a segment's tangent points into the piece interior doesn't
+ * depend on where along the boundary you are, so `side` stays correct.
+ *
+ * This is a v1 "reposition the dart" operation, not the textbook "close one
+ * dart, open another" transfer: darts are a decorative overlay in this data
+ * model (see `pieceRendering.ts`'s `dartWedge`) rather than part of the piece
+ * boundary, so the silhouette is unchanged by design — see the dart rotation
+ * item in the project plan for the full rationale.
+ */
+export function rotateDart(
+  piece: PatternPiece,
+  dartId: string,
+  pivotPointId: string,
+  targetPointId: string
+): PatternPiece {
+  const darts = piece.darts ?? []
+  const dart = darts.find((d) => d.id === dartId)
+  if (!dart) return piece
+  const pts = piece.points
+  const n = pts.length
+  const segCount = piece.closed ? n : n - 1
+  const anchorSegIndex = pts.findIndex((p) => p.id === dart.pointId)
+  if (anchorSegIndex < 0 || anchorSegIndex >= segCount) return piece
+  const a0 = pts[anchorSegIndex]
+  const b0 = pts[(anchorSegIndex + 1) % n]
+  const currentAnchor = pointAtSegmentT(a0, b0, Math.max(0, Math.min(1, dart.t)))
+
+  const pivot = pts.find((p) => p.id === pivotPointId)
+  const target = pts.find((p) => p.id === targetPointId)
+  if (!pivot || !target) return piece
+
+  const angleFrom = Math.atan2(currentAnchor.y - pivot.y, currentAnchor.x - pivot.x)
+  const angleTo = Math.atan2(target.y - pivot.y, target.x - pivot.x)
+  const delta = angleTo - angleFrom
+  const cos = Math.cos(delta)
+  const sin = Math.sin(delta)
+  const dx = currentAnchor.x - pivot.x
+  const dy = currentAnchor.y - pivot.y
+  const rotated: XY = { x: pivot.x + dx * cos - dy * sin, y: pivot.y + dx * sin + dy * cos }
+
+  // Snap onto the nearest point of the boundary, sampling each segment with
+  // pointAtSegmentT so curved/arc segments resolve the same way the dart's
+  // own rendering does (rather than approximating every segment as a line).
+  let best: { pointId: string; t: number; distSq: number } | null = null
+  const samplesPerSegment = 50
+  for (let s = 0; s < segCount; s++) {
+    const sa = pts[s]
+    const sb = pts[(s + 1) % n]
+    for (let k = 0; k <= samplesPerSegment; k++) {
+      const t = k / samplesPerSegment
+      const p = pointAtSegmentT(sa, sb, t)
+      const distSq = (p.x - rotated.x) ** 2 + (p.y - rotated.y) ** 2
+      if (!best || distSq < best.distSq) best = { pointId: sa.id, t, distSq }
+    }
+  }
+  if (!best) return piece
+
+  return {
+    ...piece,
+    darts: darts.map((d) => (d.id === dartId ? { ...d, pointId: best!.pointId, t: best!.t } : d)),
+  }
+}
+
 /** Emit SVG arc command from a to b (radius, sweep). largeArc: 1 if angle >= 180. */
 function svgArcCommand(a: XY, b: XY, r: number, sweep: 'cw' | 'ccw'): string {
   const center = arcCenter(a, b, r, sweep)
@@ -1159,7 +1154,7 @@ export function pieceToSvgPathData(points: PathPoint[], closed: boolean): string
 /** Returns a standalone SVG string for one piece (path + optional seam allowance path). Units: mm. */
 export function pieceToSvgString(piece: PatternPiece): string {
   const d = pieceToSvgPathData(piece.points, piece.closed)
-  const sa = typeof piece.seamAllowanceMm === 'number' ? piece.seamAllowanceMm : 0
+  const sa = getEffectiveSeamAllowance(piece).defaultMm
   const saD = pieceToSeamAllowancePathD(piece, sa)
   const baseBounds = getBounds(piece)
   let minX = baseBounds.minX

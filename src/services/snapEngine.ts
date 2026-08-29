@@ -40,7 +40,10 @@ function lineLineIntersection(a1: XY, a2: XY, b1: XY, b2: XY): XY | null {
   const denom = dax * dby - day * dbx
   if (Math.abs(denom) < 1e-9) return null
   const t = ((b1.x - a1.x) * dby - (b1.y - a1.y) * dbx) / denom
-  const u = ((a1.x - b1.x) * day - (a1.y - b1.y) * dax) / denom
+  // u must be computed from the same reference point (b1-a1) as t — see the
+  // matching fix/comment on visualEngine.ts's segmentSegmentIntersect, which
+  // had the identical sign bug in this formula (independently duplicated here).
+  const u = ((b1.x - a1.x) * day - (b1.y - a1.y) * dax) / denom
   if (t >= -1e-6 && t <= 1 + 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
     return { x: a1.x + dax * t, y: a1.y + day * t }
   }
