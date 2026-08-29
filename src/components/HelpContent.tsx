@@ -202,8 +202,12 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
                 <li><span className="font-mono">C</span> — Curve</li>
                 <li><span className="font-mono">G</span> — Grainline</li>
                 <li><span className="font-mono">N</span> — Notch</li>
-                <li><span className="font-mono">M</span> — Measure</li>
+                <li><span className="font-mono">M</span> — Measure (or flip the active piece horizontally, if it already has points)</li>
                 <li><span className="font-mono">O</span> — Offset / seam allowance</li>
+                <li><span className="font-mono">W</span> — Walk seam (measure length along a chain of points)</li>
+                <li><span className="font-mono">T</span> — Annotate</li>
+                <li><span className="font-mono">R</span> — Rectangle</li>
+                <li><span className="font-mono">D</span> — Constrained point</li>
                 <li><span className="font-mono">Esc</span> — Clear selection / cancel tools</li>
               </ul>
             </section>

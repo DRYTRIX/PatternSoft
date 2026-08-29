@@ -15,7 +15,7 @@ export async function loadSamplePatternRecord(): Promise<PatternRecord> {
   const template = manifest.find((t) => t.id === SAMPLE_TEMPLATE_ID || t.id.endsWith(`::${SAMPLE_TEMPLATE_ID}`))
   if (!template) throw new Error('Sample template not found')
   const svg = await loadTemplateSvg(template, SAMPLE_SIZE)
-  const pieces = svgStringToPieces(svg)
+  const { pieces } = svgStringToPieces(svg)
   if (!pieces.length || pieces.every((p) => p.points.length === 0)) throw new Error('Sample template has no paths')
   const sizes = template.sizes?.length ? template.sizes : ['One']
   const baseSize = SAMPLE_SIZE && sizes.includes(SAMPLE_SIZE) ? SAMPLE_SIZE : sizes[0]

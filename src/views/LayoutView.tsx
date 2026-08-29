@@ -546,6 +546,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
               const cx = (b.minX + b.maxX) / 2
               const cy = (b.minY + b.maxY) / 2
               const isSel = selectedPieceId === p.id
+              const isOverlapping = overlappingPieceIds.has(p.id)
               return (
                 <g
                   key={p.id}
@@ -554,7 +555,13 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   style={{ cursor: 'grab' }}
                 >
                   <g transform={`rotate(${pl.rotationDeg} ${cx} ${cy})`}>
-                    <path d={pieceToPathD(p)} fill="none" stroke={isSel ? 'var(--color-accent)' : 'var(--color-ink)'} strokeWidth={1.2} />
+                    <path
+                      d={pieceToPathD(p)}
+                      fill={isOverlapping ? 'var(--color-error)' : 'none'}
+                      fillOpacity={isOverlapping ? 0.12 : undefined}
+                      stroke={isOverlapping ? 'var(--color-error)' : isSel ? 'var(--color-accent)' : 'var(--color-ink)'}
+                      strokeWidth={isOverlapping ? 2 : 1.2}
+                    />
                   </g>
                 </g>
               )

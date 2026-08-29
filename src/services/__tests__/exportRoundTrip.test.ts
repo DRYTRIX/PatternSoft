@@ -44,7 +44,7 @@ describe('Export round-trip', () => {
       includeGrainlines: false,
       includeNotches: false,
     })
-    const reimported = svgStringToPieces(svg)
+    const { pieces: reimported } = svgStringToPieces(svg)
     expect(reimported.length).toBeGreaterThanOrEqual(1)
     const first = reimported[0]
     expect(first.closed).toBe(original.closed)

@@ -38,8 +38,20 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Format check
+        # Informational only for now: the existing tree predates Prettier enforcement and
+        # hasn't had a repo-wide reformat pass yet, so this doesn't fail the build.
+        run: npm run format:check
+        continue-on-error: true
+
       - name: Test
         run: npm test
+
+      - name: Test coverage
+        # Informational: surfaces the current coverage % in the log; not gated on a threshold
+        # since no baseline has been established yet.
+        run: npm run test:coverage
+        continue-on-error: true
 
       - name: Check versions are in sync
         run: npm run version:check

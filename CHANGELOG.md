@@ -6,7 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Overlap highlight on the Layout canvas**: `services/layout/collision.ts`'s overlap detection
+  already recomputed live while dragging, but the only feedback was a text banner above the sheet.
+  Overlapping pieces are now also outlined and filled in the error color directly on the canvas,
+  both mid-drag and after release.
+- **Undocumented keyboard shortcuts added to Help**: the Visual editor's Walk seam (`W`), Annotate
+  (`T`), Rectangle (`R`), and Constrained point (`D`) tools have had working hotkeys for a while but
+  were never listed in Help (`?`) → Shortcuts; `M`'s dual behavior (flip vs. measure, depending on
+  whether the active piece already has points) is now called out there too.
+
 ### Fixed
+
+- **SVG import silently dropped unsupported path commands**: `svgImport.ts` skipped any path
+  command outside M/L/H/V/C/S/Q/T/A/Z with no signal to the user, so an import could quietly lose
+  part of a shape. `svgStringToPieces` now reports whether this happened, and both Visual editor
+  import flows surface a non-blocking warning instead of importing an incomplete shape silently.
 
 - **Segment-intersection sign bug**: `visualEngine.ts`'s `segmentSegmentIntersect` (used by
   self-intersection/seam-allowance-collapse validation) and `snapEngine.ts`'s independently

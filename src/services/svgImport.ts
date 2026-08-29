@@ -135,10 +135,11 @@ function arcToCubicSegments(
   return segs
 }
 
-function parseSvgPathToPiece(d: string): { points: PathPoint[]; closed: boolean } {
+function parseSvgPathToPiece(d: string): { points: PathPoint[]; closed: boolean; hadUnsupportedCommands: boolean } {
   const tokens = tokenizePathData(d.trim())
   const points: PathPoint[] = []
   let closed = false
+  let hadUnsupportedCommands = false
 
   let i = 0
   let cmd = 'M'
@@ -380,6 +381,7 @@ function parseSvgPathToPiece(d: string): { points: PathPoint[]; closed: boolean 
     }
 
     // Unsupported command — skip one token to avoid infinite loop.
+    hadUnsupportedCommands = true
     i++
     lastCubicCtrl2 = null
     lastQuadCtrl = null
@@ -390,7 +392,7 @@ function parseSvgPathToPiece(d: string): { points: PathPoint[]; closed: boolean 
   // If original `d` explicitly closes, treat as closed.
   if (/[zZ]\s*$/.test(d.trim())) closed = true
 
-  return { points, closed }
+  return { points, closed, hadUnsupportedCommands }
 }
 
 export function parseSvgPathToPoints(d: string): PathPoint[] {
@@ -453,10 +455,12 @@ function sanitizePieceName(s: string): string {
  * Convert an SVG string to multiple PatternPieces (one piece per <path>).
  * Uses path `id` from the SVG as piece name when present.
  */
-export function svgStringToPieces(svgString: string): PatternPiece[] {
+export function svgStringToPieces(svgString: string): { pieces: PatternPiece[]; hadUnsupportedCommands: boolean } {
   const entries = extractAllPathDs(svgString, true)
-  return entries.map(({ d, id }, idx) => {
+  let hadUnsupportedCommands = false
+  const pieces = entries.map(({ d, id }, idx) => {
     const parsed = parseSvgPathToPiece(d)
+    if (parsed.hadUnsupportedCommands) hadUnsupportedCommands = true
     const name =
       id && sanitizePieceName(id).length > 0 ? sanitizePieceName(id) : `Piece ${idx + 1}`
     return {
@@ -471,6 +475,7 @@ export function svgStringToPieces(svgString: string): PatternPiece[] {
       group: '',
     }
   })
+  return { pieces, hadUnsupportedCommands }
 }
 
 /**

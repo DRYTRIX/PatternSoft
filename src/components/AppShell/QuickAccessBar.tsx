@@ -224,7 +224,7 @@ export function QuickAccessBar() {
 
   const openVisualFromTemplate = async (template: TemplateManifestEntry, size?: string) => {
     const svg = await loadTemplateSvg(template, size)
-    const pieces = svgStringToPieces(svg)
+    const { pieces } = svgStringToPieces(svg)
     if (!pieces.length || pieces.every((p) => p.points.length === 0)) throw new Error('Template SVG contains no usable paths')
 
     const sizes = template.sizes?.length ? template.sizes : ['One']

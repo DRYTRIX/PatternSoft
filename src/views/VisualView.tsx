@@ -4147,7 +4147,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   const reader = new FileReader()
                   reader.onload = () => {
                     const text = reader.result as string
-                    const imported = svgStringToPieces(text)
+                    const { pieces: imported, hadUnsupportedCommands } = svgStringToPieces(text)
                     if (imported.length === 0 || imported.every((p) => p.points.length === 0)) {
                       setImportError('No paths found in SVG.')
                       return
@@ -4156,6 +4156,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     setPieces(imported)
                     setActivePieceIndex(0)
                     setSelectedPointId(null)
+                    if (hadUnsupportedCommands) {
+                      setImportError('Some unsupported path commands were skipped — the imported shape may be incomplete.')
+                    }
                   }
                   reader.readAsText(file)
                   e.target.value = ''
@@ -4382,7 +4385,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               const reader = new FileReader()
               reader.onload = () => {
                 const text = reader.result as string
-                const imported = svgStringToPieces(text)
+                const { pieces: imported, hadUnsupportedCommands } = svgStringToPieces(text)
                 if (imported.length === 0 || imported.every((p) => p.points.length === 0)) {
                   setImportError('No paths found in SVG. Make sure it contains one or more <path d="..."> elements.')
                   return
@@ -4391,6 +4394,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 setPieces(imported)
                 setActivePieceIndex(0)
                 setSelectedPointId(null)
+                if (hadUnsupportedCommands) {
+                  setImportError('Some unsupported path commands were skipped — the imported shape may be incomplete.')
+                }
               }
               reader.readAsText(file)
               e.target.value = ''
