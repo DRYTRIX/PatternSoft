@@ -28,4 +28,4 @@ Advanced sewist / indie designer who:
 - Cleaner than industrial CAD
 - More precise than generic vector tools
 - More reliable exports than hobby tools
-- Transparent parametrics (no black-box behavior)
+- Transparent formulas and grading (no black-box behavior)

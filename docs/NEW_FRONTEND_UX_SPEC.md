@@ -6,7 +6,7 @@ Redesign specification: information architecture, layouts, interaction model, de
 
 ## Phase 0 — Repo understanding (bullets)
 
-- **Screens/routes (document-based):** Repository (home), Welcome (first launch), Visual editor, Parametric, Formula, Layout, Generator, Settings, Empty. No URL routes; `activeDocument.type` in `AppLayoutContext` drives content.
+- **Screens/routes (document-based):** Repository (home), Welcome (first launch), Visual editor, Formula, Layout, Generator, Settings, Empty. No URL routes; `activeDocument.type` in `AppLayoutContext` drives content.
 - **Shared UI:** QuickAccessBar, DocumentTabs, Panel, StatusBar, ToolStackPanel, ToolButton; DialogShell, ConfirmDialog, NewDocumentModal, TemplatePickerModal, BlockTemplateModal, ExportDialog, PrintPreviewDialog; PropertiesPanelContent, ProjectsPanel, ValidationPanel; EmptyState, HeadsUpInput, GradeTable.
 - **Canvas:** SVG in `PatternCanvas` (zoom, pan, viewBox, rulers, grid); pointer events to inner SVG; no Konva/canvas 2D.
 - **State:** React context: AppLayoutContext (docs, panels), VisualEditorContext (active tool), VisualSelectionContext (piece/points/segment/notches), UndoRedoContext, LayoutUndoContext, SaveContext, SettingsContext, StatusBarContext, HelpContext.
@@ -24,10 +24,9 @@ Redesign specification: information architecture, layouts, interaction model, de
 | **Repository** | Open "Repository" tab / first launch | Projects dashboard: search, folders, open/create, try sample |
 | **Welcome** | First launch, single doc = Repository | Welcome CTA: Create first pattern, Open projects, Try sample |
 | **Visual editor** | Open a visual pattern | Main pattern canvas: pieces, tools, inspector, status |
-| **Parametric** | Open parametric pattern | Measurement-based draft UI |
 | **Formula** | Open formula draft | Formula draft UI |
 | **Layout** | Open layout for a pattern | Nesting/layout canvas, export/print |
-| **Generator** | Open Generator doc | Flounce, circle skirt, parametric shapes |
+| **Generator** | Open Generator doc | Flounce, circle skirt, and other parametric shapes |
 | **Settings** | Open Settings tab | Units, theme, defaults, shortcuts |
 | **Empty** | No document | "No document open" with Open/New actions |
 

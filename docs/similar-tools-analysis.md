@@ -2,13 +2,20 @@
 
 This document compares PatternSoft to similar sewing/pattern design tools and lists functionalities or features that PatternSoft currently lacks or could strengthen.
 
+> **Note:** This snapshot predates the removal of PatternSoft's FreeSewing-based Parametric view (the
+> SVG output it produced didn't survive import back into pieces cleanly, and the product direction
+> moved away from depending on FreeSewing). Section 5 ("Parametric & design options") and any other
+> "Parametric" gap below describe that now-removed feature, not current PatternSoft — kept for
+> historical context rather than rewritten line-by-line. See the published Feature Audit for the
+> current gap analysis.
+
 ---
 
 ## Reference Tools
 
 | Tool | Type | Notes |
 |------|------|--------|
-| **FreeSewing** (web/API) | Open-source parametric | PatternSoft uses its core; reference for parametric + editor UX |
+| **FreeSewing** (web/API) | Open-source parametric | No longer used by PatternSoft (removed); kept here as a reference point for parametric + editor UX |
 | **Seamly2D / Valentina** | Open-source desktop | Parametric + formulas, multi-format export, measurement systems |
 | **Gerber AccuMark** | Professional CAD | Industry standard: grading, marker making, 3D |
 | **Lectra Modaris** | Professional CAD | 2D/3D sync, grading, PLM |
@@ -20,8 +27,7 @@ This document compares PatternSoft to similar sewing/pattern design tools and li
 
 ## What PatternSoft Has Today
 
-- **Repository**: IndexedDB (or Tauri file) CRUD, list, search by name/description/notes/tags, add/remove, open into Parametric/Visual/Formula.
-- **Parametric**: FreeSewing designs, measurement form, generate one or all sizes, save to repo, export SVG, print/PDF (including tiled A4/Letter).
+- **Repository**: IndexedDB (or Tauri file) CRUD, list, search by name/description/notes/tags, add/remove, open into Visual/Formula.
 - **Visual editor**: Points (drag), Bézier curves, grading panel, size selector, add point, grain line, notches, seam allowance (mm), measure tool, SVG import, save/load to repo.
 - **Formula view**: Variable table + point table with expressions → piece from formulas.
 - **Export**: SVG, Print/PDF (single and tiled), DXF (visual pieces).

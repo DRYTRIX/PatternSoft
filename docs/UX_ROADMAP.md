@@ -7,7 +7,7 @@ This roadmap maps the UI/UX Master Plan to quarters and deliverables.
 - **Cleaner than industrial CAD** — Focus on pattern semantics, not generic drawing.
 - **More precise than vector tools** — Millimeter-accurate, snap, numeric input.
 - **More reliable exports than hobby tools** — Validation, production-ready PDF/SVG/DXF.
-- **Transparent parametrics** — No black-box behavior; formulas and impact visible.
+- **Transparent formulas** — No black-box behavior; formulas and grading rules and their impact are visible.
 
 ---
 
@@ -39,10 +39,10 @@ This roadmap maps the UI/UX Master Plan to quarters and deliverables.
 
 ## Quarter 3
 
-**Focus:** Parametric panel; dependency visualization; export polish.
+**Focus:** Measurement Manager; dependency visualization; export polish.
 
-- Measurement panel in Parametric view: body measurements, derived formulas, validation warnings.
-- Impact visualization when editing a measurement (highlight impacted points/segments).
+- Measurement Manager: reusable body measurement sets, derived formulas, validation warnings.
+- Impact visualization when editing a measurement or formula reference (highlight impacted points/segments).
 - Export polish: clarity of format options, tiled PDF, and production readiness.
 - Error handling: formula/intersection errors surfaced with clear messages.
 
@@ -62,6 +62,6 @@ This roadmap maps the UI/UX Master Plan to quarters and deliverables.
 
 ## References
 
-- Implementation plan: see project UX Master Plan (IA, modes, tools, selection, precision, visual language, parametric, grading, layout, validation, accessibility, roadmap).
+- Implementation plan: see project UX Master Plan (IA, modes, tools, selection, precision, visual language, formulas, grading, layout, validation, accessibility, roadmap).
 - UX strategy: `docs/UX_STRATEGY.md`
 - UX validation: `docs/UX_VALIDATION.md`

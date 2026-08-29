@@ -2,13 +2,8 @@
 
 ## Repository
 
-- **Pattern entry**: `id`, `type` (parametric | visual), `name`, `description`, `tags`, `sizes[]`, `thumbnailPath`, `projectPath`, `createdAt`, `updatedAt`.
+- **Pattern entry**: `id`, `type` (visual | formula), `name`, `description`, `tags`, `sizes[]`, `thumbnailPath`, `projectPath`, `createdAt`, `updatedAt`.
 - **Storage**: SQLite table(s) for entries; project files on disk referenced by path.
-
-## Parametric (FreeSewing)
-
-- **Stored**: `designId`, optional overrides, `measurementSets`: `[{ name, measurements }]`.
-- **Runtime**: Load design, instantiate with settings, `draft()` then `render()` to SVG.
 
 ## Visual (drawn + grading)
 
@@ -18,4 +13,4 @@
 
 ## Export
 
-- **Output**: SVG (single or multi-piece), PDF (tiled for print). Same for both parametric and visual.
+- **Output**: SVG (single or multi-piece), PDF (tiled for print), plus DXF/HPGL/EPS/PS/OBJ/tech-pack — same pipeline for both visual and formula drafts.
