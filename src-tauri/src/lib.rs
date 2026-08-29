@@ -9,6 +9,10 @@ use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_dialog::FilePath;
 
+mod api_server;
+mod kv_store;
+mod net;
+
 fn is_safe_filename(name: &str) -> bool {
     if name.is_empty() { return false; }
     if name.contains('/') || name.contains('\\') { return false; }
@@ -62,7 +66,10 @@ fn ps_read_template_text_file(dir: String, filename: String) -> Result<String, S
     fs::read_to_string(&path).map_err(|e| format!("Failed to read file: {e}"))
 }
 
-fn open_repo_db(app: &tauri::AppHandle) -> Result<Connection, String> {
+/// `pub(crate)` so `api_server.rs` can serve pattern data over the local HTTP API
+/// using the exact same table/connection the Tauri commands below use — no
+/// second code path for "how do I read a pattern."
+pub(crate) fn open_repo_db(app: &tauri::AppHandle) -> Result<Connection, String> {
     let dir = app
         .path()
         .app_data_dir()
@@ -105,9 +112,25 @@ fn ps_repo_get_pattern(app: tauri::AppHandle, id: String) -> Result<Option<Strin
         .map_err(|e| format!("Failed to get pattern: {e}"))
 }
 
+/// Copies the current SQLite file to a single rotating `.bak` slot before a mutating
+/// command runs, so a write interrupted by a crash/power loss doesn't leave the only copy
+/// of the user's data corrupted. Best-effort: a backup failure (or no file yet, on first
+/// run) must never block the write itself — this is a safety net, not a feature with its
+/// own error path.
+fn backup_db_file(app: &tauri::AppHandle) {
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let db_path = dir.join("patternsoft.sqlite3");
+    if !db_path.exists() {
+        return;
+    }
+    let bak_path = dir.join("patternsoft.sqlite3.bak");
+    let _ = fs::copy(&db_path, &bak_path);
+}
+
 #[tauri::command]
 #[allow(non_snake_case)]
 fn ps_repo_put_pattern(app: tauri::AppHandle, recordJson: String) -> Result<(), String> {
+    backup_db_file(&app);
     let v: Value = serde_json::from_str(&recordJson).map_err(|e| format!("Invalid pattern JSON: {e}"))?;
     let id = v
         .get("id")
@@ -133,6 +156,7 @@ fn ps_repo_put_pattern(app: tauri::AppHandle, recordJson: String) -> Result<(), 
 
 #[tauri::command]
 fn ps_repo_delete_pattern(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    backup_db_file(&app);
     let conn = open_repo_db(&app)?;
     conn.execute("DELETE FROM patterns WHERE id = ?1", [&id])
         .map_err(|e| format!("Failed to delete pattern: {e}"))?;
@@ -190,6 +214,15 @@ fn ps_read_binary_file(path: String) -> Result<String, String> {
     Ok(general_purpose::STANDARD.encode(bytes))
 }
 
+/// Lets the frontend's top-level React error boundary (AppErrorBoundary) persist a caught
+/// error into the same log file Rust-side panics land in, so a bug report has one place to
+/// look regardless of which side of the app actually failed.
+#[tauri::command]
+fn ps_log_client_error(message: String, stack: String) -> Result<(), String> {
+    log::error!("frontend error: {message}\n{stack}");
+    Ok(())
+}
+
 #[tauri::command]
 fn ps_list_dir_files(dir: String) -> Result<Vec<String>, String> {
     let path_buf = PathBuf::from(&dir);
@@ -208,9 +241,19 @@ fn ps_list_dir_files(dir: String) -> Result<Vec<String>, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Installed before anything else so a panic during plugin/window setup is captured too,
+    // not just panics that happen once the app is fully running. Failures were previously
+    // silent — windows_subsystem = "windows" (see top of file) hides the console, so without
+    // this a crash left no trace anywhere for a user or developer to diagnose.
+    std::panic::set_hook(Box::new(|info| {
+        log::error!("panic: {info}");
+    }));
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_log::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(api_server::ApiServerState::default())
         .invoke_handler(tauri::generate_handler![
             ps_list_template_svgs,
             ps_read_template_text_file,
@@ -223,7 +266,28 @@ pub fn run() {
             ps_pick_workspace_dir,
             ps_write_binary_file,
             ps_read_binary_file,
-            ps_list_dir_files
+            ps_list_dir_files,
+            ps_log_client_error,
+            net::ps_http_request,
+            api_server::ps_api_server_start,
+            api_server::ps_api_server_stop,
+            api_server::ps_api_server_status,
+            kv_store::ps_measurements_list,
+            kv_store::ps_measurements_get,
+            kv_store::ps_measurements_put,
+            kv_store::ps_measurements_delete,
+            kv_store::ps_blocks_list,
+            kv_store::ps_blocks_get,
+            kv_store::ps_blocks_put,
+            kv_store::ps_blocks_delete,
+            kv_store::ps_versions_list,
+            kv_store::ps_versions_get,
+            kv_store::ps_versions_put,
+            kv_store::ps_versions_delete,
+            kv_store::ps_export_presets_list,
+            kv_store::ps_export_presets_get,
+            kv_store::ps_export_presets_put,
+            kv_store::ps_export_presets_delete
         ])
         .run(tauri::generate_context!())
         .expect("error while running PatternSoft application");

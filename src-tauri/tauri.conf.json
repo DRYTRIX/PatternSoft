@@ -26,6 +26,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Dries Peeters",
+    "homepage": "https://github.com/DRYTRIX/PatternSoft",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -42,7 +44,7 @@
         "silent": true
       }
     },
-    "longDescription": "Design and adapt sewing patterns. Repository, parametric (FreeSewing), and visual pattern editing with grading.",
+    "longDescription": "Design and adapt sewing patterns: draw pieces visually or draft from measurement formulas, grade across sizes, arrange a layout, and export production-ready files.",
     "shortDescription": "Sewing pattern design and adaptation",
     "category": "Graphics and Design",
     "macOS": {
