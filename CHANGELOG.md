@@ -6,9 +6,332 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Segment-intersection sign bug**: `visualEngine.ts`'s `segmentSegmentIntersect` (used by
+  self-intersection/seam-allowance-collapse validation) and `snapEngine.ts`'s independently
+  duplicated `lineLineIntersection` (used by canvas intersection-snapping) both computed their `u`
+  parameter from `(a1-b1)` instead of `(b1-a1)` — inconsistent with `t`'s numerator, and wrong per
+  the standard 2D segment-intersection derivation. This silently missed genuine crossings (verified:
+  even a simple perpendicular cross was missed) in both "Validate for Production" and the intersection
+  snap tool. Found while adding the test coverage `validation.ts`/`snapEngine.ts` never had; both
+  fixed and regression-tested (`segmentSegmentIntersect.test.ts`, `snapEngine.test.ts`).
+- **Tech pack PDF silently dropped rows**: the BOM and POM tables in `techPackPdf.ts` just stopped
+  drawing once a page filled instead of paginating, so a style with more pieces/sizes than fit on one
+  page shipped an incomplete tech pack with no indication rows were missing. Both tables now paginate.
+- **Grain-locked pieces could still be auto-rotated/mirrored**: `PatternPiece.grainLineLocked` was
+  never read by `autoNest.ts` — a piece marked "must stay on-grain" could be silently rotated
+  90°/270° or mirrored by the layout's global rotation/mirror options. Auto-nest now restricts a
+  grain-locked piece to 0°/180° and never mirrors it.
+- **Dark theme text-muted contrast**: `.dark`'s `--color-text-muted` reused the light theme's
+  `--color-gray-500`, which is only ~3.7:1 against the dark surface color — below WCAG AA's 4.5:1
+  for normal text. Now uses the lighter gray `dark-dim` already used (~7.3:1).
+- **Heads-up numeric input ignored the display-unit setting**: typing a length into the line tool's
+  heads-up input (`HeadsUpInput.tsx`) was always interpreted as millimeters regardless of the
+  Settings unit preference — the one numeric input in `VisualView.tsx` that skipped the
+  `unitToMm`/`mmToUnit` conversion every other numeric field already used.
+
 ### Added
 
-- (Nothing yet.)
+- **Dart rotation tool**: darts could be placed but never repositioned. Added a "Rotate dart…"
+  action (Inspector, next to "Remove selected dart"): pick a pivot point, then a target boundary
+  point, and the dart's anchor rotates around the pivot and snaps onto the nearest point of the
+  piece boundary (`visualEngine.ts`'s new `rotateDart`). This is a v1 "reposition" operation — darts
+  remain a decorative overlay on an unmodified boundary, not the textbook boundary-cutting dart
+  transfer, which would need a larger data-model change.
+- **Formula/grade-rule functions**: `expr.ts` (the hand-rolled, `eval`-free expression evaluator
+  behind grade rules and measurement formulas) supported only `+ - * /`. Added `sqrt`, `abs`, `sin`,
+  `cos` (degrees), `min`, `max`, `pow` via a small fixed dispatch table, so formulas like
+  `sqrt(pow(waist,2)+pow(hip,2))` are now expressible without pre-computing values outside the app.
+- **Layout overlap warning**: manually dragging pieces in Layout mode could leave them overlapping
+  with no indication before export. A new `services/layout/collision.ts` (`polygonsOverlap`,
+  `findOverlappingPieces`) now drives a warning banner ("N piece(s) overlap") whenever the current
+  placement has any.
+- **Better auto-nest packing**: `autoNestBottomLeft` used one fixed sort order (longest side first).
+  Added `autoNestBest`, which tries that plus area/height/width-descending orders and keeps whichever
+  packs into the shortest used sheet height — LayoutView now uses it.
+
+### Changed
+
+- **Export presets** now use the same durable Tauri+SQLite → IndexedDB → localStorage store every
+  other saved entity (patterns, blocks, measurement sets, version history) uses, instead of being the
+  one remaining feature backed by raw `localStorage` (lost on browser data clear in the desktop app).
+- **PS export** collapsed into EPS as a single "EPS / PostScript" option — `exportPsFromPieces` was
+  byte-for-byte EPS output with a swapped header comment, not a real second format.
+- **Mirror/flip** consolidated: the Visual editor had two independent, separately-written
+  implementations of the same mirror transform (an instant "Flip ↔/↕" pair and a confirm-gated
+  "Mirror ↔/↕" pair). Extracted one `mirrorPiece` into `visualEngine.ts` and removed the redundant
+  confirm-gated buttons, keeping the instant ones (consistent with rotate, which has no confirm step
+  either — undo history is the safety net).
+- **Command palette** now traps focus while open (Tab/Shift+Tab cycle within it) instead of letting
+  it escape to the page behind — it already had Escape-to-close and `role="dialog"`/`aria-modal`.
+- Began breaking up `VisualView.tsx` (5,700+ lines): extracted the Material/fabric panel, the
+  "Save as block"/"Insert block" controls, and the piece rotate/flip button row into
+  `src/components/Panels/`, each with its own tests. The drafting-tool state machine, snapping,
+  undo/redo, and canvas rendering are untouched — this is an extraction pass, not a rewrite.
+
+### Removed
+
+- Dead `SeamComment`/`ReviewStatus` types and the unused `VisualProject.seamComments`/`reviewStatus`
+  fields — scaffolding for a Q4 roadmap "collaboration/review comments" item that was never
+  implemented against (the actively-used `Seam`/`SeamRef` types for seam-matching/drape are unrelated
+  and untouched).
+
+### Fixed
+
+- **Seam allowance edits could silently do nothing** (found while normalizing terminology, not
+  originally reported): `VisualView.tsx`'s own Construction panel and per-segment override wrote
+  exclusively to the deprecated `piece.seamAllowanceMm`/`segmentSeamAllowances` fields, while
+  `PropertiesPanelContent.tsx`'s equivalent controls wrote to the newer typed `piece.seamAllowance`
+  field, which takes precedence for rendering/export once set. Once a piece had ever been touched
+  through the Properties tab, VisualView's own seam-allowance controls kept working visually but
+  had no effect on the exported/rendered outline. Migrated VisualView's controls onto the same
+  typed field (via the existing `getEffectiveSeamAllowance` helper) so both surfaces agree on one
+  source of truth. Also fixed `pieceToSvgString` (thumbnail generation) and the "Duplicate piece"
+  action, which had the same deprecated-field-only blind spot. Regression-tested in
+  `seamAllowanceConsistency.test.ts`.
+- **Silent data-loss-look-alike on a Tauri database failure**: `repository.ts`'s `listPatterns`/
+  `getPattern` and the generic `localStore.ts` (backing Measurement Manager, block library, and
+  version history) caught *any* error from the desktop SQLite path and silently fell back to
+  browser storage — making a corrupted database indistinguishable from "you have no patterns yet."
+  Since `isTauri()` being true means a real database is expected, these now let a genuine failure
+  propagate to the caller's existing error handling instead of masking it.
+- **Seam allowance terminology** normalized across the Inspector ("Seam allowance (this segment)"
+  everywhere, matching the underlying `perSegment` field name, instead of a mix of "this edge,"
+  "this segment," and inconsistent unit suffixes).
+
+### Added
+
+- **Autosave**: `SaveContext` now saves the active document ~60s after it becomes dirty (reusing
+  the existing save handler, silenced so it doesn't toast on every tick) instead of only saving on
+  an explicit Ctrl+S.
+- **Unsaved-changes guard**: closing a dirty document's tab, quitting the desktop app, or closing
+  the browser tab now asks for confirmation (with a "Save and close" option for the tab-close case)
+  instead of silently discarding edits. Scoped to the currently active document, since `dirty` is
+  only tracked per-active-document today, not per open tab.
+- **Database backup-before-write**: the desktop SQLite file is copied to a single rotating `.bak`
+  slot before each save/delete, so a write interrupted by a crash or power loss doesn't leave the
+  only copy of the user's data corrupted.
+- **Crash and error logging**: a Rust panic hook and `tauri-plugin-log` now write to the app's log
+  directory (previously nothing — `windows_subsystem = "windows"` hides the console, so a crash
+  left zero trace). A new top-level `AppErrorBoundary` (previously only the canvas pane had one)
+  catches any other React error, shows a reload screen instead of a blank page, and persists the
+  error into the same log via a new `ps_log_client_error` command.
+- **About section** (Settings): shows the running version (via `@tauri-apps/api/app`'s
+  `getVersion()`, or a Vite-injected build-time constant in the web build), license, and a GitHub
+  link — previously nothing in the UI showed this at all.
+- **Back up all patterns** (Settings): one-click full-library export reusing the same
+  `exportBulkPatterns` the repository's manual multi-select export already used.
+- License and package metadata: added a root `LICENSE` (MIT), filled in `package.json`/
+  `Cargo.toml`/`tauri.conf.json`'s previously-empty author/license/homepage/repository fields, and
+  rewrote `README.md` to lead with an end-user description instead of only developer setup steps.
+- Command palette and Help now mention the Local API server, HPGL export, version history, and the
+  Measurement Manager — previously invisible to anyone who hadn't already found them by exploring
+  their own toolbar buttons.
+
+### Removed
+
+- **i18n scaffolding removed** — `react-i18next`/`i18next` and `src/i18n/` translated only ~10
+  strings each across en/nl/de/fr while the rest of the app was hardcoded English; the language
+  picker (Settings) promised languages it didn't actually provide (its own option labels admitted
+  "(fallback)"). Stripped to plain English strings rather than leaving a picker that overpromises.
+
+- **FreeSewing integration removed entirely** — the `@freesewing/collection`, `@freesewing/config`,
+  `@freesewing/core`, and `@freesewing/florence` dependencies, `views/ParametricView.tsx`, the
+  `'parametric'` document/pattern-record type, and everything built only for it
+  (`services/parametric.ts`, `services/svgSanitize.ts`, `services/measurements/csv.ts`,
+  `services/measurements/standardPresets.ts`, the ambient `@freesewing/*` type shims). The
+  FreeSewing→pieces import path was genuinely broken, not just unwanted: `svgImport.ts`'s
+  `extractAllPathDs` regexed every `<path>` out of FreeSewing's SVG with no transform resolution and
+  no class filtering, so a real 4-piece garment produced ~45 "pieces" once grainline arrows, notch
+  markers, hidden construction guides, and ruler glyphs were all extracted identically to the real
+  pieces alongside them. Rather than rewrite that pipeline, the product direction moved away from
+  depending on FreeSewing — drafting now happens only via the Visual editor (manual/block-based) and
+  Formula view (measurement-driven, unaffected by this change). `FirstPatternTutorialModal` rewritten
+  to walk the Visual/block/Formula flow instead of the removed design-picker flow. Cuts the production
+  bundle from ~3.8 MB to ~2.2 MB and removes 87 transitive npm packages.
+
+### Changed
+
+- **Layout is now a mode of the Visual editor** (Draft/Detail/Grade/**Layout**), not a separate
+  document opened via a menu item — closes the last structural item on the UI audit's fix list.
+  `LayoutView`'s own contract is unchanged (it still takes a `PatternRecord`); `VisualView`
+  synthesizes one from its live `pieces`/`grading` the same way "Send to Layout" already did,
+  instead of opening a new document tab. `canvasViewMode` (and the version-history drawer's open
+  state) moved from `VisualView` local state into `InspectorSlotsContext` so the global
+  `QuickAccessBar`/command palette can switch modes and select the right undo stack
+  (`docUndo`/`layoutUndoRedo`) without a document-type change to key off. Fixes a would-be
+  regression along the way: Undo/Redo in the global bar now correctly follows `canvasViewMode`
+  instead of `activeDocument.type`, which no longer changes when entering Layout.
+- **Version history moved out of the Inspector into a drawer** (`QuickAccessBar` → History),
+  opened from the global bar instead of living inside the "Piece" Inspector tab — it's a per-pattern
+  timeline, not a property of the current selection, per the UI audit. "Save as block"/"Insert
+  block" stay inline (they're two compact actions in the existing piece toolbar, not the sprawling
+  library section the audit pictured — confirmed by reading the actual component before moving
+  anything, not assumed from the audit text alone).
+- **A second semantic color** (`--color-computed`, `#7C5CBF`) marks values driven by a formula
+  reference, grade rule, or fabric-substitute suggestion — Formula view's point-to-point-referenced
+  coordinates, VisualView's per-rule grading breakdown, and fabric-substitute suggested names all
+  render in it now, distinguishing "the app derived this" from "you typed this."
+- **Grading canvas dependency highlighting**: selecting a graded point now rings every other point
+  bound to the same grade rule(s) on the canvas (`getPointsSharingRules` in `gradingRules.ts`) — the
+  grading analog of Formula view's existing point-reference highlighting, since grade rules bind
+  directly to points rather than chaining point-to-point.
+- **Grading debugger visual hierarchy**: each rule's contribution in the per-point breakdown now gets
+  a colored left border and the new computed-value color, instead of rendering at the same plain
+  muted weight as everything around it.
+- **ExportDialog progressive disclosure**: the Seam allowance/Grainlines/Notches/Piece labels
+  checkboxes now only appear for formats that actually read them — confirmed against each exporter's
+  real parameters, not assumed: OBJ, PS, and tech-pack take none of the four; HPGL takes three
+  (no piece labels); DXF (CLO3D) forces all three on and hides the checkboxes since they're not
+  user-controlled for that format.
+
+### Added
+
+- Shared bezier/arc geometry module (`services/geometry/flatten.ts`), consolidating five
+  independent implementations previously duplicated across `dxfExport.ts`, `export/pdf.ts`,
+  `export/ps.ts`, `export/obj.ts`, and `pieceRendering.ts`.
+- jsdom + React Testing Library for real component tests (previously UI components only had
+  "exports a function" smoke tests); `npm test` now runs in CI.
+- Rust-side outbound HTTP client (`src-tauri/src/net.rs`) and an optional local API server
+  (`src-tauri/src/api_server.rs`, off by default, bearer-token gated, bound to 127.0.0.1 only)
+  as shared foundations for future AI-integration and PLM/API workstreams.
+- Nesting utilization % in Layout view now uses true polygon area instead of each piece's
+  bounding-box area, which overstated fabric usage for non-rectangular pieces.
+- `stringifyCsv` (measurement export, the counterpart to the existing `parseCsv` import) and
+  an "Export CSV" action in Parametric view for the full size chart, not just a one-row template.
+- Standard measurement presets (Parametric view) now include `seat`, `shoulderToShoulder`, and
+  `shoulderSlope` across all nine sizes — previously only labeled in the UI but absent from the
+  preset data itself.
+- New **Measurement Manager** (Measurements button in the top bar): a standalone library of
+  reusable measurement sets — named measurements plus derived-formula measurements — independent
+  of any one pattern. Persisted via its own SQLite table/Rust commands (`ps_measurements_*`),
+  separate from the main pattern repository. Parametric view can load a saved set as a new size
+  via "Load from Measurement Manager…".
+- Reactivated `services/measurementTable.ts` (previously dead code) onto `expr.ts`'s safe,
+  `eval`-free expression evaluator instead of its original `new Function`-based one — formulas
+  loaded from a saved measurement set can no longer execute arbitrary JS.
+- New generic local-first persistence helper (`services/localStore.ts`) factoring out the
+  Tauri-SQLite/IndexedDB/localStorage three-tier pattern `services/repository.ts` established for
+  patterns, so future standalone record types (block libraries, grade-rule libraries, version
+  history) don't each re-implement it.
+- New **block library** (Visual editor, piece toolbar): "Save as block" saves the active piece's
+  current shape to a personal library; "Insert block…" adds a fresh copy of a saved block as a
+  new piece in any project. This is a saved geometry snapshot, not a re-parametrizable generator
+  like the existing `blockGenerators/*` — editing a saved block after insertion means editing its
+  points directly. Persisted independently via the same pattern as Measurement Manager.
+- **Formula view** points can now reference other points' resolved coordinates (`B_x`, `A_y`, …),
+  resolved in dependency order rather than table order, with circular references reported as
+  errors instead of looping forever. Previously every point had to be expressed in absolute terms
+  from named measurements only, with no way to position one point relative to another.
+- **HP-GL (plotter) export** (`services/export/hpgl.ts`), new DXF export option alongside PDF/SVG/
+  DXF/PNG/EPS/PS/OBJ. Pen assignment mirrors DXF's layer split (pattern/seam-allowance/grainline/
+  notch on separate pens).
+- **DXF now supports a real ASTM D6673 / AAMA numbered-layer scheme** ("Layer scheme" option next
+  to DXF variant), researched against the actual standard rather than guessed: layer "1" is the
+  cut boundary (the seam-allowance offset when one exists, the piece boundary otherwise), "14" the
+  net/sew line, "7" grainline, "4" notches. The existing named-layer output (PATTERN/SEAM_ALLOW/
+  GRAINLINE/NOTCH) is unchanged and stays the default, so nothing already relying on those names
+  breaks. Both schemes now also declare `$INSUNITS` (millimeters) in the DXF header, previously
+  absent regardless of scheme.
+- **Grading debugger**: the point-grading panel (Visual editor) now shows each bound grade rule's
+  individual dx/dy contribution for the selected size, not just their combined sum — see which
+  rule actually fired versus the manual override.
+- **Grade rules can be exported/imported** as a standalone JSON file (Visual editor, Grade rules
+  panel) — independent of any one pattern's `GradingTable`, so a studio can build and share a
+  grading-rule library. Imported rules get fresh ids and are added alongside existing rules, not
+  bound to any point automatically (point bindings are pattern-specific).
+- **Seam allowance can now be graded by size** (Visual editor, Grade rules panel) — optional, since
+  seam allowance conventionally stays constant across sizes; bind a rule to a piece only when it
+  should genuinely change (e.g. a wider allowance for plus sizes). Notch position already re-flowed
+  correctly under grading as a side effect of point grading — verified, not changed.
+- **Real tech pack export** ("Tech pack (PDF)" in Export): a structured bill-of-materials/cut-list
+  table, a point-of-measure chart (bounding-box width/height per piece per graded size), and piece
+  thumbnails. Replaces the old `specSheet.ts`, which was dead code producing only an unwired
+  area/perimeter CSV.
+- Consolidated the validation issue list previously duplicated between `ExportDialog.tsx` and
+  `VisualView.tsx` (each had its own ad hoc rendering) onto the shared `ValidationPanel` component
+  — Visual editor's validation dialog also gains keyboard navigation it didn't have before.
+- **Version history** (Visual editor): every save now also takes a snapshot; a new "Version
+  history" panel lists them with a live changed-piece count against the current editor state, and
+  can restore or delete one. Reactivates `services/snapshotHistory.ts` (previously dead code, zero
+  references) with real persistence via the same store pattern as measurement sets/blocks.
+
+- **Fabric schema** (`services/fabricLibrary.ts`, `public/fabrics.json`) extended with weight
+  (gsm), stretch index, fiber content, relative cost, and a sustainability note — previously only
+  id/name/color/texture. All 15 bundled fabrics now have real, plausible values for each field.
+- **AI fabric-substitution, heuristic v1** (Visual editor, Material panel): "Similar fabrics"
+  suggests up to 3 alternatives ranked by weight/stretch/fiber/cost similarity, with a reason and a
+  one-click "Use" action. No AI call involved — ships now on the extended schema; an AI-assisted
+  mode can layer on later using the existing outbound-HTTP foundation once there's a real provider
+  to call.
+- **Local API server now serves real data** (Settings → Local API): `GET /patterns` and
+  `GET /patterns/:id`, bearer-token gated, reading the same SQLite table the app itself uses.
+  Previously only a `/health` check existed. Settings has a new panel to start/stop the server,
+  rotate the token, and copy it. Off by default; writes are deliberately not exposed yet.
+- **Formula view canvas dependency highlighting** (UI audit): clicking a point (on canvas or in the
+  points table) highlights which other points drive it and which it drives, reusing the
+  point-to-point reference links `formulaGraph.ts` already resolves for evaluation
+  (`computeDependencyLinks`) but previously exposed nowhere visually. Additive only — does not
+  change evaluation, resolution order, or the points/table layout.
+
+### Fixed
+
+- **Inspector showed stale data while editing** (UI audit, critical): `InspectorTabs`' Properties and
+  Validation tabs, and `PropertiesPanelContent`'s own validation, read `activeDocument.pattern` — the
+  last *saved* record — instead of VisualView's live editing state. `VisualActionsContext` now also
+  carries the live `grading` table (alongside the `pieces` it already had), and a new shared
+  `useVisualValidation` hook prefers that live state, falling back to the saved record only when no
+  live editor has published one. Regression-tested (`useVisualValidation.test.tsx`) by asserting live
+  state wins over an intentionally-different saved snapshot.
+- **`ToolStackPanel` was dead code** duplicating `EditorShell/ToolRail` byte-for-byte — confirmed via a
+  full-repo search that nothing ever rendered it (all pattern-editor documents route through
+  `EditorShell`'s `ToolRail` instead). Removed rather than merged, since there was nothing to reconcile.
+- **No live preview on measurement change** (UI audit, critical): Parametric view's preview only
+  regenerated on an explicit "Generate" click. It now re-generates ~200ms after the last change to a
+  measurement, design option, or size, via a debounced effect — whichever of "one size" / "all sizes"
+  was last shown stays live.
+- Numeric inputs (measurements, grading deltas, seam allowance, point coordinates) now get monospace +
+  tabular-figure rendering everywhere via one global CSS rule, instead of requiring `.font-mono` on
+  each individual `<input type="number">` (most of which didn't have it).
+- The command-palette trigger read "⌘K" as its own label in both top bars — renamed to "Commands"
+  (shortcut moved into the tooltip only), matching the project's own documented tooltip convention.
+- **Removed `EditorShellTopBar`** (UI audit — "5 stacked bars"): every action it offered (Undo/Redo,
+  Save, Export, Print, Commands, panel toggles) was already reachable from the global `QuickAccessBar`
+  one row up and/or the active document view's own toolbar (Visual's Actions menu; Layout's and
+  Formula's own Export/Print/Undo/Redo buttons) — confirmed by tracing each button to the same
+  underlying handler before removing it, not by inspection alone. One fewer bar, zero functionality
+  lost.
+- **Panel sprawl consolidated** (UI audit): VisualView's large inline right-hand column (piece list,
+  material/fabric, annotations, seams, grading, grade rules, block library, version history) no longer
+  renders beside the canvas as a second, unsynchronized properties surface. It's the same JSX, same
+  live state and handlers — relocated via `React.createPortal` into a new "Piece" tab in
+  `InspectorTabs`, using a small `InspectorSlotsContext` so the portal target survives tab switches.
+  The canvas now uses the full row width instead of a fixed 70/30 split. Kiosk mode (which has no
+  Inspector) is unaffected — it keeps the original inline rendering, verified by a conditional on the
+  existing `inEditorShell` flag rather than a new one.
+  - Along the way: `InspectorTabs`' "Layers" tab was actually a piece switcher
+    (`LayersPanelContent` calls `focusPiece`), not layer management — confirmed duplicate of
+    VisualView's own inline piece-switcher list. Renamed the tab "Pieces" and removed the
+    now-redundant inline copy (kept only in kiosk mode, where there's no Inspector to provide it).
+    VisualView's second, differently-purposed "Pieces" section (show/hide/reorder) is renamed
+    "Piece order & visibility" to stop colliding with the same label.
+- The last remaining pre-existing lint errors repo-wide: `LayoutView.tsx` mutated a ref during
+  render (`react-hooks/refs`) instead of in an effect — moved into a `useEffect`, safe here since
+  the ref is only ever read from user-triggered callbacks, never during render. `npm run lint` is
+  now a CI gate (previously held back specifically because of these).
+
+### Fixed
+
+- `export/ps.ts` (EPS/PS) and `export/obj.ts` (3D OBJ) no longer silently drop arc segments —
+  they previously fell back to a straight chord because their local flattening never handled
+  `PathPoint.arc`.
+- `dxfExport.ts` seam allowance now reads the current typed `piece.seamAllowance` field; it
+  previously only read the deprecated `piece.seamAllowanceMm`, so DXF export silently ignored
+  seam allowance set through the newer per-segment/corner-mode UI.
+- `ExportDialog.tsx`: `Number(data.marginMm) ?? DEFAULT_EXPORT_PRINT_OPTIONS.marginMm` could
+  never fall through to the default (`Number(undefined)` is `NaN`, not nullish) — preset
+  loading could silently set an invalid margin.
 
 ## [0.3.0] – 2026-03-01
 
