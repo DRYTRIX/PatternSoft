@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PatternRecord } from '../services/repository'
 import type { PatternPiece, GradingTable } from '../types/visual'
-import { getBounds, pieceToPathD } from '../services/visualEngine'
-import { autoNestBottomLeft, type Placement } from '../services/layout/autoNest'
+import { getBounds, getPieceAreaMm, pieceToPathD } from '../services/visualEngine'
+import { autoNestBest, type Placement } from '../services/layout/autoNest'
+import { findOverlappingPieces } from '../services/layout/collision'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { EmptyState } from '../components/EmptyState'
@@ -72,7 +73,9 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
 
   const { setLayoutUndoRedo } = useLayoutUndoContext()
   const placementsRef = useRef<Placement[]>(placements)
-  placementsRef.current = placements
+  useEffect(() => {
+    placementsRef.current = placements
+  }, [placements])
   const undoStackRef = useRef<Placement[][]>([])
   const redoStackRef = useRef<Placement[][]>([])
   const [layoutCanUndo, setLayoutCanUndo] = useState(false)
@@ -164,7 +167,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     }
     clearLayoutHistory()
     setPlacements((prev) => {
-      const result = autoNestBottomLeft({
+      const result = autoNestBest({
         pieces: visiblePieces,
         sheetWidthMm,
         gapMm,
@@ -187,7 +190,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
       return
     }
     setPlacements((prev) => {
-      const result = autoNestBottomLeft({
+      const result = autoNestBest({
         pieces: visiblePieces,
         sheetWidthMm,
         gapMm,
@@ -243,10 +246,11 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
 
   const utilization = useMemo(() => {
     const sheetArea = sheetWidthMm * usedHeight
+    // True polygon area (rotation/mirror-invariant), not each piece's bounding-box
+    // area — bbox area overstates fabric usage for anything that isn't a rectangle.
     let piecesArea = 0
     for (const p of placedPieces) {
-      const b = getBounds(p)
-      piecesArea += (b.maxX - b.minX) * (b.maxY - b.minY)
+      piecesArea += getPieceAreaMm(p)
     }
     if (sheetArea <= 0) return 0
     return Math.max(0, Math.min(1, piecesArea / sheetArea))
@@ -260,6 +264,11 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     }
     return new Set(ids)
   }, [placedPieces, sheetWidthMm])
+
+  // Auto-nest can't produce overlaps (shelf packing avoids them by construction),
+  // but manual dragging can — surface it so a bad manual placement doesn't
+  // silently make it into an export.
+  const overlappingPieceIds = useMemo(() => findOverlappingPieces(placedPieces), [placedPieces])
 
   const onPointerDown = (e: React.PointerEvent<SVGElement>, pieceId: string) => {
     const svg = svgRef.current
@@ -357,6 +366,11 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
           {outOfBoundPieceIds.size > 0 && (
             <p className="text-small" style={{ color: 'var(--color-warning)', marginTop: 'var(--space-1)' }}>
               {outOfBoundPieceIds.size} piece(s) extend outside sheet bounds. Adjust position or sheet width.
+            </p>
+          )}
+          {overlappingPieceIds.size > 0 && (
+            <p className="text-small" role="alert" style={{ color: 'var(--color-error)', marginTop: 'var(--space-1)' }}>
+              {overlappingPieceIds.size} piece(s) overlap. Move them apart before exporting.
             </p>
           )}
         </div>

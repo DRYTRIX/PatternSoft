@@ -30,7 +30,7 @@ function getRotatedBounds(piece: PatternPiece, rotationDeg: number, mirror: bool
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const pt of piece.points) {
     let x = pt.x
-    let y = pt.y
+    const y = pt.y
     if (mirror) x = 2 * cx - x
     const r = rotatePt({ x, y }, { x: cx, y: cy }, rotationDeg)
     minX = Math.min(minX, r.x)
@@ -41,7 +41,7 @@ function getRotatedBounds(piece: PatternPiece, rotationDeg: number, mirror: bool
   if (piece.grainLine) {
     for (const pt of [piece.grainLine.from, piece.grainLine.to]) {
       let x = pt.x
-      let y = pt.y
+      const y = pt.y
       if (mirror) x = 2 * cx - x
       const r = rotatePt({ x, y }, { x: cx, y: cy }, rotationDeg)
       minX = Math.min(minX, r.x)
@@ -53,50 +53,65 @@ function getRotatedBounds(piece: PatternPiece, rotationDeg: number, mirror: bool
   return { minX, minY, maxX, maxY }
 }
 
-export function autoNestBottomLeft(opts: {
-  pieces: PatternPiece[]
-  sheetWidthMm: number
-  gapMm?: number
-  rotationAllowed?: boolean
-  mirrorAllowed?: boolean
-}): Placement[] {
-  const gap = opts.gapMm ?? 10
-  const sheetW = Math.max(50, opts.sheetWidthMm)
-  const rotationAllowed = opts.rotationAllowed ?? false
-  const mirrorAllowed = opts.mirrorAllowed ?? false
+interface Variant {
+  rotationDeg: number
+  mirror: boolean
+  b: { minX: number; minY: number; maxX: number; maxY: number }
+  w: number
+  h: number
+}
 
-  const orientations: { rotationDeg: number; mirror: boolean }[] = [{ rotationDeg: 0, mirror: false }]
+interface PieceWithOrientations {
+  p: PatternPiece
+  defaultW: number
+  defaultH: number
+  variants: Variant[]
+}
+
+/**
+ * Builds each piece's candidate orientation set (bbox + dimensions per rotation/mirror
+ * combination allowed by `rotationAllowed`/`mirrorAllowed`), filtered per-piece by
+ * `grainLineLocked`: a grain-locked piece may only appear at 0°/180° (both preserve the
+ * grain axis) and never mirrored, regardless of what the global options allow — a piece
+ * marked "must stay on-grain" must never be silently auto-rotated 90°/270° or mirrored.
+ */
+function buildPiecesWithOrientations(pieces: PatternPiece[], rotationAllowed: boolean, mirrorAllowed: boolean): PieceWithOrientations[] {
+  const allOrientations: { rotationDeg: number; mirror: boolean }[] = [{ rotationDeg: 0, mirror: false }]
   if (rotationAllowed) {
-    orientations.push({ rotationDeg: 90, mirror: false }, { rotationDeg: 180, mirror: false }, { rotationDeg: 270, mirror: false })
+    allOrientations.push({ rotationDeg: 90, mirror: false }, { rotationDeg: 180, mirror: false }, { rotationDeg: 270, mirror: false })
   }
   if (mirrorAllowed) {
-    orientations.push({ rotationDeg: 0, mirror: true })
+    allOrientations.push({ rotationDeg: 0, mirror: true })
     if (rotationAllowed) {
-      orientations.push({ rotationDeg: 90, mirror: true }, { rotationDeg: 180, mirror: true }, { rotationDeg: 270, mirror: true })
+      allOrientations.push({ rotationDeg: 90, mirror: true }, { rotationDeg: 180, mirror: true }, { rotationDeg: 270, mirror: true })
     }
   }
 
-  const piecesWithOrientations = opts.pieces.map((p) => {
+  return pieces.map((p) => {
     const defaultB = getBoundsForPieces([p])
     const defaultW = Math.max(1, defaultB.maxX - defaultB.minX)
     const defaultH = Math.max(1, defaultB.maxY - defaultB.minY)
+    const orientations = p.grainLineLocked
+      ? allOrientations.filter((o) => !o.mirror && (o.rotationDeg === 0 || o.rotationDeg === 180))
+      : allOrientations
     const variants = orientations.map(({ rotationDeg, mirror }) => {
       const b = getRotatedBounds(p, rotationDeg, mirror)
       const w = Math.max(1, b.maxX - b.minX)
       const h = Math.max(1, b.maxY - b.minY)
       return { rotationDeg, mirror, b, w, h }
     })
-    return { p, defaultB, defaultW, defaultH, variants }
+    return { p, defaultW, defaultH, variants }
   })
+}
 
-  piecesWithOrientations.sort((a, b) => Math.max(b.defaultW, b.defaultH) - Math.max(a.defaultW, a.defaultH))
-
+/** Bottom-left shelf placement given pieces already sorted in the desired packing order. */
+function placeSorted(sorted: PieceWithOrientations[], sheetW: number, gap: number): { placements: Placement[]; usedHeight: number } {
   let cursorX = gap
   let cursorY = gap
   let rowH = 0
 
   const placements: Placement[] = []
-  for (const it of piecesWithOrientations) {
+  for (const it of sorted) {
     let best = it.variants[0]
     let w = best.w
     let h = best.h
@@ -123,6 +138,54 @@ export function autoNestBottomLeft(opts: {
     cursorX += w + gap
     rowH = Math.max(rowH, h)
   }
-  return placements
+  return { placements, usedHeight: cursorY + rowH }
 }
 
+export function autoNestBottomLeft(opts: {
+  pieces: PatternPiece[]
+  sheetWidthMm: number
+  gapMm?: number
+  rotationAllowed?: boolean
+  mirrorAllowed?: boolean
+}): Placement[] {
+  const gap = opts.gapMm ?? 10
+  const sheetW = Math.max(50, opts.sheetWidthMm)
+  const piecesWithOrientations = buildPiecesWithOrientations(opts.pieces, opts.rotationAllowed ?? false, opts.mirrorAllowed ?? false)
+  const sorted = [...piecesWithOrientations].sort((a, b) => Math.max(b.defaultW, b.defaultH) - Math.max(a.defaultW, a.defaultH))
+  return placeSorted(sorted, sheetW, gap).placements
+}
+
+/**
+ * Same placement algorithm as `autoNestBottomLeft`, but tries a handful of initial
+ * sort orders (the default longest-side-first, plus area/height/width descending) and
+ * keeps whichever produces the smallest used sheet height — cheap to compute (a handful
+ * of extra passes over what's usually a small piece count) and can noticeably improve
+ * packing over always using one fixed heuristic, without the complexity of true
+ * no-fit-polygon nesting.
+ */
+export function autoNestBest(opts: {
+  pieces: PatternPiece[]
+  sheetWidthMm: number
+  gapMm?: number
+  rotationAllowed?: boolean
+  mirrorAllowed?: boolean
+}): Placement[] {
+  const gap = opts.gapMm ?? 10
+  const sheetW = Math.max(50, opts.sheetWidthMm)
+  const piecesWithOrientations = buildPiecesWithOrientations(opts.pieces, opts.rotationAllowed ?? false, opts.mirrorAllowed ?? false)
+
+  const sortOrders: ((a: PieceWithOrientations, b: PieceWithOrientations) => number)[] = [
+    (a, b) => Math.max(b.defaultW, b.defaultH) - Math.max(a.defaultW, a.defaultH), // longest side desc (autoNestBottomLeft's default)
+    (a, b) => b.defaultW * b.defaultH - a.defaultW * a.defaultH, // area desc
+    (a, b) => b.defaultH - a.defaultH, // height desc
+    (a, b) => b.defaultW - a.defaultW, // width desc
+  ]
+
+  let bestResult: { placements: Placement[]; usedHeight: number } | null = null
+  for (const cmp of sortOrders) {
+    const sorted = [...piecesWithOrientations].sort(cmp)
+    const result = placeSorted(sorted, sheetW, gap)
+    if (!bestResult || result.usedHeight < bestResult.usedHeight) bestResult = result
+  }
+  return (bestResult ?? { placements: [], usedHeight: 0 }).placements
+}
