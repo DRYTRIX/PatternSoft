@@ -11,12 +11,19 @@ import { addPattern, getPattern, updatePattern } from '../services/repository'
 import { useSave } from '../context/SaveContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { useSettings } from '../context/SettingsContext'
-import { evaluateExpression, ExprError } from '../services/expr'
+import { evaluatePointGraph, computeDependencyLinks } from '../services/formulaGraph'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { svgStringToDataUrl } from '../services/thumbnail'
 
 type VarRow = { id: string; name: string; value: string }
 type PtRow = { id: string; name: string; x: string; y: string }
+
+const POINT_REF_RE = /[A-Za-z_][A-Za-z0-9_]*_[xy]\b/
+
+/** True when an x/y expression references another point's resolved coordinate (e.g. `B_x + 20`). */
+function referencesAnotherPoint(expr: string): boolean {
+  return POINT_REF_RE.test(expr)
+}
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
@@ -35,25 +42,11 @@ function buildVarsMap(vars: VarRow[]): Record<string, number> {
 }
 
 function evalPoints(rows: PtRow[], vars: Record<string, number>): { points: PathPoint[]; errors: string[] } {
-  const points: PathPoint[] = []
-  const errors: string[] = []
-  for (const r of rows) {
-    const xExpr = (r.x ?? '').trim()
-    const yExpr = (r.y ?? '').trim()
-    if (!xExpr || !yExpr) {
-      errors.push(`Point "${r.name || r.id.slice(0, 6)}" is missing x/y`)
-      continue
-    }
-    try {
-      const x = evaluateExpression(xExpr, vars)
-      const y = evaluateExpression(yExpr, vars)
-      points.push({ id: r.id, x, y })
-    } catch (e) {
-      const msg = e instanceof ExprError ? e.message : (e instanceof Error ? e.message : 'Invalid expression')
-      errors.push(`Point "${r.name || r.id.slice(0, 6)}": ${msg}`)
-    }
-  }
-  return { points, errors }
+  const result = evaluatePointGraph(
+    rows.map((r) => ({ id: r.id, name: r.name, xExpr: r.x, yExpr: r.y })),
+    vars
+  )
+  return { points: result.points.map((p) => ({ id: p.id, x: p.x, y: p.y })), errors: result.errors }
 }
 
 interface FormulaViewProps {
@@ -78,8 +71,10 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
   const [pts, setPts] = useState<PtRow[]>([
     { id: createPointId(), name: 'A', x: '0', y: '0' },
     { id: createPointId(), name: 'B', x: 'waist/4 + ease/4', y: '0' },
-    { id: createPointId(), name: 'C', x: 'waist/4 + ease/4', y: '200' },
-    { id: createPointId(), name: 'D', x: '0', y: '200' },
+    // C and D reference B/A's resolved coordinates (B_x, A_y, ...) instead of
+    // repeating the expression — demonstrates point-to-point references.
+    { id: createPointId(), name: 'C', x: 'B_x', y: '200' },
+    { id: createPointId(), name: 'D', x: 'A_x', y: 'C_y' },
   ])
 
   useEffect(() => {
@@ -114,6 +109,16 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
 
   const varsMap = useMemo(() => buildVarsMap(vars), [vars])
   const evalRes = useMemo(() => evalPoints(pts, varsMap), [pts, varsMap])
+
+  const [selectedPtId, setSelectedPtId] = useState<string | null>(null)
+  const dependencyLinks = useMemo(
+    () => computeDependencyLinks(pts.map((p) => ({ id: p.id, name: p.name, xExpr: p.x, yExpr: p.y }))),
+    [pts]
+  )
+  useEffect(() => {
+    if (selectedPtId && !pts.some((p) => p.id === selectedPtId)) setSelectedPtId(null)
+  }, [pts, selectedPtId])
+  const selectedLinks = selectedPtId ? dependencyLinks.get(selectedPtId) : undefined
 
   const piece: PatternPiece = useMemo(() => ({
     id: 'formula-piece',
@@ -306,9 +311,32 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
         <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden">
           <PatternCanvas viewBox={viewBox} snap={false} showRulers={true}>
             <path d={pieceToPathD(piece)} fill="none" stroke="var(--color-ink)" strokeWidth={1.5} />
-            {piece.points.map((p) => (
-              <circle key={p.id} cx={p.x} cy={p.y} r={3.5} fill="var(--color-accent)" />
-            ))}
+            {piece.points.map((p) => {
+              const isSelected = p.id === selectedPtId
+              const isDependency = !isSelected && selectedLinks?.dependsOn.includes(p.id)
+              const isDependent = !isSelected && selectedLinks?.dependents.includes(p.id)
+              const fill = isSelected
+                ? 'var(--color-accent)'
+                : isDependency
+                  ? 'var(--color-info)'
+                  : isDependent
+                    ? 'var(--color-warning)'
+                    : 'var(--color-text-muted)'
+              const r = isSelected ? 6 : isDependency || isDependent ? 5 : 3.5
+              return (
+                <circle
+                  key={p.id}
+                  cx={p.x}
+                  cy={p.y}
+                  r={r}
+                  fill={fill}
+                  stroke={isSelected ? 'var(--color-surface)' : 'none'}
+                  strokeWidth={isSelected ? 1.5 : 0}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setSelectedPtId((cur) => (cur === p.id ? null : p.id))}
+                />
+              )
+            })}
           </PatternCanvas>
         </div>
 
@@ -348,37 +376,79 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
           </div>
 
           <h3 className="text-panel-title mb-2">Points</h3>
+          {selectedPtId && (
+            <div className="flex items-center flex-wrap text-xs mb-2" style={{ gap: 'var(--space-2)', color: 'var(--color-text-muted)' }}>
+              <span className="inline-flex items-center gap-1">
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-info)', display: 'inline-block' }} />
+                drives selected
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-warning)', display: 'inline-block' }} />
+                driven by selected
+              </span>
+              <button type="button" className="btn-secondary px-2 py-0.5 text-xs" onClick={() => setSelectedPtId(null)}>
+                Clear selection
+              </button>
+            </div>
+          )}
           <div className="space-y-2">
-            {pts.map((p) => (
-              <div key={p.id} className="grid grid-cols-[54px_1fr_1fr_auto] gap-2 items-center">
-                <input
-                  className="input-base px-2 py-1.5 text-small font-mono"
-                  value={p.name}
-                  onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)))}
-                  placeholder="A"
-                />
-                <input
-                  className="input-base px-2 py-1.5 text-small font-mono"
-                  value={p.x}
-                  onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, x: e.target.value } : x)))}
-                  placeholder="x expr"
-                />
-                <input
-                  className="input-base px-2 py-1.5 text-small font-mono"
-                  value={p.y}
-                  onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, y: e.target.value } : x)))}
-                  placeholder="y expr"
-                />
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-small"
-                  style={{ color: 'var(--color-error)' }}
-                  onClick={() => setPts((prev) => prev.filter((x) => x.id !== p.id))}
+            {pts.map((p) => {
+              const isSelected = p.id === selectedPtId
+              const isDependency = !isSelected && selectedLinks?.dependsOn.includes(p.id)
+              const isDependent = !isSelected && selectedLinks?.dependents.includes(p.id)
+              const rowBg = isSelected
+                ? 'var(--color-accent-subtle)'
+                : isDependency
+                  ? 'color-mix(in srgb, var(--color-info) 12%, transparent)'
+                  : isDependent
+                    ? 'color-mix(in srgb, var(--color-warning) 14%, transparent)'
+                    : 'transparent'
+              return (
+                <div
+                  key={p.id}
+                  className="grid grid-cols-[54px_1fr_1fr_auto] gap-2 items-center p-1 rounded"
+                  style={{ background: rowBg, cursor: 'pointer' }}
+                  onClick={() => setSelectedPtId((cur) => (cur === p.id ? null : p.id))}
                 >
-                  ✕
-                </button>
-              </div>
-            ))}
+                  <input
+                    className="input-base px-2 py-1.5 text-small font-mono"
+                    value={p.name}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)))}
+                    placeholder="A"
+                  />
+                  <input
+                    className="input-base px-2 py-1.5 text-small font-mono"
+                    style={referencesAnotherPoint(p.x) ? { color: 'var(--color-computed)' } : undefined}
+                    value={p.x}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, x: e.target.value } : x)))}
+                    placeholder="x expr"
+                    title={referencesAnotherPoint(p.x) ? 'Computed from another point' : undefined}
+                  />
+                  <input
+                    className="input-base px-2 py-1.5 text-small font-mono"
+                    style={referencesAnotherPoint(p.y) ? { color: 'var(--color-computed)' } : undefined}
+                    value={p.y}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, y: e.target.value } : x)))}
+                    placeholder="y expr"
+                    title={referencesAnotherPoint(p.y) ? 'Computed from another point' : undefined}
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary px-2 py-1 text-small"
+                    style={{ color: 'var(--color-error)' }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setPts((prev) => prev.filter((x) => x.id !== p.id))
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              )
+            })}
             <button
               type="button"
               className="btn-secondary px-3 py-1.5 text-small"
@@ -387,7 +457,12 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
               Add point
             </button>
             <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-              Expressions support <span className="font-mono">+ - * / ( )</span> and variable names.
+              Expressions support <span className="font-mono">+ - * / ( )</span>, variable names, and other points'
+              resolved coordinates as <span className="font-mono">Name_x</span> / <span className="font-mono">Name_y</span>
+              {' '}(e.g. <span className="font-mono">B_x + 20</span>) — points resolve in dependency order, not table
+              order, so it doesn't matter which one you define first. A cycle (two points referencing each other) is
+              reported as an error, not silently guessed. Click a point (on canvas or in this table) to highlight
+              what drives it and what it drives.
             </p>
           </div>
         </div>

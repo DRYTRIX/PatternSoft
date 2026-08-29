@@ -12,14 +12,21 @@ export interface SaveResult {
 
 export type SaveHandler = () => Promise<SaveResult | void> | SaveResult | void
 
+export interface RequestSaveOptions {
+  /** Suppress the "Saved." toast — used by the autosave timer so it doesn't nag every tick. */
+  silent?: boolean
+}
+
 interface SaveContextValue {
   saving: boolean
   dirty: boolean
   setDirty: (dirty: boolean) => void
   registerSaveHandler: (handler: SaveHandler | null) => void
-  requestSave: () => Promise<SaveResult | void>
+  requestSave: (options?: RequestSaveOptions) => Promise<SaveResult | void>
   canSave: boolean
 }
+
+const AUTOSAVE_INTERVAL_MS = 60_000
 
 const SaveContext = createContext<SaveContextValue | null>(null)
 
@@ -48,7 +55,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
 
   const canSave = hasHandler && activeDocument?.type !== 'repository'
 
-  const requestSave = useCallback(async (): Promise<SaveResult | void> => {
+  const requestSave = useCallback(async (options?: RequestSaveOptions): Promise<SaveResult | void> => {
     const handler = handlerRef.current
     if (!handler || saving) return
     setSaving(true)
@@ -86,7 +93,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setMessage(msg ?? 'Saved.', 2200)
+      if (!options?.silent) setMessage(msg ?? 'Saved.', 2200)
       setDirty(false)
       return (result as SaveResult | void) ?? undefined
     } catch (e) {
@@ -96,6 +103,16 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       setSaving(false)
     }
   }, [activeDocument?.id, replaceDocument, saving, setMessage, settings.workspaceDir, updateDocument])
+
+  // Autosave: reuses the same save handler a manual Ctrl+S would call, silenced so it
+  // doesn't nag on every tick. Only runs while there's something dirty to save.
+  useEffect(() => {
+    if (!dirty || !hasHandler) return
+    const timer = window.setInterval(() => {
+      void requestSave({ silent: true })
+    }, AUTOSAVE_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [dirty, hasHandler, requestSave])
 
   const value = useMemo<SaveContextValue>(() => ({
     saving,

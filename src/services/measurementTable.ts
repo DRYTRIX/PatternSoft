@@ -1,26 +1,13 @@
 /**
  * Measurement table: named measurements and derived formulas.
- * Unit-safe expressions (e.g. bustEase = bust / 10).
+ * Formulas are evaluated with `expr.ts`'s hand-rolled, `eval`-free evaluator — the
+ * same one `gradingRules.ts` and `FormulaView.tsx` use — not `new Function`/`eval`,
+ * since these formula strings can come from an imported file (see
+ * `measurementSetRepository.ts`), not just values the user typed into this session.
  */
 
 import type { MeasurementTable } from '../types/parametric'
-
-const SAFE_VARS = new Set(['bust', 'waist', 'hip', 'length', 'ease', 'bustEase', 'armholeDepth'])
-
-function evaluateSimpleFormula(formula: string, vars: Record<string, number>): number {
-  let expr = formula.trim().replace(/\s+/g, ' ')
-  for (const [name, value] of Object.entries(vars)) {
-    const re = new RegExp(`\\b${name}\\b`, 'g')
-    expr = expr.replace(re, String(value))
-  }
-  try {
-    const fn = new Function(`return (${expr})`)
-    const result = fn()
-    return Number.isFinite(result) ? result : NaN
-  } catch {
-    return NaN
-  }
-}
+import { evaluateExpression, ExprError } from './expr'
 
 export function evaluateMeasurementTable(table: MeasurementTable): Record<string, number> {
   const out: Record<string, number> = { ...table.named }
@@ -30,26 +17,23 @@ export function evaluateMeasurementTable(table: MeasurementTable): Record<string
     changed = false
     for (const [name, formula] of Object.entries(derived)) {
       if (out[name] != null) continue
-      const value = evaluateSimpleFormula(formula, out)
-      if (Number.isFinite(value)) {
+      try {
+        const value = evaluateExpression(formula, out)
         out[name] = value
         changed = true
+      } catch (e) {
+        if (!(e instanceof ExprError)) throw e
+        // Not resolvable yet (depends on another not-yet-resolved derived measurement,
+        // or references an unknown name) — try again next pass, or leave unresolved.
       }
     }
   }
   return out
 }
 
+/** Identifier names referenced by a formula (for dependency/impact display). */
 export function getDependencies(formula: string): string[] {
-  const names: string[] = []
-  for (const v of SAFE_VARS) {
-    if (new RegExp(`\\b${v}\\b`).test(formula)) names.push(v)
-  }
-  const match = formula.match(/\b([a-zA-Z_][a-zA-Z0-9_]*)\b/g)
-  if (match) {
-    for (const m of match) {
-      if (!names.includes(m) && SAFE_VARS.has(m)) names.push(m)
-    }
-  }
-  return names
+  const match = (formula ?? '').match(/\b([a-zA-Z_][a-zA-Z0-9_]*)\b/g)
+  if (!match) return []
+  return Array.from(new Set(match))
 }

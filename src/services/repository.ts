@@ -69,7 +69,7 @@ function openDb(): Promise<IDBDatabase> {
 
 export interface PatternRecord {
   id: string
-  type: 'parametric' | 'visual' | 'formula'
+  type: 'visual' | 'formula'
   name: string
   description: string
   notes?: string
@@ -80,47 +80,48 @@ export interface PatternRecord {
   projectPath: string | null
   createdAt: string
   updatedAt: string
-  parametric?: unknown
   visual?: unknown
   formula?: unknown
 }
 
 export async function listPatterns(): Promise<PatternRecord[]> {
   if (isTauri()) {
-    try {
-      const rows = await tauriInvoke<string[]>('ps_repo_list_patterns', {})
-      const parsed = (rows ?? [])
-        .map((s) => {
-          try { return JSON.parse(s) as PatternRecord } catch { return null }
-        })
-        .filter((x): x is PatternRecord => Boolean(x && typeof x.id === 'string'))
-      if (parsed.length) return parsed
+    // Deliberately not caught-and-silently-falls-back-to-browser-storage: isTauri() being
+    // true means we ARE in the desktop app with a real SQLite file, so a failure here is a
+    // genuine backend/DB problem (e.g. a corrupted database file), not an environment
+    // mismatch. Swallowing it used to make real data loss look identical to "you have no
+    // patterns yet" — let it propagate so callers' existing error handling can surface it.
+    const rows = await tauriInvoke<string[]>('ps_repo_list_patterns', {})
+    const parsed = (rows ?? [])
+      .map((s) => {
+        try { return JSON.parse(s) as PatternRecord } catch { return null }
+      })
+      .filter((x): x is PatternRecord => Boolean(x && typeof x.id === 'string'))
+    if (parsed.length) return parsed
 
-      // One-time migration fallback: if SQLite is empty, seed from IndexedDB/localStorage.
-      const fallback = !hasIdb()
-        ? lsReadAll().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        : await (async () => {
-            const db = await openDb()
-            return await new Promise<PatternRecord[]>((resolve, reject) => {
-              const t = db.transaction(STORE, 'readonly')
-              const req = t.objectStore(STORE).getAll()
-              req.onsuccess = () => resolve(req.result ?? [])
-              req.onerror = () => reject(req.error)
-              t.oncomplete = () => db.close()
-            })
-          })()
+    // One-time migration fallback: if SQLite is empty (not erroring — genuinely empty),
+    // seed from IndexedDB/localStorage.
+    const fallback = !hasIdb()
+      ? lsReadAll().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      : await (async () => {
+          const db = await openDb()
+          return await new Promise<PatternRecord[]>((resolve, reject) => {
+            const t = db.transaction(STORE, 'readonly')
+            const req = t.objectStore(STORE).getAll()
+            req.onsuccess = () => resolve(req.result ?? [])
+            req.onerror = () => reject(req.error)
+            t.oncomplete = () => db.close()
+          })
+        })()
 
-      for (const r of fallback) {
-        try {
-          await tauriInvoke<void>('ps_repo_put_pattern', { recordJson: JSON.stringify(r) })
-        } catch {
-          // ignore individual migration failures
-        }
+    for (const r of fallback) {
+      try {
+        await tauriInvoke<void>('ps_repo_put_pattern', { recordJson: JSON.stringify(r) })
+      } catch {
+        // ignore individual migration failures
       }
-      return fallback
-    } catch {
-      // If the Tauri command isn't available, fall back to browser storage.
     }
+    return fallback
   }
   if (!hasIdb()) return lsReadAll().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const db = await openDb()
@@ -135,13 +136,11 @@ export async function listPatterns(): Promise<PatternRecord[]> {
 
 export async function getPattern(id: string): Promise<PatternRecord | null> {
   if (isTauri()) {
-    try {
-      const row = await tauriInvoke<string | null>('ps_repo_get_pattern', { id })
-      if (!row) return null
-      return JSON.parse(row) as PatternRecord
-    } catch {
-      // fall back
-    }
+    // See listPatterns() — a Tauri-path failure here is a real DB problem, not a signal to
+    // silently check browser storage instead (which would return null and could cause a
+    // caller to treat an existing pattern as new, e.g. duplicating it on save).
+    const row = await tauriInvoke<string | null>('ps_repo_get_pattern', { id })
+    return row ? (JSON.parse(row) as PatternRecord) : null
   }
   if (!hasIdb()) return lsReadAll().find((p) => p.id === id) ?? null
   const db = await openDb()

@@ -1,0 +1,39 @@
+/**
+ * Deep-clone a PatternPiece with fresh ids for itself, its points, notches, and
+ * darts, remapping notch/dart `pointId` references to the new point ids. Used
+ * whenever a piece is duplicated from a source that isn't itself in the live
+ * project (e.g. inserting a saved block) so point/notch ids can never collide
+ * with anything already in the target project.
+ */
+import type { PatternPiece } from '../types/visual'
+import { createPieceId, createPointId } from '../types/visual'
+
+function newAuxId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+export function clonePieceWithNewIds(piece: PatternPiece, overrides?: Partial<Pick<PatternPiece, 'name'>>): PatternPiece {
+  const cloned = JSON.parse(JSON.stringify(piece)) as PatternPiece
+
+  const idMap = new Map<string, string>()
+  cloned.points = cloned.points.map((pt) => {
+    const id = createPointId()
+    idMap.set(pt.id, id)
+    return { ...pt, id }
+  })
+  cloned.notches = (cloned.notches ?? []).map((n) => ({
+    ...n,
+    id: newAuxId('notch'),
+    pointId: idMap.get(n.pointId) ?? n.pointId,
+  }))
+  if (cloned.darts) {
+    cloned.darts = cloned.darts.map((d) => ({
+      ...d,
+      id: newAuxId('dart'),
+      pointId: idMap.get(d.pointId) ?? d.pointId,
+    }))
+  }
+  cloned.id = createPieceId()
+  if (overrides?.name != null) cloned.name = overrides.name
+  return cloned
+}

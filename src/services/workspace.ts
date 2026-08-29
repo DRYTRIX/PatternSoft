@@ -26,11 +26,7 @@ export async function defaultProjectPathForRecord(opts: {
 
   const stem = sanitizeFileStem(opts.record.name || opts.record.id)
   const filename = `${stem}__${opts.record.id}.patternsoft.json`
-  const subdir = opts.record.type === 'visual'
-    ? 'visual'
-    : opts.record.type === 'parametric'
-      ? 'parametric'
-      : 'formula'
+  const subdir = opts.record.type === 'visual' ? 'visual' : 'formula'
 
   const pathMod = await import('@tauri-apps/api/path')
   // Store under a stable PatternSoft root so users can sync the folder as-is.

@@ -1,26 +1,67 @@
 /**
- * Version control lite: snapshot history for visual project state.
- * Snapshots are in-memory or can be persisted; compare highlights changed pieces.
+ * Version history: a persisted snapshot of a visual project's state, taken on
+ * each save, with a diff (`changedPieceIds`) against any other snapshot. This
+ * was previously a fully-built but dead module (0 references anywhere) with an
+ * in-memory-only `ProjectSnapshot` shape; it's now wired into VisualView's save
+ * flow and persisted via the same local-first store pattern as measurement sets
+ * and blocks.
  */
 
+import type { LocalStoreRecord } from './localStore'
+import { createLocalStore } from './localStore'
 import type { VisualProject } from '../types/visual'
 import type { PatternPiece } from '../types/visual'
 
-export interface ProjectSnapshot {
-  id: string
-  createdAt: number
+export interface ProjectSnapshot extends LocalStoreRecord {
+  /** The pattern this snapshot belongs to — versions are always scoped to one pattern. */
+  patternId: string
   label?: string
-  /** Full project state at snapshot time. */
   project: VisualProject
 }
 
-export function createSnapshot(project: VisualProject, label?: string): ProjectSnapshot {
+const store = createLocalStore<ProjectSnapshot>({
+  idbDbName: 'patternsoft-version-history',
+  idbStoreName: 'snapshots',
+  lsKey: 'patternsoft-version-history:v1',
+  tauriListCmd: 'ps_versions_list',
+  tauriGetCmd: 'ps_versions_get',
+  tauriPutCmd: 'ps_versions_put',
+  tauriDeleteCmd: 'ps_versions_delete',
+})
+
+export function createSnapshotId(): string {
+  return `snap-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+/** Build a snapshot record (does not persist it — call `addSnapshot` with the result). */
+export function createSnapshot(patternId: string, project: VisualProject, label?: string): ProjectSnapshot {
+  const now = new Date().toISOString()
   return {
-    id: `snap-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-    createdAt: Date.now(),
+    id: createSnapshotId(),
+    patternId,
+    createdAt: now,
+    updatedAt: now,
     label,
     project: JSON.parse(JSON.stringify(project)),
   }
+}
+
+export function addSnapshot(snapshot: ProjectSnapshot): Promise<void> {
+  return store.add(snapshot)
+}
+
+/**
+ * All snapshots for one pattern, newest first. The underlying store has no
+ * server-side filter (same as measurement sets/blocks — see `localStore.ts`),
+ * so this lists everything and filters client-side; fine at desktop-app scale.
+ */
+export async function listSnapshotsForPattern(patternId: string): Promise<ProjectSnapshot[]> {
+  const all = await store.list()
+  return all.filter((s) => s.patternId === patternId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+export function removeSnapshot(id: string): Promise<void> {
+  return store.remove(id)
 }
 
 /**
