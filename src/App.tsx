@@ -55,7 +55,7 @@ function HighContrastSync() {
 }
 
 function MainContent() {
-  const { activeDocument, documents, openDocument, setLeftPanelOpen, newDocument, setNewDocumentModalOpen } = useAppLayout()
+  const { activeDocument, documents, openDocument, newDocument, setNewDocumentModalOpen } = useAppLayout()
   const { setMessage } = useStatusBarActions()
   const [welcomeDismissed, setWelcomeDismissed] = useWelcomeDismissed()
   const showWelcome =
@@ -92,7 +92,7 @@ function MainContent() {
       <WelcomeView
         onDismiss={setWelcomeDismissed}
         onCreateFirstPattern={() => setNewDocumentModalOpen(true)}
-        onOpenProjects={() => setLeftPanelOpen(true)}
+        onOpenProjects={() => openDocument({ id: 'repository', type: 'repository', name: 'Repository' })}
         onTrySample={async () => {
           try {
             const record = await loadSamplePatternRecord()
@@ -145,12 +145,11 @@ function MainContent() {
   return (
     <EmptyState
       title="No document open"
-      description="Open a pattern from the Projects panel or create a new visual or formula draft."
+      description="Open a pattern from the Repository tab or create a new visual or formula draft."
       action={{
-        label: 'Open from Projects',
+        label: 'Open from Repository',
         onClick: () => {
           openDocument({ id: 'repository', type: 'repository', name: 'Repository' })
-          setLeftPanelOpen(true)
         },
       }}
       secondaryAction={{ label: 'New pattern', onClick: () => newDocument('visual') }}
