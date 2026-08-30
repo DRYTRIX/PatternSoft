@@ -55,6 +55,7 @@ import {
   createEmptyPiece,
 } from '../services/visualDefaults'
 import { PatternCanvas } from '../components/PatternCanvas/PatternCanvas'
+import { TabButton } from '../ui/TabButton'
 import { useUndoRedoContext } from '../context/UndoRedoContext'
 import { useUndoRedo } from '../hooks/useUndoRedo'
 import { useParametricUpgrade } from '../hooks/useParametricUpgrade'
@@ -6069,52 +6070,30 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               </span>
             )}
             <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
-            <button
-              type="button"
+            <TabButton
               onClick={() => setSnapToGrid((s) => !s)}
-              className="px-3 py-2 text-small border-b-2 -mb-0.5 transition-colors"
-              style={{
-                borderColor: snapToGrid ? 'var(--color-accent)' : 'transparent',
-                color: snapToGrid
-                  ? 'var(--color-accent)'
-                  : 'var(--color-text-muted)',
-              }}
+              active={snapToGrid}
+              aria-pressed={snapToGrid}
               title="Snap to grid"
             >
               Snap
-            </button>
-            <button
-              type="button"
+            </TabButton>
+            <TabButton
               onClick={() => setSnapToPoints((s) => !s)}
-              className="px-3 py-2 text-small border-b-2 -mb-0.5 transition-colors"
-              style={{
-                borderColor: snapToPoints
-                  ? 'var(--color-accent)'
-                  : 'transparent',
-                color: snapToPoints
-                  ? 'var(--color-accent)'
-                  : 'var(--color-text-muted)',
-              }}
+              active={snapToPoints}
+              aria-pressed={snapToPoints}
               title="Snap to point"
             >
               Snap pts
-            </button>
-            <button
-              type="button"
+            </TabButton>
+            <TabButton
               onClick={() => setShowDimensions((s) => !s)}
-              className="px-3 py-2 text-small border-b-2 -mb-0.5 transition-colors"
-              style={{
-                borderColor: showDimensions
-                  ? 'var(--color-accent)'
-                  : 'transparent',
-                color: showDimensions
-                  ? 'var(--color-accent)'
-                  : 'var(--color-text-muted)',
-              }}
+              active={showDimensions}
+              aria-pressed={showDimensions}
               title="Dimensions"
             >
               Dims
-            </button>
+            </TabButton>
             {isEditingBase && selectedPointIds.length > 1 && (
               <span className="flex items-center gap-1">
                 <button

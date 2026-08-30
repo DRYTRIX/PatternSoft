@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { TabButton } from '../ui/TabButton'
 
 export type HelpTab = 'getting-started' | 'visual' | 'layout-print' | 'shortcuts'
 
@@ -11,58 +12,42 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
   return (
     <div className="flex flex-col h-full min-h-0">
       <nav className="flex gap-1 shrink-0 mb-4 border-b" style={{ borderColor: 'var(--color-border-subtle)' }} role="tablist" aria-label="Help sections">
-        <button
-          type="button"
+        <TabButton
           role="tab"
           aria-selected={tab === 'getting-started'}
-          className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
-          style={{
-            borderColor: tab === 'getting-started' ? 'var(--color-accent)' : 'transparent',
-            color: tab === 'getting-started' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-          }}
+          active={tab === 'getting-started'}
+          bold
           onClick={() => setTab('getting-started')}
         >
           Getting started
-        </button>
-        <button
-          type="button"
+        </TabButton>
+        <TabButton
           role="tab"
           aria-selected={tab === 'visual'}
-          className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
-          style={{
-            borderColor: tab === 'visual' ? 'var(--color-accent)' : 'transparent',
-            color: tab === 'visual' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-          }}
+          active={tab === 'visual'}
+          bold
           onClick={() => setTab('visual')}
         >
           Visual editor
-        </button>
-        <button
-          type="button"
+        </TabButton>
+        <TabButton
           role="tab"
           aria-selected={tab === 'layout-print'}
-          className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
-          style={{
-            borderColor: tab === 'layout-print' ? 'var(--color-accent)' : 'transparent',
-            color: tab === 'layout-print' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-          }}
+          active={tab === 'layout-print'}
+          bold
           onClick={() => setTab('layout-print')}
         >
           Layout & print
-        </button>
-        <button
-          type="button"
+        </TabButton>
+        <TabButton
           role="tab"
           aria-selected={tab === 'shortcuts'}
-          className="px-3 py-2 text-small font-medium border-b-2 -mb-px focus-outline"
-          style={{
-            borderColor: tab === 'shortcuts' ? 'var(--color-accent)' : 'transparent',
-            color: tab === 'shortcuts' ? 'var(--color-accent)' : 'var(--color-text-muted)',
-          }}
+          active={tab === 'shortcuts'}
+          bold
           onClick={() => setTab('shortcuts')}
         >
           Shortcuts
-        </button>
+        </TabButton>
       </nav>
 
       <div className="flex-1 overflow-auto min-h-0 text-small space-y-4" style={{ color: 'var(--color-text-muted)' }}>
