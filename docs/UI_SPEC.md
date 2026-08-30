@@ -1,5 +1,9 @@
 # PatternSoft UI Spec — Redesign & Design System
 
+> **Superseded.** The "Minimal Pro CAD" direction described here is being replaced by a new,
+> Fusion 360/Onshape-inspired shell built for PatternSoft's unified parametric model — see
+> `docs/UI_SPEC_V2.md` and `docs/PARAMETRIC_MODEL.md`. Kept for historical context.
+
 This spec covers: **Phase 0** (screens/flows), **Phase 1** (design directions + chosen direction), **Phase 2** (tokens + components), and **PR plan** with file list.
 
 ---

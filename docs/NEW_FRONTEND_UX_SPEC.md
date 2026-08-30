@@ -1,5 +1,9 @@
 # PatternSoft — New Frontend UX Spec
 
+> **Superseded.** This redesign direction is being replaced by a new, Fusion 360/Onshape-inspired
+> shell built for PatternSoft's unified parametric model — see `docs/UI_SPEC_V2.md` and
+> `docs/PARAMETRIC_MODEL.md`. Kept for historical context.
+
 Redesign specification: information architecture, layouts, interaction model, design system, and migration.
 
 ---
