@@ -430,3 +430,73 @@ input[type='number'].input-base {
   border-bottom: 2px solid var(--color-accent);
   margin-bottom: -2px;
 }
+
+/* CommandBar (Draft Bench shell) — search-first trigger + mode tabs */
+.cmdbar-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--input-radius);
+  padding: 5px 9px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  flex: 1 1 260px;
+  max-width: 380px;
+  min-width: 0;
+}
+.cmdbar-search:hover {
+  border-color: var(--color-gray-300);
+  color: var(--color-text);
+}
+.cmdbar-search:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.cmdbar-search span.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmdbar-search kbd {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: 10.5px;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  padding: 1px 5px;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+}
+
+.mode-tab {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  padding: 0 10px;
+  height: 36px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.mode-tab[aria-pressed='true'] {
+  color: var(--color-text);
+  border-bottom-color: var(--color-accent);
+  font-weight: 600;
+}
+.mode-tab:hover:not([aria-pressed='true']) {
+  color: var(--color-text);
+}
+.mode-tab:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+.mode-tab:disabled {
+  color: var(--color-disabled);
+  cursor: not-allowed;
+}

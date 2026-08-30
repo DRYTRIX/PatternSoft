@@ -1,3 +1,4 @@
 export { EditorShell } from './EditorShell'
-export { ToolRail } from './ToolRail'
+export { Ribbon } from './Ribbon'
 export { InspectorTabs } from './InspectorTabs'
+export { TimelinePanel } from './TimelinePanel'

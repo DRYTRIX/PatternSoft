@@ -9,21 +9,46 @@ import { BlockTemplateModal } from '../BlockTemplateModal'
 import { BiasStripCalculator } from '../BiasStripCalculator'
 import { useHelp } from '../../context/HelpContext'
 import { FirstPatternTutorialModal } from '../FirstPatternTutorialModal'
-import { loadTemplateSvg, type TemplateManifestEntry } from '../../services/templateLibrary'
+import {
+  loadTemplateSvg,
+  type TemplateManifestEntry,
+} from '../../services/templateLibrary'
 import { svgStringToPieces } from '../../services/svgImport'
 import { createEmptyGrading } from '../../services/visualDefaults'
 import type { PatternRecord } from '../../services/repository'
-import { isTauri, readProjectFile, writeProjectFile } from '../../services/repository'
+import {
+  isTauri,
+  readProjectFile,
+  writeProjectFile,
+} from '../../services/repository'
 import { useStatusBarActions } from '../../context/StatusBarContext'
 import { useCommandPalette } from '../../context/CommandPaletteContext'
 import { exportPatternBundle, importPatternBundle } from '../../services/bundle'
-import { tauriReadBinaryFile, tauriWriteBinaryFile } from '../../services/tauriBinary'
+import {
+  tauriReadBinaryFile,
+  tauriWriteBinaryFile,
+} from '../../services/tauriBinary'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 
 export function QuickAccessBar() {
-  const { leftPanelOpen, rightPanelOpen, toggleLeftPanel, toggleRightPanel, setLeftPanelOpen, setActiveDocument, newDocument, openDocument, updateDocument, activeDocument, newDocumentModalOpen, setNewDocumentModalOpen, kioskMode, setKioskMode } = useAppLayout()
+  const {
+    leftPanelOpen,
+    rightPanelOpen,
+    toggleLeftPanel,
+    toggleRightPanel,
+    setLeftPanelOpen,
+    setActiveDocument,
+    newDocument,
+    openDocument,
+    updateDocument,
+    activeDocument,
+    newDocumentModalOpen,
+    setNewDocumentModalOpen,
+    kioskMode,
+    setKioskMode,
+  } = useAppLayout()
   const { requestSave, canSave, saving, dirty } = useSave()
-  const { setHistoryDrawerOpen, canvasViewMode, setCanvasViewMode } = useInspectorSlots()
+  const { setHistoryDrawerOpen, canvasViewMode } = useInspectorSlots()
   const { setMessage } = useStatusBarActions()
   const { undoRedo } = useUndoRedoContext()
   const { layoutUndoRedo } = useLayoutUndoContext()
@@ -31,7 +56,9 @@ export function QuickAccessBar() {
   // stack is selected by canvasViewMode rather than activeDocument.type.
   const docUndo =
     activeDocument?.type === 'visual'
-      ? (canvasViewMode === 'layout' ? layoutUndoRedo : undoRedo)
+      ? canvasViewMode === 'layout'
+        ? layoutUndoRedo
+        : undoRedo
       : null
   const openMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openFileRef = useRef<HTMLInputElement | null>(null)
@@ -50,7 +77,8 @@ export function QuickAccessBar() {
     return () => setOnStartTutorial(() => {})
   }, [setHelpOpen, setOnStartTutorial])
 
-  const createId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+  const createId = (prefix: string) =>
+    `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 
   const safeFilename = (name: string) => {
     const base = (name || 'pattern').trim() || 'pattern'
@@ -63,7 +91,11 @@ export function QuickAccessBar() {
     return out.trim().slice(0, 80) || 'pattern'
   }
 
-  const downloadTextFile = (filename: string, content: string, mime: string) => {
+  const downloadTextFile = (
+    filename: string,
+    content: string,
+    mime: string
+  ) => {
     const blob = new Blob([content], { type: mime })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -90,34 +122,52 @@ export function QuickAccessBar() {
       if (isTauri()) {
         const { save } = await import('@tauri-apps/plugin-dialog')
         const path = await save({
-          filters: [{ name: 'PatternSoft project', extensions: ['patternsoft.json', 'json'] }],
+          filters: [
+            {
+              name: 'PatternSoft project',
+              extensions: ['patternsoft.json', 'json'],
+            },
+          ],
           defaultPath: `${safeFilename(record.name)}.patternsoft.json`,
         })
         if (path) {
           await writeProjectFile(path, content)
           if (activeDocument?.id === record.id) {
-            updateDocument(record.id, { pattern: { ...record, projectPath: path } })
+            updateDocument(record.id, {
+              pattern: { ...record, projectPath: path },
+            })
           }
           setMessage('Project file saved.', 2000)
         }
       } else {
-        downloadTextFile(`${safeFilename(record.name)}.patternsoft.json`, content, 'application/json')
+        downloadTextFile(
+          `${safeFilename(record.name)}.patternsoft.json`,
+          content,
+          'application/json'
+        )
         setMessage('Project file saved.', 2000)
       }
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Failed to save project file', 3000)
+      setMessage(
+        e instanceof Error ? e.message : 'Failed to save project file',
+        3000
+      )
     }
   }
 
   const parseAndOpenProject = (raw: string, projectPath: string | null) => {
     const parsed = JSON.parse(raw) as unknown
     const isRecordContainer = (x: unknown): x is { record: unknown } =>
-      Boolean(x && typeof x === 'object' && 'record' in (x as Record<string, unknown>))
+      Boolean(
+        x && typeof x === 'object' && 'record' in (x as Record<string, unknown>)
+      )
     const maybeRecord = isRecordContainer(parsed) ? parsed.record : parsed
-    if (!maybeRecord || typeof maybeRecord !== 'object') throw new Error('Invalid project file (missing record)')
+    if (!maybeRecord || typeof maybeRecord !== 'object')
+      throw new Error('Invalid project file (missing record)')
     const rObj = maybeRecord as Record<string, unknown>
     const t = rObj.type
-    if (t !== 'visual' && t !== 'formula') throw new Error('Invalid project file (unknown type)')
+    if (t !== 'visual' && t !== 'formula')
+      throw new Error('Invalid project file (unknown type)')
     const r = rObj as unknown as PatternRecord
     const now = new Date().toISOString()
     const id = createId('file')
@@ -129,38 +179,57 @@ export function QuickAccessBar() {
       thumbnailPath: null,
       projectPath,
     }
-    openDocument({ id, type: record.type, name: record.name || 'Imported', pattern: record })
+    openDocument({
+      id,
+      type: record.type,
+      name: record.name || 'Imported',
+      pattern: record,
+    })
     setMessage('Opened project file.', 2200)
   }
 
-  const openImportedRecord = useCallback((r: PatternRecord, sourcePath: string | null) => {
-    const now = new Date().toISOString()
-    const id = createId('import')
-    const record: PatternRecord = {
-      ...r,
-      id,
-      createdAt: now,
-      updatedAt: now,
-      thumbnailPath: r.thumbnailPath ?? null,
-      projectPath: sourcePath,
-    }
-    openDocument({ id, type: record.type, name: record.name || 'Imported', pattern: record })
-    setMessage('Imported bundle.', 2200)
-  }, [openDocument, setMessage])
+  const openImportedRecord = useCallback(
+    (r: PatternRecord, sourcePath: string | null) => {
+      const now = new Date().toISOString()
+      const id = createId('import')
+      const record: PatternRecord = {
+        ...r,
+        id,
+        createdAt: now,
+        updatedAt: now,
+        thumbnailPath: r.thumbnailPath ?? null,
+        projectPath: sourcePath,
+      }
+      openDocument({
+        id,
+        type: record.type,
+        name: record.name || 'Imported',
+        pattern: record,
+      })
+      setMessage('Imported bundle.', 2200)
+    },
+    [openDocument, setMessage]
+  )
 
   const handleOpenFileTauri = useCallback(async () => {
     try {
       const { open } = await import('@tauri-apps/plugin-dialog')
       const selected = await open({
         multiple: false,
-        filters: [{ name: 'PatternSoft project', extensions: ['json', 'patternsoft.json'] }],
+        filters: [
+          {
+            name: 'PatternSoft project',
+            extensions: ['json', 'patternsoft.json'],
+          },
+        ],
       })
       const path = Array.isArray(selected) ? selected[0] : selected
       if (!path || typeof path !== 'string') return
       const raw = await readProjectFile(path)
       parseAndOpenProject(raw, path)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to open project file'
+      const msg =
+        err instanceof Error ? err.message : 'Failed to open project file'
       setMessage(msg, 3500)
     }
   }, [openDocument, setMessage])
@@ -170,7 +239,12 @@ export function QuickAccessBar() {
       const { open } = await import('@tauri-apps/plugin-dialog')
       const selected = await open({
         multiple: false,
-        filters: [{ name: 'PatternSoft bundle', extensions: ['patternsoftbundle', 'zip'] }],
+        filters: [
+          {
+            name: 'PatternSoft bundle',
+            extensions: ['patternsoftbundle', 'zip'],
+          },
+        ],
       })
       const path = Array.isArray(selected) ? selected[0] : selected
       if (!path || typeof path !== 'string') return
@@ -200,14 +274,19 @@ export function QuickAccessBar() {
       if (isTauri()) {
         const { save } = await import('@tauri-apps/plugin-dialog')
         const path = await save({
-          filters: [{ name: 'PatternSoft bundle', extensions: ['patternsoftbundle'] }],
+          filters: [
+            { name: 'PatternSoft bundle', extensions: ['patternsoftbundle'] },
+          ],
           defaultPath: filename,
         })
         if (!path) return
         await tauriWriteBinaryFile(String(path), bytes)
         setMessage('Bundle exported.', 2000)
       } else {
-        const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+        const ab = bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        ) as ArrayBuffer
         const blob = new Blob([ab], { type: 'application/zip' })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -218,14 +297,21 @@ export function QuickAccessBar() {
         setMessage('Bundle exported.', 2000)
       }
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Failed to export bundle', 3000)
+      setMessage(
+        e instanceof Error ? e.message : 'Failed to export bundle',
+        3000
+      )
     }
   }
 
-  const openVisualFromTemplate = async (template: TemplateManifestEntry, size?: string) => {
+  const openVisualFromTemplate = async (
+    template: TemplateManifestEntry,
+    size?: string
+  ) => {
     const svg = await loadTemplateSvg(template, size)
     const { pieces } = svgStringToPieces(svg)
-    if (!pieces.length || pieces.every((p) => p.points.length === 0)) throw new Error('Template SVG contains no usable paths')
+    if (!pieces.length || pieces.every((p) => p.points.length === 0))
+      throw new Error('Template SVG contains no usable paths')
 
     const sizes = template.sizes?.length ? template.sizes : ['One']
     const baseSize = size ?? (sizes.includes('M') ? 'M' : sizes[0])
@@ -296,15 +382,28 @@ export function QuickAccessBar() {
 
   useEffect(() => {
     const onOpenTemplatePicker = () => setTemplateOpen(true)
-    window.addEventListener('patternsoft-open-template-picker', onOpenTemplatePicker)
-    return () => window.removeEventListener('patternsoft-open-template-picker', onOpenTemplatePicker)
+    window.addEventListener(
+      'patternsoft-open-template-picker',
+      onOpenTemplatePicker
+    )
+    return () =>
+      window.removeEventListener(
+        'patternsoft-open-template-picker',
+        onOpenTemplatePicker
+      )
   }, [])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as Node
-      if (target && document.getElementById('main-content')?.contains(target)) return
-      if (target && typeof (target as Element).closest === 'function' && (target as Element).closest('input, textarea, [contenteditable="true"]')) return
+      if (target && document.getElementById('main-content')?.contains(target))
+        return
+      if (
+        target &&
+        typeof (target as Element).closest === 'function' &&
+        (target as Element).closest('input, textarea, [contenteditable="true"]')
+      )
+        return
       const isMac = navigator.platform.toLowerCase().includes('mac')
       const mod = isMac ? e.metaKey : e.ctrlKey
       if (!mod) return
@@ -332,116 +431,55 @@ export function QuickAccessBar() {
         borderBottom: '1px solid var(--color-border-subtle)',
       }}
     >
-      {/* Menu bar: File | Edit | View | Draft | Detail | Grade | Layout | Export | Tools | Help */}
-      <nav className="flex items-center gap-0 h-8 px-3 text-small" aria-label="Main menu">
-        <details className="relative group">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>File</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setNewDocumentModalOpen(true)} role="menuitem">New (Ctrl/Cmd+N)</button>
-            <div className="border-t my-1" style={{ borderColor: 'var(--color-border-subtle)' }} />
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setLeftPanelOpen(true); setActiveDocument('repository'); const el = document.getElementById('projects-search') as HTMLInputElement | null; el?.focus(); }} role="menuitem">Open from repository</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { if (isTauri()) void handleOpenFileTauri(); else openFileRef.current?.click(); }} role="menuitem">Open from file…</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { if (isTauri()) void handleOpenBundleTauri(); else openBundleRef.current?.click(); }} role="menuitem">Open from bundle…</button>
-            <div className="border-t my-1" style={{ borderColor: 'var(--color-border-subtle)' }} />
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={!canSave || saving} onClick={() => requestSave()} role="menuitem">Save (Ctrl/Cmd+S)</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={!canSave || saving} onClick={() => void handleSaveAsFile()} role="menuitem">Save as file…</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={!canSave || saving} onClick={() => void handleSaveAsBundle()} role="menuitem">Export bundle…</button>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Edit</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50" disabled={!docUndo?.canUndo} onClick={() => docUndo?.onUndo()} role="menuitem">Undo (Ctrl/Cmd+Z)</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50" disabled={!docUndo?.canRedo} onClick={() => docUndo?.onRedo()} role="menuitem">Redo (Ctrl/Cmd+Shift+Z)</button>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>View</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-48 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={toggleLeftPanel} role="menuitem">Toggle left panel</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={toggleRightPanel} role="menuitem">Toggle right panel</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setKioskMode(!kioskMode); if (!kioskMode && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (kioskMode && document.exitFullscreen) document.exitFullscreen().catch(() => {}); }} role="menuitem">{kioskMode ? 'Exit fullscreen' : 'Fullscreen'}</button>
-          </div>
-        </details>
-        <span className="px-1" style={{ color: 'var(--color-text-muted)' }} aria-hidden>|</span>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Draft</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
-            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Draw lines, curves, boundary. Use Tools panel when a pattern is open.</span>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Detail</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
-            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Seam allowance, notches, grainline. Switch to base size in visual editor.</span>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Grade</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
-            <span className="px-3 py-2 text-small block" style={{ color: 'var(--color-text-muted)' }}>Grade rules in Inspector when a pattern is open.</span>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Layout</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-56 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" disabled={activeDocument?.type !== 'visual'} onClick={() => setCanvasViewMode('layout')} role="menuitem">Switch to Layout mode</button>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Export</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-print'))} role="menuitem">Print… (Ctrl/Cmd+P)</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-export'))} role="menuitem">Export…</button>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Tools</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => setBiasCalcOpen(true)} role="menuitem">Bias strip calculator</button>
-          </div>
-        </details>
-        <details className="relative">
-          <summary className="list-none cursor-pointer px-2 py-1.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline" style={{ color: 'var(--color-text)' }}>Help</summary>
-          <div className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu" role="menu">
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => openHelp()} role="menuitem">Help (?)</button>
-            <button type="button" className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10" onClick={() => { setHelpOpen(false); setTutorialOpen(true); }} role="menuitem">First pattern tutorial</button>
-          </div>
-        </details>
-      </nav>
-
-      <div className="flex items-center gap-6 h-14 px-4 border-t shrink-0" style={{ borderColor: 'var(--color-border-subtle)' }}>
-      <div className="flex items-center gap-3">
-        <img
-          src="/patternsoft_icon_v5.svg"
-          alt="PatternSoft"
-          className="h-8 w-auto"
-        />
-      </div>
-
-      <nav className="flex items-center gap-1" aria-label="Quick access">
-        <button
-          type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="New document (Ctrl/Cmd+N)"
-          aria-label="New document"
-          onClick={() => setNewDocumentModalOpen(true)}
+      {/* CommandBar: brand, app menu, search/command trigger, mode tabs, undo/redo, save — one row */}
+      <div
+        className="flex items-center gap-2 h-11 px-2.5"
+        style={{ gap: 'var(--space-2)' }}
+      >
+        <div
+          className="flex items-center gap-2 pr-2.5 shrink-0"
+          style={{ borderRight: '1px solid var(--color-border-subtle)' }}
         >
-          New
-        </button>
-        <details ref={openMenuRef} className="relative">
+          <img
+            src="/patternsoft_icon_v5.svg"
+            alt="PatternSoft"
+            className="h-6 w-auto"
+          />
+        </div>
+
+        {/* App menu: everything from the old File/Edit/View/Tools/Help menus, consolidated */}
+        <details ref={openMenuRef} className="relative shrink-0">
           <summary
-            className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer"
-            title="Open document"
-            aria-label="Open document"
+            className="list-none cursor-pointer w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline"
+            style={{ color: 'var(--color-text)' }}
+            title="Menu"
+            aria-label="Menu"
           >
-            Open
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden
+            >
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
           </summary>
           <div
-            className="absolute z-50 mt-2 w-52 panel-chrome dropdown-menu"
-            style={{ background: 'var(--color-surface)' }}
+            className="absolute left-0 top-full z-50 mt-1 w-60 panel-chrome dropdown-menu"
             role="menu"
           >
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() => setNewDocumentModalOpen(true)}
+              role="menuitem"
+            >
+              New (Ctrl/Cmd+N)
+            </button>
             <button
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
@@ -449,91 +487,156 @@ export function QuickAccessBar() {
                 setLeftPanelOpen(true)
                 setActiveDocument('repository')
                 if (openMenuRef.current) openMenuRef.current.open = false
-                window.setTimeout(() => {
-                  const el = document.getElementById('projects-search') as HTMLInputElement | null
-                  el?.focus()
-                }, 0)
+                const el = document.getElementById(
+                  'projects-search'
+                ) as HTMLInputElement | null
+                el?.focus()
               }}
               role="menuitem"
             >
-              From repository
+              Open from repository
             </button>
             <button
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
               onClick={() => {
-                if (openMenuRef.current) openMenuRef.current.open = false
-                if (isTauri()) {
-                  void handleOpenFileTauri()
-                } else {
-                  openFileRef.current?.click()
-                }
+                if (isTauri()) void handleOpenFileTauri()
+                else openFileRef.current?.click()
               }}
               role="menuitem"
             >
-              From file (Ctrl/Cmd+O)
+              Open from file… (Ctrl/Cmd+O)
             </button>
             <button
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
               onClick={() => {
-                if (openMenuRef.current) openMenuRef.current.open = false
-                if (isTauri()) {
-                  void handleOpenBundleTauri()
-                } else {
-                  openBundleRef.current?.click()
-                }
+                if (isTauri()) void handleOpenBundleTauri()
+                else openBundleRef.current?.click()
               }}
               role="menuitem"
             >
-              From bundle (.patternsoftbundle)
+              Open from bundle…
             </button>
-          </div>
-        </details>
-        <span className="w-px h-5 mx-1 bg-[var(--color-border)]" aria-hidden />
-        <button
-          type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="Measurement Manager"
-          onClick={() => {
-            openDocument({ id: 'measurement-manager', type: 'measurementManager', name: 'Measurement Manager' })
-          }}
-        >
-          Measurements
-        </button>
-        <button
-          type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="Settings"
-          onClick={() => {
-            openDocument({ id: 'settings', type: 'settings', name: 'Settings' })
-          }}
-        >
-          Settings
-        </button>
-        {activeDocument?.type === 'visual' && (
-          <button
-            type="button"
-            className="btn-secondary px-3 py-1.5 text-small"
-            title="Version history — a per-pattern timeline, not a property of the current selection"
-            onClick={() => setHistoryDrawerOpen(true)}
-          >
-            History
-          </button>
-        )}
-        <details className="relative">
-          <summary
-            className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer"
-            title="Tools"
-            aria-label="Tools"
-          >
-            Tools
-          </summary>
-          <div
-            className="absolute z-50 mt-2 w-52 panel-chrome dropdown-menu"
-            style={{ background: 'var(--color-surface)' }}
-            role="menu"
-          >
+            <div
+              className="border-t my-1"
+              style={{ borderColor: 'var(--color-border-subtle)' }}
+            />
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50"
+              disabled={!canSave || saving}
+              onClick={() => requestSave()}
+              role="menuitem"
+            >
+              Save (Ctrl/Cmd+S)
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50"
+              disabled={!canSave || saving}
+              onClick={() => void handleSaveAsFile()}
+              role="menuitem"
+            >
+              Save as file…
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50"
+              disabled={!canSave || saving}
+              onClick={() => void handleSaveAsBundle()}
+              role="menuitem"
+            >
+              Export bundle…
+            </button>
+            <div
+              className="border-t my-1"
+              style={{ borderColor: 'var(--color-border-subtle)' }}
+            />
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50"
+              disabled={!docUndo?.canUndo}
+              onClick={() => docUndo?.onUndo()}
+              role="menuitem"
+            >
+              Undo (Ctrl/Cmd+Z)
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-50"
+              disabled={!docUndo?.canRedo}
+              onClick={() => docUndo?.onRedo()}
+              role="menuitem"
+            >
+              Redo (Ctrl/Cmd+Shift+Z)
+            </button>
+            <div
+              className="border-t my-1"
+              style={{ borderColor: 'var(--color-border-subtle)' }}
+            />
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={toggleLeftPanel}
+              role="menuitem"
+            >
+              Toggle left panel
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={toggleRightPanel}
+              role="menuitem"
+            >
+              Toggle right panel
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() => {
+                setKioskMode(!kioskMode)
+                if (!kioskMode && document.documentElement.requestFullscreen)
+                  document.documentElement.requestFullscreen().catch(() => {})
+                else if (kioskMode && document.exitFullscreen)
+                  document.exitFullscreen().catch(() => {})
+              }}
+              role="menuitem"
+            >
+              {kioskMode ? 'Exit fullscreen' : 'Fullscreen'}
+            </button>
+            <div
+              className="border-t my-1"
+              style={{ borderColor: 'var(--color-border-subtle)' }}
+            />
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() =>
+                openDocument({
+                  id: 'measurement-manager',
+                  type: 'measurementManager',
+                  name: 'Measurement Manager',
+                })
+              }
+              role="menuitem"
+            >
+              Measurements
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() =>
+                openDocument({
+                  id: 'settings',
+                  type: 'settings',
+                  name: 'Settings',
+                })
+              }
+              role="menuitem"
+            >
+              Settings
+            </button>
             <button
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
@@ -542,85 +645,284 @@ export function QuickAccessBar() {
             >
               Bias strip calculator
             </button>
+            <div
+              className="border-t my-1"
+              style={{ borderColor: 'var(--color-border-subtle)' }}
+            />
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() => openHelp()}
+              role="menuitem"
+            >
+              Help (?)
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() => {
+                setHelpOpen(false)
+                setTutorialOpen(true)
+              }}
+              role="menuitem"
+            >
+              First pattern tutorial
+            </button>
           </div>
         </details>
+
+        {/* Search / command trigger — the always-visible affordance for the same fuzzy command search Ctrl/Cmd+K already opens */}
         <button
           type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="Fullscreen canvas (kiosk mode)"
-          onClick={() => {
-            setKioskMode(!kioskMode)
-            if (!kioskMode && document.documentElement.requestFullscreen) {
-              document.documentElement.requestFullscreen().catch(() => {})
-            } else if (kioskMode && document.exitFullscreen) {
-              document.exitFullscreen().catch(() => {})
-            }
-          }}
-          aria-label={kioskMode ? 'Exit fullscreen' : 'Fullscreen'}
-        >
-          {kioskMode ? 'Exit fullscreen' : 'Fullscreen'}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="Print at home (Ctrl/Cmd+P) — opens print preview for the current pattern"
-          onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-request-print'))}
-          aria-label="Print"
-        >
-          Print
-        </button>
-        <button
-          type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="Commands (Ctrl/Cmd+K)"
+          className="cmdbar-search"
           onClick={() => setCommandPaletteOpen(true)}
-          aria-label="Commands"
+          title="Search commands (Ctrl/Cmd+K)"
         >
-          Commands
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <span className="label">Search commands, tools, patterns…</span>
+          <kbd>⌘K</kbd>
+        </button>
+
+        {/*
+          Draft/Detail/Grade/Layout mode-switching lives inline in VisualView's own toolbar
+          (right below, when a visual document is open) — it's the real, live `canvasViewMode`
+          control. Repeating it here would be exactly the "two controls for one piece of state
+          simultaneously visible" duplication the old shell was criticized for, so this bar only
+          keeps Export/Print, which isn't state-bound and has no other global (non-editor) home.
+        */}
+        <details
+          className="relative shrink-0"
+          style={{ marginLeft: 'var(--space-1)' }}
+        >
+          <summary className="mode-tab list-none">Export</summary>
+          <div
+            className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu"
+            role="menu"
+          >
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('patternsoft-request-print')
+                )
+              }
+              role="menuitem"
+            >
+              Print… (Ctrl/Cmd+P)
+            </button>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('patternsoft-request-export')
+                )
+              }
+              role="menuitem"
+            >
+              Export…
+            </button>
+          </div>
+        </details>
+
+        <div className="flex-1" />
+
+        {activeDocument?.type === 'visual' && (
+          <button
+            type="button"
+            className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+            style={{ color: 'var(--color-text-muted)' }}
+            title="Version history — a per-pattern timeline, not a property of the current selection"
+            aria-label="Version history"
+            onClick={() => setHistoryDrawerOpen(true)}
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M12 7v5l4 2" />
+            </svg>
+          </button>
+        )}
+        <button
+          type="button"
+          className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+          style={{ color: 'var(--color-text-muted)' }}
+          title="Undo (Ctrl/Cmd+Z)"
+          aria-label="Undo"
+          disabled={!docUndo?.canUndo}
+          onClick={() => docUndo?.onUndo()}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M3 7v6h6" />
+            <path d="M21 17a9 9 0 0 0-15-6.7L3 13" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+          style={{ color: 'var(--color-text-muted)' }}
+          title="Redo (Ctrl/Cmd+Shift+Z)"
+          aria-label="Redo"
+          disabled={!docUndo?.canRedo}
+          onClick={() => docUndo?.onRedo()}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M21 7v6h-6" />
+            <path d="M3 17a9 9 0 0 1 15-6.7L21 13" />
+          </svg>
+        </button>
+
+        <span
+          className="w-px h-5 mx-0.5 bg-[var(--color-border)] shrink-0"
+          aria-hidden
+        />
+        <button
+          type="button"
+          onClick={toggleLeftPanel}
+          className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+          style={{ color: 'var(--color-text-muted)' }}
+          title={leftPanelOpen ? 'Hide projects panel' : 'Show projects panel'}
+          aria-label={
+            leftPanelOpen ? 'Hide projects panel' : 'Show projects panel'
+          }
+          aria-expanded={leftPanelOpen}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            {leftPanelOpen ? (
+              <path d="M15 18l-6-6 6-6" />
+            ) : (
+              <path d="M9 18l6-6-6-6" />
+            )}
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={toggleRightPanel}
+          className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+          style={{ color: 'var(--color-text-muted)' }}
+          title={
+            rightPanelOpen ? 'Hide properties panel' : 'Show properties panel'
+          }
+          aria-label={
+            rightPanelOpen ? 'Hide properties panel' : 'Show properties panel'
+          }
+          aria-expanded={rightPanelOpen}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            {rightPanelOpen ? (
+              <path d="M9 18l6-6-6-6" />
+            ) : (
+              <path d="M15 18l-6-6 6-6" />
+            )}
+          </svg>
         </button>
         <button
           ref={helpTriggerRef}
           type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
+          className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+          style={{ color: 'var(--color-text-muted)' }}
           title="Keyboard shortcuts (?)"
-          onClick={() => openHelp()}
           aria-label="Help"
+          onClick={() => openHelp()}
         >
-          Help
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2-2.4 3.7" />
+            <path d="M12 17h.01" />
+          </svg>
         </button>
+
+        {dirty && !saving && (
+          <span
+            className="text-small shrink-0"
+            style={{ color: 'var(--color-text-muted)' }}
+            aria-live="polite"
+          >
+            Unsaved
+          </span>
+        )}
         <button
           type="button"
-          className="btn-primary px-3 py-1.5 text-small"
+          className="btn-primary px-3 py-1.5 text-small shrink-0"
           title="Save"
           disabled={!canSave || saving}
           onClick={() => requestSave()}
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
-        {dirty && !saving && (
-          <span className="text-small" style={{ color: 'var(--color-text-muted)' }} aria-live="polite">
-            Unsaved changes
-          </span>
-        )}
-        <button
-          type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="Save project file to disk"
-          disabled={!canSave || saving}
-          onClick={() => void handleSaveAsFile()}
-        >
-          Save as file
-        </button>
-        <button
-          type="button"
-          className="btn-secondary px-3 py-1.5 text-small"
-          title="Export .patternsoftbundle"
-          disabled={!canSave || saving}
-          onClick={() => void handleSaveAsBundle()}
-        >
-          Export bundle
-        </button>
-      </nav>
+      </div>
 
       <input
         ref={openFileRef}
@@ -636,7 +938,10 @@ export function QuickAccessBar() {
             try {
               parseAndOpenProject(String(reader.result ?? ''), null)
             } catch (err) {
-              const msg = err instanceof Error ? err.message : 'Failed to open project file'
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : 'Failed to open project file'
               setMessage(msg, 3500)
             }
           }
@@ -661,7 +966,8 @@ export function QuickAccessBar() {
               const record = await importPatternBundle(bytes)
               openImportedRecord(record, null)
             } catch (err) {
-              const msg = err instanceof Error ? err.message : 'Failed to open bundle'
+              const msg =
+                err instanceof Error ? err.message : 'Failed to open bundle'
               setMessage(msg, 3500)
             }
           }
@@ -670,48 +976,17 @@ export function QuickAccessBar() {
         }}
       />
 
-      <div className="flex-1" />
-
-      <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
-      <span className="flex items-center gap-1" aria-label="Panels">
-        <button
-          type="button"
-          onClick={toggleLeftPanel}
-          className="btn-secondary px-2 py-1.5 text-small flex items-center gap-1.5"
-          title={leftPanelOpen ? 'Hide projects panel' : 'Show projects panel'}
-          aria-label={leftPanelOpen ? 'Hide projects panel' : 'Show projects panel'}
-          aria-expanded={leftPanelOpen}
-        >
-          {leftPanelOpen ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
-          )}
-          <span className="hidden sm:inline">Projects</span>
-        </button>
-        <button
-          type="button"
-          onClick={toggleRightPanel}
-          className="btn-secondary px-2 py-1.5 text-small flex items-center gap-1.5"
-          title={rightPanelOpen ? 'Hide properties panel' : 'Show properties panel'}
-          aria-label={rightPanelOpen ? 'Hide properties panel' : 'Show properties panel'}
-          aria-expanded={rightPanelOpen}
-        >
-          <span className="hidden sm:inline">Properties</span>
-          {rightPanelOpen ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 18l6-6-6-6" /></svg>
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 18l-6-6 6-6" /></svg>
-          )}
-        </button>
-      </span>
-      </div>
-
-      <BiasStripCalculator open={biasCalcOpen} onClose={() => setBiasCalcOpen(false)} />
+      <BiasStripCalculator
+        open={biasCalcOpen}
+        onClose={() => setBiasCalcOpen(false)}
+      />
       <FirstPatternTutorialModal
         open={tutorialOpen}
         onClose={() => setTutorialOpen(false)}
-        onOpenNewDocument={() => { setTutorialOpen(false); setNewDocumentModalOpen(true) }}
+        onOpenNewDocument={() => {
+          setTutorialOpen(false)
+          setNewDocumentModalOpen(true)
+        }}
       />
       <NewDocumentModal
         open={newDocumentModalOpen}
@@ -745,13 +1020,13 @@ export function QuickAccessBar() {
           }
           openVisualFromTemplate(choice.template, choice.size).catch((e) => {
             // If a template fails to load, keep UX simple and fall back to blank.
-            const msg = e instanceof Error ? e.message : 'Template failed to load'
+            const msg =
+              e instanceof Error ? e.message : 'Template failed to load'
             setMessage(`${msg}. Opened a blank canvas instead.`, 3500)
             newDocument('visual')
           })
         }}
       />
-
     </header>
   )
 }

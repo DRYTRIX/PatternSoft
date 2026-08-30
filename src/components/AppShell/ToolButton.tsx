@@ -19,7 +19,7 @@ export interface ToolButtonProps {
 }
 
 /**
- * Shared tool button for EditorShell's ToolRail and the editor toolstrip.
+ * Shared tool button for EditorShell's Ribbon and the editor toolstrip.
  * Uses design tokens: --color-accent-subtle (active), --color-accent, .btn-tool.
  */
 export function ToolButton({

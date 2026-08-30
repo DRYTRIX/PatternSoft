@@ -13,7 +13,8 @@ const TABS = [
 ] as const
 
 export function InspectorTabs() {
-  const [activeTab, setActiveTab] = useState<(typeof TABS)[number]['id']>('properties')
+  const [activeTab, setActiveTab] =
+    useState<(typeof TABS)[number]['id']>('properties')
   const validationResult = useVisualValidation()
   const { setPieceSlot } = useInspectorSlots()
 
@@ -37,24 +38,20 @@ export function InspectorTabs() {
             type="button"
             role="tab"
             aria-selected={activeTab === tab.id}
+            aria-pressed={activeTab === tab.id}
             aria-controls={`inspector-panel-${tab.id}`}
             id={`inspector-tab-${tab.id}`}
-            className="flex-1 px-3 py-2 text-[var(--text-sm)] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-[-2px]"
-            style={{
-              height: 'var(--inspector-tab-height)',
-              color: activeTab === tab.id ? 'var(--color-accent)' : 'var(--color-text-muted)',
-              borderBottom:
-                activeTab === tab.id
-                  ? '2px solid var(--color-accent)'
-                  : '2px solid transparent',
-            }}
+            className="mode-tab flex-1"
             onClick={() => setActiveTab(tab.id)}
           >
             {tab.label}
           </button>
         ))}
       </div>
-      <div className="flex-1 overflow-auto min-h-0" style={{ padding: 'var(--panel-padding)' }}>
+      <div
+        className="flex-1 overflow-auto min-h-0"
+        style={{ padding: 'var(--panel-padding)' }}
+      >
         {/*
           Tab panels stay mounted (hidden via the `hidden` attribute, not removed from the
           tree) rather than conditionally rendered: the "piece" panel's ref is a portal
