@@ -4,12 +4,10 @@ import { useSettings } from './context/SettingsContext'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
 import { ConfirmDialog } from './components/ConfirmDialog'
-import { QuickAccessBar, DocumentTabs, Panel, StatusBar } from './components/AppShell'
+import { QuickAccessBar, DocumentTabs, StatusBar } from './components/AppShell'
 import { EditorShell } from './components/EditorShell'
 import { EditorShellProvider } from './context/EditorShellContext'
 import { EmptyState } from './components/EmptyState'
-import { ProjectsPanel } from './components/Panels/ProjectsPanel'
-import { PropertiesPanelContent } from './components/Panels/PropertiesPanelContent'
 import { VisualEditorProvider } from './context/VisualEditorContext'
 import { VisualActionsProvider } from './context/VisualActionsContext'
 import { InspectorSlotsProvider } from './context/InspectorSlotsContext'
@@ -242,18 +240,12 @@ function QuitGuard() {
   )
 }
 
-function panelHelpTabForDocument(type: string | undefined): 'getting-started' | 'visual' | 'layout-print' | undefined {
-  if (type === 'visual') return 'visual'
-  if (type === 'layout') return 'layout-print'
-  return 'getting-started'
-}
-
 function isPatternEditorDocument(type: string | undefined): boolean {
   return type === 'visual' || type === 'formula' || type === 'layout'
 }
 
 export default function App() {
-  const { leftPanelOpen, rightPanelOpen, openDocument, kioskMode, setKioskMode, activeDocument } = useAppLayout()
+  const { kioskMode, setKioskMode, activeDocument } = useAppLayout()
   const { open: commandPaletteOpen, setOpen: setCommandPaletteOpen, commands } = useCommandPalette()
   const { addRecent } = useRecentDocuments()
 
@@ -302,12 +294,15 @@ export default function App() {
         </EditorShellProvider>
       ) : (
       <div className="flex-1 flex min-h-0">
-        {!kioskMode && leftPanelOpen && (
-            <Panel title="Projects" side="left" helpTab="getting-started">
-              <ProjectsPanel onOpenPattern={openDocument} />
-            </Panel>
-        )}
-
+        {/*
+          The old Projects/Properties side panels only ever showed anything real for a
+          pattern-editor document — Repository already IS the full project browser (this
+          "Projects" panel was a redundant mini-copy beside it), and Properties has nothing to
+          show without a selection in a visual editor (an empty state, on every one of these
+          screens). Dropped for Repository/Settings/Generator/Measurement Manager/Welcome/Empty
+          so they use the full width below the CommandBar, consistent with the rest of the
+          "Draft Bench" direction (minimal chrome, command-search first over sidebar navigation).
+        */}
         <main
           className="flex-1 overflow-hidden min-w-0 min-h-0"
           style={{
@@ -331,16 +326,6 @@ export default function App() {
             )}
           </div>
         </main>
-
-        {!kioskMode && rightPanelOpen && (
-          <Panel
-            title="Properties"
-            side="right"
-            helpTab={panelHelpTabForDocument(activeDocument?.type)}
-          >
-            <PropertiesPanelContent />
-          </Panel>
-        )}
       </div>
       )}
       </VisualEditorProvider>
