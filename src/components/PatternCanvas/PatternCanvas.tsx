@@ -281,7 +281,7 @@ export function PatternCanvas({
         y1={minY - 20}
         y2={minY + height + 20}
         x2={gx}
-        stroke="var(--color-grid, #E5E7EB)"
+        stroke="var(--color-grid)"
         strokeOpacity="0.4"
         strokeWidth={0.5}
       />
@@ -295,7 +295,7 @@ export function PatternCanvas({
         y1={gy}
         x2={minX + width + 20}
         y2={gy}
-        stroke="var(--color-grid, #E5E7EB)"
+        stroke="var(--color-grid)"
         strokeOpacity="0.4"
         strokeWidth={0.5}
       />

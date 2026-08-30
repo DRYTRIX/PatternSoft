@@ -146,7 +146,7 @@ function PieceTimeline({ graph }: { graph: PieceGraph }) {
                 </span>
                 <span
                   className="block truncate font-mono"
-                  style={{ fontSize: 10.5, color: 'var(--color-text-muted)' }}
+                  style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)' }}
                 >
                   {suppressed ? 'suppressed' : sub}
                 </span>
