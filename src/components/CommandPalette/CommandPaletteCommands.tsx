@@ -11,10 +11,9 @@ export function CommandPaletteCommands() {
   const { registerCommands } = useCommandPalette()
   const {
     setNewDocumentModalOpen,
-    setLeftPanelOpen,
     setActiveDocument,
-    toggleLeftPanel,
-    toggleRightPanel,
+    toggleTimelinePanel,
+    toggleInspectorPanel,
     activeDocument,
     openDocument,
   } = useAppLayout()
@@ -45,7 +44,6 @@ export function CommandPaletteCommands() {
         label: 'Open from repository',
         keywords: ['open', 'repository', 'projects'],
         run: () => {
-          setLeftPanelOpen(true)
           setActiveDocument('repository')
           setTimeout(() => document.getElementById('projects-search')?.focus(), 0)
         },
@@ -93,15 +91,15 @@ export function CommandPaletteCommands() {
       },
       {
         id: 'toggle-left',
-        label: 'Toggle left panel',
-        keywords: ['panel', 'tools', 'projects'],
-        run: toggleLeftPanel,
+        label: 'Toggle timeline panel',
+        keywords: ['panel', 'timeline', 'history'],
+        run: toggleTimelinePanel,
       },
       {
         id: 'toggle-right',
-        label: 'Toggle right panel',
+        label: 'Toggle inspector panel',
         keywords: ['panel', 'inspector', 'properties'],
-        run: toggleRightPanel,
+        run: toggleInspectorPanel,
       },
       {
         id: 'help',
@@ -131,10 +129,9 @@ export function CommandPaletteCommands() {
     ],
     [
       setNewDocumentModalOpen,
-      setLeftPanelOpen,
       setActiveDocument,
-      toggleLeftPanel,
-      toggleRightPanel,
+      toggleTimelinePanel,
+      toggleInspectorPanel,
       requestSave,
       docUndo,
       openHelp,

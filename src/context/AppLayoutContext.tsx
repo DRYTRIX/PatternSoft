@@ -14,18 +14,18 @@ interface AppLayoutState {
   documents: OpenDocument[]
   activeId: string | null
   theme: 'light' | 'dark' | 'dark-dim'
-  leftPanelOpen: boolean
-  rightPanelOpen: boolean
+  timelinePanelOpen: boolean
+  inspectorPanelOpen: boolean
   newDocumentModalOpen: boolean
   kioskMode: boolean
 }
 
 interface AppLayoutContextValue extends AppLayoutState {
   setTheme: (theme: 'light' | 'dark' | 'dark-dim') => void
-  toggleLeftPanel: () => void
-  toggleRightPanel: () => void
-  setLeftPanelOpen: (open: boolean) => void
-  setRightPanelOpen: (open: boolean) => void
+  toggleTimelinePanel: () => void
+  toggleInspectorPanel: () => void
+  setTimelinePanelOpen: (open: boolean) => void
+  setInspectorPanelOpen: (open: boolean) => void
   openDocument: (doc: OpenDocument) => void
   closeDocument: (id: string) => void
   updateDocument: (id: string, patch: Partial<OpenDocument>) => void
@@ -75,8 +75,8 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
       documents: [defaultDoc],
       activeId: REPO_DOC_ID,
       theme,
-      leftPanelOpen: true,
-      rightPanelOpen: false,
+      timelinePanelOpen: true,
+      inspectorPanelOpen: false,
       newDocumentModalOpen: false,
       kioskMode: false,
     }
@@ -93,20 +93,20 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const toggleLeftPanel = useCallback(() => {
-    setState((s) => ({ ...s, leftPanelOpen: !s.leftPanelOpen }))
+  const toggleTimelinePanel = useCallback(() => {
+    setState((s) => ({ ...s, timelinePanelOpen: !s.timelinePanelOpen }))
   }, [])
 
-  const toggleRightPanel = useCallback(() => {
-    setState((s) => ({ ...s, rightPanelOpen: !s.rightPanelOpen }))
+  const toggleInspectorPanel = useCallback(() => {
+    setState((s) => ({ ...s, inspectorPanelOpen: !s.inspectorPanelOpen }))
   }, [])
 
-  const setLeftPanelOpen = useCallback((open: boolean) => {
-    setState((s) => (s.leftPanelOpen === open ? s : { ...s, leftPanelOpen: open }))
+  const setTimelinePanelOpen = useCallback((open: boolean) => {
+    setState((s) => (s.timelinePanelOpen === open ? s : { ...s, timelinePanelOpen: open }))
   }, [])
 
-  const setRightPanelOpen = useCallback((open: boolean) => {
-    setState((s) => (s.rightPanelOpen === open ? s : { ...s, rightPanelOpen: open }))
+  const setInspectorPanelOpen = useCallback((open: boolean) => {
+    setState((s) => (s.inspectorPanelOpen === open ? s : { ...s, inspectorPanelOpen: open }))
   }, [])
 
   const openDocument = useCallback((doc: OpenDocument) => {
@@ -196,10 +196,10 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
   const value: AppLayoutContextValue = {
     ...state,
     setTheme,
-    toggleLeftPanel,
-    toggleRightPanel,
-    setLeftPanelOpen,
-    setRightPanelOpen,
+    toggleTimelinePanel,
+    toggleInspectorPanel,
+    setTimelinePanelOpen,
+    setInspectorPanelOpen,
     openDocument,
     closeDocument,
     updateDocument,

@@ -7,9 +7,9 @@ import { InspectorTabs } from './InspectorTabs'
 export interface EditorShellProps {
   /** Main content (canvas area) */
   children: ReactNode
-  /** Override left panel (Timeline) visibility (default: from AppLayout leftPanelOpen) */
+  /** Override Timeline panel visibility (default: from AppLayout timelinePanelOpen) */
   showTimeline?: boolean
-  /** Override right panel visibility (default: from AppLayout rightPanelOpen) */
+  /** Override Inspector panel visibility (default: from AppLayout inspectorPanelOpen) */
   showInspector?: boolean
 }
 
@@ -27,9 +27,9 @@ export function EditorShell({
   showTimeline: showTimelineProp,
   showInspector: showInspectorProp,
 }: EditorShellProps) {
-  const { leftPanelOpen, rightPanelOpen } = useAppLayout()
-  const showTimeline = showTimelineProp ?? leftPanelOpen
-  const showInspector = showInspectorProp ?? rightPanelOpen
+  const { timelinePanelOpen, inspectorPanelOpen } = useAppLayout()
+  const showTimeline = showTimelineProp ?? timelinePanelOpen
+  const showInspector = showInspectorProp ?? inspectorPanelOpen
 
   return (
     <div className="editor-shell-root flex flex-1 flex-col min-h-0">

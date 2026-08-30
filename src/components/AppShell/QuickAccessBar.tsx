@@ -32,11 +32,10 @@ import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 
 export function QuickAccessBar() {
   const {
-    leftPanelOpen,
-    rightPanelOpen,
-    toggleLeftPanel,
-    toggleRightPanel,
-    setLeftPanelOpen,
+    timelinePanelOpen,
+    inspectorPanelOpen,
+    toggleTimelinePanel,
+    toggleInspectorPanel,
     setActiveDocument,
     newDocument,
     openDocument,
@@ -485,7 +484,6 @@ export function QuickAccessBar() {
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
               onClick={() => {
-                setLeftPanelOpen(true)
                 setActiveDocument('repository')
                 if (openMenuRef.current) openMenuRef.current.open = false
                 const el = document.getElementById(
@@ -579,18 +577,18 @@ export function QuickAccessBar() {
             <button
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={toggleLeftPanel}
+              onClick={toggleTimelinePanel}
               role="menuitem"
             >
-              Toggle left panel
+              Toggle timeline panel
             </button>
             <button
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={toggleRightPanel}
+              onClick={toggleInspectorPanel}
               role="menuitem"
             >
-              Toggle right panel
+              Toggle inspector panel
             </button>
             <button
               type="button"
@@ -859,14 +857,14 @@ export function QuickAccessBar() {
         />
         <button
           type="button"
-          onClick={toggleLeftPanel}
+          onClick={toggleTimelinePanel}
           className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
           style={{ color: 'var(--color-text-muted)' }}
-          title={leftPanelOpen ? 'Hide projects panel' : 'Show projects panel'}
+          title={timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'}
           aria-label={
-            leftPanelOpen ? 'Hide projects panel' : 'Show projects panel'
+            timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'
           }
-          aria-expanded={leftPanelOpen}
+          aria-expanded={timelinePanelOpen}
         >
           <svg
             width="14"
@@ -879,7 +877,7 @@ export function QuickAccessBar() {
             strokeLinejoin="round"
             aria-hidden
           >
-            {leftPanelOpen ? (
+            {timelinePanelOpen ? (
               <path d="M15 18l-6-6 6-6" />
             ) : (
               <path d="M9 18l6-6-6-6" />
@@ -888,16 +886,16 @@ export function QuickAccessBar() {
         </button>
         <button
           type="button"
-          onClick={toggleRightPanel}
+          onClick={toggleInspectorPanel}
           className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
           style={{ color: 'var(--color-text-muted)' }}
           title={
-            rightPanelOpen ? 'Hide properties panel' : 'Show properties panel'
+            inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
           }
           aria-label={
-            rightPanelOpen ? 'Hide properties panel' : 'Show properties panel'
+            inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
           }
-          aria-expanded={rightPanelOpen}
+          aria-expanded={inspectorPanelOpen}
         >
           <svg
             width="14"
@@ -910,7 +908,7 @@ export function QuickAccessBar() {
             strokeLinejoin="round"
             aria-hidden
           >
-            {rightPanelOpen ? (
+            {inspectorPanelOpen ? (
               <path d="M9 18l6-6-6-6" />
             ) : (
               <path d="M15 18l-6-6 6-6" />
