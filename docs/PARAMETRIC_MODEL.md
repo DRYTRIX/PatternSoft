@@ -1,10 +1,11 @@
 # PatternSoft parametric model (v2)
 
-Status: **Phase 1 (engine + migration scaffolding) landed.** No UI or read/write path changes yet —
-see `docs/UX_ROADMAP.md`'s replacement plan for phase sequencing. This document describes the data
-model and resolution engine as built; it supersedes the "Parametric & design options" section of
-`docs/similar-tools-analysis.md` and will itself be superseded by an updated version as later
-phases land.
+Status: **Phase 1 (engine + migration scaffolding) and Phase 2 (wired into the Visual editor's
+read/write paths, behind an explicit opt-in) landed.** The Visual editor's own UI and editing
+behavior are unchanged — see "Phase 2: wired into the app" below for exactly what did change. This
+document describes the data model and resolution engine as built; it supersedes the "Parametric &
+design options" section of `docs/similar-tools-analysis.md` and will itself be superseded by an
+updated version as later phases land.
 
 ## Why
 
@@ -80,9 +81,33 @@ node, dropping the deprecated `seamAllowanceMm`/`segmentSeamAllowances` encoding
 because `visualEngine.getEffectiveSeamAllowance` — the one function every real consumer (rendering,
 export, validation) goes through — already treats both encodings as equivalent.
 
-Wiring this migration into the app's actual read/write paths (repository load, autosave,
-version-history restore) behind an explicit "Upgrade this project?" confirmation is **Phase 2**, not
-yet done — see the phased plan below.
+### Phase 2: wired into the app
+
+Landed, scoped to the Visual editor only (Formula/Layout/Generator/Repository/etc. untouched —
+they don't yet read or write the `parametric` field at all):
+
+- **`src/services/parametricUpgrade.ts`** — `isParametricUpgraded(visual)` (checks
+  `visual.version === 2`), `hasBeenAskedToUpgrade`/`markAskedToUpgrade` (a small localStorage-backed
+  per-pattern-id "don't ask again" set), and `buildParametricMirror(pieces, grading)` (derives the
+  `{ version: 2, parametric }` fragment to spread into a save payload — never throws; falls back to
+  `{ version: 1 }` and logs a warning if migration fails for some piece, so a bug in the mirror can
+  never block a real save).
+- **`src/hooks/useParametricUpgrade.ts`** — drives the one-time prompt: offers it once per pattern
+  id (skipped entirely if already upgraded or already asked), and on confirm takes a Version History
+  backup (label `"Before parametric upgrade"`) of the pre-upgrade project **before** flipping
+  `upgraded`, via the same `snapshotHistory.ts` mechanism regular "Save" and "Manual snapshot"
+  actions already use — not a new backup path.
+- **`src/views/VisualView.tsx`** — calls the hook, renders the prompt as a `ConfirmDialog` (no new
+  dialog chrome), and once `upgraded` is true, every save (explicit Save, the "Save" version-history
+  snapshot taken alongside it, and "Manual snapshot") additionally spreads
+  `buildParametricMirror(pieces, grading)` into its payload. `pieces`/`grading` remain the sole
+  source of truth for editing and for what's rendered — the `parametric` field is a derived,
+  write-time-only mirror, proving the migration round-trips against real saved files in production
+  ahead of the Phase 3 UI cut-over. Nothing reads `parametric` back yet.
+- **Explicitly out of scope for Phase 2** (unchanged from before): Formula view, Layout mode,
+  Generator, autosave still just calls the same save handler above so it's covered for free, but
+  version-history **restore** does not touch `parametric` at all — restoring an old snapshot only
+  restores `pieces`/`grading`/`layers`/`annotations`/`seams`, exactly as before.
 
 ## Known gaps (later phases)
 
@@ -93,13 +118,17 @@ yet done — see the phased plan below.
   work.
 - **No rollback/insertion UI yet.** `PieceGraph.rollbackIndex` and the `suppressed` node kind exist
   and are resolver-tested, but there's no Timeline panel to drive them yet (Phase 6).
-- **Not wired into the app.** `parametricEngine.ts`/`parametricMigration.ts` are standalone,
-  fully-tested services with no callers yet outside their own test suites.
+- **Nothing reads `parametric` back yet.** It's written (once upgraded) but not yet the source of
+  truth for anything — editing, rendering, and export all still go through `pieces`/`grading`. That
+  cut-over happens as later phases land.
+- **A declined prompt can currently only be re-offered by clearing the "asked" localStorage
+  entry** — there's no menu action yet to revisit the decision from within the app.
 
 ## Phased plan (unchanged from the approved overhaul plan)
 
 1. **Design lock & scaffolding** ← this document + the engine/migration + tests (done).
-2. Engine wired into read/write paths, old UI unchanged, behind an explicit upgrade confirmation.
+2. Engine wired into read/write paths, old UI unchanged, behind an explicit upgrade confirmation
+   (done — Visual editor only; see "Phase 2: wired into the app" above).
 3. New shell (whole app), Fusion 360/Onshape-inspired — see `docs/UI_SPEC_V2.md`.
 4. `VisualView.tsx` decomposition into the new shell's slots.
 5. Generators as timeline features (`generator` node dispatch).
@@ -119,3 +148,9 @@ yet done — see the phased plan below.
   `stepThreshold`/`dxExprAbove` plus-size case), `resolvePieceGraph(migratePieceToGraph(piece,
 grading), size, sizeContext)` must deep-equal today's live
   `visualEngine.applyGradingToPiece(piece, grading, size)` for every size.
+- `src/services/__tests__/parametricUpgrade.test.tsx` — `isParametricUpgraded`/asked-tracking
+  round-trips, `buildParametricMirror` success and migration-failure-fallback paths.
+- `src/hooks/__tests__/useParametricUpgrade.test.tsx` — the full prompt lifecycle: offered once,
+  decline persists (no re-ask on remount), confirm backs up to real Version History storage
+  (jsdom-backed, not mocked) and flips `upgraded`, upgrade still succeeds if the backup write fails,
+  and `upgraded` re-derives when the `visual` prop itself changes.

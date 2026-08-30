@@ -4,7 +4,7 @@ export interface Point2 {
 }
 
 export interface CurveHandles {
-  in: Point2  // handle toward previous point
+  in: Point2 // handle toward previous point
   out: Point2 // handle toward next point
 }
 
@@ -195,12 +195,15 @@ export interface CanvasBackground {
 }
 
 export interface VisualProject {
-  version: 1
+  /** 1 = literal pieces/grading only (today's default). 2 = also carries a `parametric` mirror — see docs/PARAMETRIC_MODEL.md. */
+  version: 1 | 2
   pieces: PatternPiece[]
   grading: GradingTable
   layers?: Layer[]
   annotations?: Annotation[]
   seams?: Seam[]
+  /** Derived parametric mirror of `pieces`/`grading` (see types/pieceGraph.ts). `pieces`/`grading` remain authoritative until Phase 3. */
+  parametric?: import('./pieceGraph').PieceGraph[]
   metadata: { name: string; description: string }
 }
 
@@ -213,6 +216,9 @@ export function createPieceId(): string {
 }
 
 /** Returns the path point with the given id, or undefined. */
-export function getPointById(piece: PatternPiece, pointId: string): PathPoint | undefined {
+export function getPointById(
+  piece: PatternPiece,
+  pointId: string
+): PathPoint | undefined {
   return piece.points.find((p) => p.id === pointId)
 }

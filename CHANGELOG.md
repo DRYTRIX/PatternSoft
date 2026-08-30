@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Opt-in upgrade to the new parametric model**: opening a visual pattern saved in today's format
+  now offers a one-time "Track this pattern's parametric formulas?" prompt (Visual editor).
+  Declining just dismisses it — nothing changes, and it won't ask again for that pattern. Confirming
+  backs up the current version to Version History first, then every subsequent save additionally
+  stores a derived, formula-based mirror of the pattern (`services/parametricEngine.ts`,
+  `services/parametricMigration.ts`) alongside the drawing you already see and edit, which is
+  unaffected either way — this only prepares pattern files for future parametric editing (see
+  `docs/PARAMETRIC_MODEL.md`).
 - **Overlap highlight on the Layout canvas**: `services/layout/collision.ts`'s overlap detection
   already recomputed live while dragging, but the only feedback was a text banner above the sheet.
   Overlapping pieces are now also outlined and filled in the error color directly on the canvas,
@@ -108,7 +116,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `seamAllowanceConsistency.test.ts`.
 - **Silent data-loss-look-alike on a Tauri database failure**: `repository.ts`'s `listPatterns`/
   `getPattern` and the generic `localStore.ts` (backing Measurement Manager, block library, and
-  version history) caught *any* error from the desktop SQLite path and silently fell back to
+  version history) caught _any_ error from the desktop SQLite path and silently fell back to
   browser storage — making a corrupted database indistinguishable from "you have no patterns yet."
   Since `isTauri()` being true means a real database is expected, these now let a genuine failure
   propagate to the caller's existing error handling instead of masking it.
@@ -295,7 +303,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Inspector showed stale data while editing** (UI audit, critical): `InspectorTabs`' Properties and
   Validation tabs, and `PropertiesPanelContent`'s own validation, read `activeDocument.pattern` — the
-  last *saved* record — instead of VisualView's live editing state. `VisualActionsContext` now also
+  last _saved_ record — instead of VisualView's live editing state. `VisualActionsContext` now also
   carries the live `grading` table (alongside the `pieces` it already had), and a new shared
   `useVisualValidation` hook prefers that live state, falling back to the saved record only when no
   live editor has published one. Regression-tested (`useVisualValidation.test.tsx`) by asserting live

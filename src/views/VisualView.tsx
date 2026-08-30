@@ -21,6 +21,8 @@ import { createDefaultPiece, createEmptyGrading, createEmptyPiece } from '../ser
 import { PatternCanvas } from '../components/PatternCanvas/PatternCanvas'
 import { useUndoRedoContext } from '../context/UndoRedoContext'
 import { useUndoRedo } from '../hooks/useUndoRedo'
+import { useParametricUpgrade } from '../hooks/useParametricUpgrade'
+import { buildParametricMirror } from '../services/parametricUpgrade'
 import { useSave } from '../context/SaveContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { useSettings } from '../context/SettingsContext'
@@ -319,6 +321,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const annotations = meta.annotations
   const seams = meta.seams
 
+  const {
+    upgraded: parametricUpgraded,
+    dialogOpen: parametricUpgradeDialogOpen,
+    confirmUpgrade: confirmParametricUpgrade,
+    declineUpgrade: declineParametricUpgrade,
+  } = useParametricUpgrade(openedPattern?.id, openedPattern?.visual)
+
   const setGrading = useCallback(
     (updater: GradingTable | ((prev: GradingTable) => GradingTable)) => {
       setMeta((prev) => ({
@@ -435,7 +444,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         projectPath,
         createdAt: openedPattern?.createdAt ?? new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        visual: { pieces, grading, layers, annotations, seams, canvasBackground: canvasBackground ?? undefined },
+        visual: {
+          pieces,
+          grading,
+          layers,
+          annotations,
+          seams,
+          canvasBackground: canvasBackground ?? undefined,
+          ...(parametricUpgraded ? buildParametricMirror(pieces, grading) : {}),
+        },
       }
 
       if (openedPattern?.id) {
@@ -449,7 +466,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       try {
         const snapshot = createSnapshot(
           id,
-          { version: 1, pieces, grading, layers, annotations, seams, metadata: { name, description: record.description } },
+          {
+            ...(parametricUpgraded ? buildParametricMirror(pieces, grading) : { version: 1 as const }),
+            pieces,
+            grading,
+            layers,
+            annotations,
+            seams,
+            metadata: { name, description: record.description },
+          },
           'Save'
         )
         await addSnapshot(snapshot)
@@ -460,7 +485,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
       return { record, message: openedPattern?.id ? `Updated “${name}”.` : `Saved “${name}”.` }
     },
-    [annotations, canvasBackground, grading, layers, openedPattern?.createdAt, openedPattern?.id, openedPattern?.notes, openedPattern?.projectPath, pieces, refreshSnapshots, seams, settings.workspaceDir]
+    [annotations, canvasBackground, grading, layers, openedPattern?.createdAt, openedPattern?.id, openedPattern?.notes, openedPattern?.projectPath, parametricUpgraded, pieces, refreshSnapshots, seams, settings.workspaceDir]
   )
 
   const saveToRepository = useCallback(async () => {
@@ -5315,6 +5340,26 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         pieces={pieces.filter((p) => isPieceVisible(p))}
         seams={seams}
       />
+      <ConfirmDialog
+        open={parametricUpgradeDialogOpen}
+        title="Track this pattern's parametric formulas?"
+        message="PatternSoft can now track this pattern's measurements and grading as reusable formulas alongside your drawing, laying the groundwork for parametric editing in a future update. A backup of the current version is saved to Version History first, and nothing about how you draw or edit this pattern changes today. You can be asked again later if you skip this."
+        confirmLabel="Upgrade"
+        variant="primary"
+        icon="info"
+        onConfirm={() => {
+          void confirmParametricUpgrade({
+            version: 1,
+            pieces,
+            grading,
+            layers,
+            annotations,
+            seams,
+            metadata: { name: openedPattern?.name ?? '', description: openedPattern?.description ?? '' },
+          })
+        }}
+        onCancel={declineParametricUpgrade}
+      />
       <DialogShell
         open={historyDrawerOpen}
         onClose={() => setHistoryDrawerOpen(false)}
@@ -5341,7 +5386,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             const snapshot = createSnapshot(
               openedPattern.id,
               {
-                version: 1,
+                ...(parametricUpgraded ? buildParametricMirror(pieces, grading) : { version: 1 as const }),
                 pieces,
                 grading,
                 layers,
