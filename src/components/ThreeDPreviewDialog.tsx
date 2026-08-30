@@ -353,7 +353,13 @@ export function ThreeDPreviewDialog({
     scene.add(grid)
 
     const meshes: Array<{ geom: THREE.BufferGeometry; posAttr: THREE.BufferAttribute; mesh: THREE.Mesh }> = []
-    const palette = ['#38bdf8', '#f472b6', '#34d399', '#fbbf24', '#a78bfa']
+    // three.js needs resolved color strings, not CSS var() — read the shared --chart-* tokens
+    // once so this palette stays in sync with VisualView's grade-size overlay instead of a
+    // second hardcoded array.
+    const rootStyles = getComputedStyle(document.documentElement)
+    const palette = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5'].map(
+      (name) => rootStyles.getPropertyValue(name).trim() || '#38bdf8'
+    )
     for (let i = 0; i < simPieces.sims.length; i++) {
       const sim = simPieces.sims[i]
       const geom = new THREE.BufferGeometry()

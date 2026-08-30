@@ -6258,11 +6258,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         grading.baseSize
                       )
                       const SIZE_COLORS = [
-                        '#3b82f6',
-                        '#22c55e',
-                        '#eab308',
-                        '#ef4444',
-                        '#a855f7',
+                        'var(--chart-1)',
+                        'var(--chart-2)',
+                        'var(--chart-3)',
+                        'var(--chart-4)',
+                        'var(--chart-5)',
                       ]
                       return (
                         <g aria-hidden style={{ pointerEvents: 'none' }}>

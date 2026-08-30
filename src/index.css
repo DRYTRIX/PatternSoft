@@ -37,6 +37,14 @@
      distinct from a value the user typed directly. */
   --color-computed: #7c5cbf;
 
+  /* Chart / categorical series (grade-size overlay, 3D piece preview) — reuses the functional
+     palette's already-distinct hues rather than a third one-off hardcoded array. */
+  --chart-1: var(--color-accent);
+  --chart-2: var(--color-info);
+  --chart-3: var(--color-warning);
+  --chart-4: var(--color-error);
+  --chart-5: var(--color-computed);
+
   /* Pattern semantics (visual language) */
   --pattern-boundary-stroke: #14181b;
   --pattern-seam-stroke: #6b675e;
