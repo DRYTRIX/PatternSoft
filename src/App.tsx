@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppLayout } from './context/AppLayoutContext'
+import { useAppLayout, isPatternEditorDocument } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
@@ -237,10 +237,6 @@ function QuitGuard() {
       onCancel={() => setConfirmOpen(false)}
     />
   )
-}
-
-function isPatternEditorDocument(type: string | undefined): boolean {
-  return type === 'visual' || type === 'formula' || type === 'layout'
 }
 
 export default function App() {

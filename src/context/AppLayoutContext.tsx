@@ -3,6 +3,11 @@ import type { PatternRecord } from '../services/repository'
 
 export type DocumentType = 'repository' | 'settings' | 'visual' | 'formula' | 'layout' | 'generator' | 'measurementManager'
 
+/** Documents that render inside EditorShell (Ribbon + Timeline + Inspector), not full-width. */
+export function isPatternEditorDocument(type: DocumentType | undefined): boolean {
+  return type === 'visual' || type === 'formula' || type === 'layout'
+}
+
 export interface OpenDocument {
   id: string
   type: DocumentType

@@ -1,4 +1,4 @@
-import { useAppLayout } from '../../context/AppLayoutContext'
+import { useAppLayout, isPatternEditorDocument } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
 import { useUndoRedoContext } from '../../context/UndoRedoContext'
 import { useLayoutUndoContext } from '../../context/LayoutUndoContext'
@@ -574,22 +574,26 @@ export function QuickAccessBar() {
               className="border-t my-1"
               style={{ borderColor: 'var(--color-border-subtle)' }}
             />
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={toggleTimelinePanel}
-              role="menuitem"
-            >
-              Toggle timeline panel
-            </button>
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={toggleInspectorPanel}
-              role="menuitem"
-            >
-              Toggle inspector panel
-            </button>
+            {isPatternEditorDocument(activeDocument?.type) && (
+              <>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+                  onClick={toggleTimelinePanel}
+                  role="menuitem"
+                >
+                  Toggle timeline panel
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+                  onClick={toggleInspectorPanel}
+                  role="menuitem"
+                >
+                  Toggle inspector panel
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
@@ -697,82 +701,86 @@ export function QuickAccessBar() {
           The one true canvasViewMode control (InspectorSlotsContext) — used to live duplicated
           here AND inline in VisualView's own toolbar; now it only lives here, and VisualView's
           copy was deleted rather than left as a second simultaneously-visible control for the
-          same state.
+          same state. Only meaningful for pattern-editor documents (visual/formula/layout) —
+          hidden entirely elsewhere rather than left disabled, so Repository/Settings/Generator/
+          Measurement Manager don't show dead chrome.
         */}
-        <nav
-          className="flex items-center shrink-0"
-          aria-label="Mode"
-          style={{ marginLeft: 'var(--space-1)' }}
-        >
-          <button
-            type="button"
-            className="mode-tab"
-            disabled={activeDocument?.type !== 'visual'}
-            aria-pressed={canvasViewMode === 'draft'}
-            onClick={() => setCanvasViewMode('draft')}
+        {isPatternEditorDocument(activeDocument?.type) && (
+          <nav
+            className="flex items-center shrink-0"
+            aria-label="Mode"
+            style={{ marginLeft: 'var(--space-1)' }}
           >
-            Draft
-          </button>
-          <button
-            type="button"
-            className="mode-tab"
-            disabled={activeDocument?.type !== 'visual'}
-            aria-pressed={canvasViewMode === 'detail'}
-            onClick={() => setCanvasViewMode('detail')}
-          >
-            Detail
-          </button>
-          <button
-            type="button"
-            className="mode-tab"
-            disabled={activeDocument?.type !== 'visual'}
-            aria-pressed={canvasViewMode === 'grade'}
-            onClick={() => setCanvasViewMode('grade')}
-          >
-            Grade
-          </button>
-          <button
-            type="button"
-            className="mode-tab"
-            disabled={activeDocument?.type !== 'visual'}
-            aria-pressed={canvasViewMode === 'layout'}
-            onClick={() => setCanvasViewMode('layout')}
-          >
-            Layout
-          </button>
-          <details className="relative shrink-0">
-            <summary className="mode-tab list-none">Export</summary>
-            <div
-              className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu"
-              role="menu"
+            <button
+              type="button"
+              className="mode-tab"
+              disabled={activeDocument?.type !== 'visual'}
+              aria-pressed={canvasViewMode === 'draft'}
+              onClick={() => setCanvasViewMode('draft')}
             >
-              <button
-                type="button"
-                className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent('patternsoft-request-print')
-                  )
-                }
-                role="menuitem"
+              Draft
+            </button>
+            <button
+              type="button"
+              className="mode-tab"
+              disabled={activeDocument?.type !== 'visual'}
+              aria-pressed={canvasViewMode === 'detail'}
+              onClick={() => setCanvasViewMode('detail')}
+            >
+              Detail
+            </button>
+            <button
+              type="button"
+              className="mode-tab"
+              disabled={activeDocument?.type !== 'visual'}
+              aria-pressed={canvasViewMode === 'grade'}
+              onClick={() => setCanvasViewMode('grade')}
+            >
+              Grade
+            </button>
+            <button
+              type="button"
+              className="mode-tab"
+              disabled={activeDocument?.type !== 'visual'}
+              aria-pressed={canvasViewMode === 'layout'}
+              onClick={() => setCanvasViewMode('layout')}
+            >
+              Layout
+            </button>
+            <details className="relative shrink-0">
+              <summary className="mode-tab list-none">Export</summary>
+              <div
+                className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu"
+                role="menu"
               >
-                Print… (Ctrl/Cmd+P)
-              </button>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent('patternsoft-request-export')
-                  )
-                }
-                role="menuitem"
-              >
-                Export…
-              </button>
-            </div>
-          </details>
-        </nav>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent('patternsoft-request-print')
+                    )
+                  }
+                  role="menuitem"
+                >
+                  Print… (Ctrl/Cmd+P)
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent('patternsoft-request-export')
+                    )
+                  }
+                  role="menuitem"
+                >
+                  Export…
+                </button>
+              </div>
+            </details>
+          </nav>
+        )}
 
         <div className="flex-1" />
 
@@ -851,70 +859,74 @@ export function QuickAccessBar() {
           </svg>
         </button>
 
-        <span
-          className="w-px h-5 mx-0.5 bg-[var(--color-border)] shrink-0"
-          aria-hidden
-        />
-        <button
-          type="button"
-          onClick={toggleTimelinePanel}
-          className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-          style={{ color: 'var(--color-text-muted)' }}
-          title={timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'}
-          aria-label={
-            timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'
-          }
-          aria-expanded={timelinePanelOpen}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            {timelinePanelOpen ? (
-              <path d="M15 18l-6-6 6-6" />
-            ) : (
-              <path d="M9 18l6-6-6-6" />
-            )}
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={toggleInspectorPanel}
-          className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-          style={{ color: 'var(--color-text-muted)' }}
-          title={
-            inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
-          }
-          aria-label={
-            inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
-          }
-          aria-expanded={inspectorPanelOpen}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            {inspectorPanelOpen ? (
-              <path d="M9 18l6-6-6-6" />
-            ) : (
-              <path d="M15 18l-6-6 6-6" />
-            )}
-          </svg>
-        </button>
+        {isPatternEditorDocument(activeDocument?.type) && (
+          <>
+            <span
+              className="w-px h-5 mx-0.5 bg-[var(--color-border)] shrink-0"
+              aria-hidden
+            />
+            <button
+              type="button"
+              onClick={toggleTimelinePanel}
+              className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              style={{ color: 'var(--color-text-muted)' }}
+              title={timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'}
+              aria-label={
+                timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'
+              }
+              aria-expanded={timelinePanelOpen}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                {timelinePanelOpen ? (
+                  <path d="M15 18l-6-6 6-6" />
+                ) : (
+                  <path d="M9 18l6-6-6-6" />
+                )}
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={toggleInspectorPanel}
+              className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+              style={{ color: 'var(--color-text-muted)' }}
+              title={
+                inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
+              }
+              aria-label={
+                inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
+              }
+              aria-expanded={inspectorPanelOpen}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                {inspectorPanelOpen ? (
+                  <path d="M9 18l6-6-6-6" />
+                ) : (
+                  <path d="M15 18l-6-6 6-6" />
+                )}
+              </svg>
+            </button>
+          </>
+        )}
         <button
           ref={helpTriggerRef}
           type="button"
