@@ -5441,9 +5441,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             >
               Visual editor
             </span>
-            {/* Draft/Detail/Grade/Layout mode switching moved to the CommandBar's mode-tab row
-                (QuickAccessBar) — same canvasViewMode/setCanvasViewMode from InspectorSlotsContext,
-                just one control instead of two simultaneously-visible copies of it. */}
+            {/* Draft/Detail/Grade/Layout mode switching moved to the CommandBar's mode-tab row —
+                same canvasViewMode/setCanvasViewMode from InspectorSlotsContext, just one
+                control instead of two simultaneously-visible copies of it. */}
             <span className="toolbelt-label">Size</span>
             <select
               value={viewSize}

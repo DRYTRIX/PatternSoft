@@ -4,7 +4,7 @@ import { useSettings } from './context/SettingsContext'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
 import { ConfirmDialog } from './components/ConfirmDialog'
-import { QuickAccessBar, DocumentTabs, StatusBar } from './components/AppShell'
+import { CommandBar, DocumentTabs, StatusBar } from './components/AppShell'
 import { EditorShell } from './components/EditorShell'
 import { EditorShellProvider } from './context/EditorShellContext'
 import { EmptyState } from './components/EmptyState'
@@ -275,7 +275,7 @@ export default function App() {
       <VisualEditorProvider>
       {!kioskMode && (
         <>
-          <QuickAccessBar />
+          <CommandBar />
           <DocumentTabs />
         </>
       )}

@@ -30,7 +30,7 @@ import {
 } from '../../services/tauriBinary'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 
-export function QuickAccessBar() {
+export function CommandBar() {
   const {
     timelinePanelOpen,
     inspectorPanelOpen,

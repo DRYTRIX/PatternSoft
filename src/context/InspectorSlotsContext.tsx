@@ -18,12 +18,12 @@ export type CanvasViewMode = 'draft' | 'detail' | 'grade' | 'layout'
  * tabs, per InspectorTabs.tsx.
  *
  * Also carries two other pieces of shared visual-editor-shell UI state that need to be
- * set from outside VisualView itself (the global QuickAccessBar), not just read:
+ * set from outside VisualView itself (the global CommandBar), not just read:
  * - `historyDrawerOpen`: a history/timeline browser doesn't belong in the tabbed
  *   Inspector (it's not a property of the current selection), so its trigger lives in
- *   QuickAccessBar while its content is rendered by VisualView.
+ *   CommandBar while its content is rendered by VisualView.
  * - `canvasViewMode`: Draft/Detail/Grade/Layout is a mode of the same visual editor
- *   window, not a separate document — QuickAccessBar's "Layout" menu item and
+ *   window, not a separate document — CommandBar's "Layout" menu item and
  *   VisualView's own "Send to Layout" action both need to switch it.
  * - `liveGraphs`: the current pieces/grading, live-migrated to the parametric model (see
  *   parametricMigration.ts) on every edit — not the last-*saved* mirror. TimelinePanel (in the

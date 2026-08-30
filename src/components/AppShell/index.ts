@@ -1,5 +1,5 @@
 export { AppShell } from './AppShell'
-export { QuickAccessBar } from './QuickAccessBar'
+export { CommandBar } from './CommandBar'
 export { DocumentTabs } from './DocumentTabs'
 export { Panel } from './Panel'
 export { StatusBar } from './StatusBar'
