@@ -73,6 +73,7 @@ import {
 } from '../context/VisualEditorContext'
 import { useEditorShell } from '../context/EditorShellContext'
 import { useInspectorSlots } from '../context/InspectorSlotsContext'
+import { migrateProjectPieces } from '../services/parametricMigration'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
 import { visualThumbnailDataUrl } from '../services/thumbnail'
 import { defaultProjectPathForRecord } from '../services/workspace'
@@ -531,7 +532,22 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     setHistoryDrawerOpen,
     canvasViewMode,
     setCanvasViewMode,
+    setLiveGraphs,
   } = useInspectorSlots()
+
+  // Live-migrated parametric preview for TimelinePanel (editor shell, a sibling of this view) —
+  // recomputed from the pieces/grading actually being edited, not the last-saved mirror, so the
+  // timeline updates as you draw. Cleared on unmount so switching away from this document doesn't
+  // leave a stale timeline showing behind a different one.
+  useEffect(() => {
+    if (!inEditorShell) return
+    try {
+      setLiveGraphs(migrateProjectPieces(pieces, grading))
+    } catch {
+      setLiveGraphs(null)
+    }
+    return () => setLiveGraphs(null)
+  }, [inEditorShell, pieces, grading, setLiveGraphs])
 
   const [saveError, setSaveError] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)

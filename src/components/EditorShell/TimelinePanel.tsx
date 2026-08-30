@@ -1,18 +1,19 @@
 import { useAppLayout } from '../../context/AppLayoutContext'
+import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import type { FeatureNode, PieceGraph } from '../../types/pieceGraph'
 
 /**
  * TimelinePanel — read-only preview of a piece's parametric feature timeline (see
  * docs/PARAMETRIC_MODEL.md), styled as a grading ruler per the "Draft Bench" mockup.
  *
- * Deliberately read-only and best-effort for now:
- * - Source data is `activeDocument.pattern.visual.parametric` — the last-*saved* parametric
- *   mirror (see `services/parametricUpgrade.ts`), not live editing state, so it can lag unsaved
- *   canvas edits until the next save. VisualView.tsx still owns live editing entirely; nothing
- *   here can select, reorder, suppress, or roll back a node yet (that's Phase 6 UI work, once
- *   this becomes the live source of truth rather than a derived save-time mirror).
- * - Only shown for patterns that have opted into the parametric upgrade
- *   (`docs/PARAMETRIC_MODEL.md`'s Phase 2) — otherwise an explain/empty state points at it.
+ * Source data is `InspectorSlotsContext.liveGraphs` — VisualView.tsx live-migrates its current
+ * `pieces`/`grading` on every edit (see the `setLiveGraphs` effect there), so this updates as you
+ * draw, independent of the save-time parametric-upgrade opt-in (`services/parametricUpgrade.ts`),
+ * which only governs what gets *written* to the saved file, not this read-only preview.
+ *
+ * Deliberately read-only for now: nothing here can select, reorder, suppress, or roll back a
+ * node yet (that's Phase 6 UI work, once the graph becomes the live source of truth for editing
+ * itself, not just a derived preview of it).
  */
 
 function isSuppressed(
@@ -160,12 +161,8 @@ function PieceTimeline({ graph }: { graph: PieceGraph }) {
 
 export function TimelinePanel() {
   const { activeDocument } = useAppLayout()
-  const visual =
-    activeDocument?.type === 'visual'
-      ? (activeDocument.pattern?.visual as
-          { parametric?: PieceGraph[] } | undefined)
-      : undefined
-  const graphs = visual?.parametric?.filter((g) => g.nodes.length > 0)
+  const { liveGraphs } = useInspectorSlots()
+  const graphs = liveGraphs?.filter((g) => g.nodes.length > 0)
 
   return (
     <div
@@ -209,7 +206,7 @@ export function TimelinePanel() {
             }}
           >
             {activeDocument?.type === 'visual'
-              ? 'This pattern hasn’t tracked its measurements as parametric formulas yet — you’ll be offered that the next time it opens fresh, or it happens automatically once you accept.'
+              ? 'Draw a point to start this piece’s feature timeline.'
               : 'Open a pattern to see its feature timeline.'}
           </p>
         ) : (

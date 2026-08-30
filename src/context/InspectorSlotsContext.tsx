@@ -1,4 +1,11 @@
-import { createContext, useContext, useState, useCallback, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  type ReactNode,
+} from 'react'
+import type { PieceGraph } from '../types/pieceGraph'
 
 export type CanvasViewMode = 'draft' | 'detail' | 'grade' | 'layout'
 
@@ -18,6 +25,10 @@ export type CanvasViewMode = 'draft' | 'detail' | 'grade' | 'layout'
  * - `canvasViewMode`: Draft/Detail/Grade/Layout is a mode of the same visual editor
  *   window, not a separate document — QuickAccessBar's "Layout" menu item and
  *   VisualView's own "Send to Layout" action both need to switch it.
+ * - `liveGraphs`: the current pieces/grading, live-migrated to the parametric model (see
+ *   parametricMigration.ts) on every edit — not the last-*saved* mirror. TimelinePanel (in the
+ *   editor shell, a sibling of VisualView, not a child) reads this to show a timeline that
+ *   updates as you draw, instead of only after a save.
  */
 interface InspectorSlotsValue {
   pieceSlot: HTMLDivElement | null
@@ -26,6 +37,8 @@ interface InspectorSlotsValue {
   setHistoryDrawerOpen: (open: boolean) => void
   canvasViewMode: CanvasViewMode
   setCanvasViewMode: (mode: CanvasViewMode) => void
+  liveGraphs: PieceGraph[] | null
+  setLiveGraphs: (graphs: PieceGraph[] | null) => void
 }
 
 const InspectorSlotsContext = createContext<InspectorSlotsValue>({
@@ -35,17 +48,40 @@ const InspectorSlotsContext = createContext<InspectorSlotsValue>({
   setHistoryDrawerOpen: () => {},
   canvasViewMode: 'draft',
   setCanvasViewMode: () => {},
+  liveGraphs: null,
+  setLiveGraphs: () => {},
 })
 
 export function InspectorSlotsProvider({ children }: { children: ReactNode }) {
   const [pieceSlot, setPieceSlot] = useState<HTMLDivElement | null>(null)
   const [historyDrawerOpen, setHistoryDrawerOpenState] = useState(false)
-  const setHistoryDrawerOpen = useCallback((open: boolean) => setHistoryDrawerOpenState(open), [])
-  const [canvasViewMode, setCanvasViewModeState] = useState<CanvasViewMode>('draft')
-  const setCanvasViewMode = useCallback((mode: CanvasViewMode) => setCanvasViewModeState(mode), [])
+  const setHistoryDrawerOpen = useCallback(
+    (open: boolean) => setHistoryDrawerOpenState(open),
+    []
+  )
+  const [canvasViewMode, setCanvasViewModeState] =
+    useState<CanvasViewMode>('draft')
+  const setCanvasViewMode = useCallback(
+    (mode: CanvasViewMode) => setCanvasViewModeState(mode),
+    []
+  )
+  const [liveGraphs, setLiveGraphsState] = useState<PieceGraph[] | null>(null)
+  const setLiveGraphs = useCallback(
+    (graphs: PieceGraph[] | null) => setLiveGraphsState(graphs),
+    []
+  )
   return (
     <InspectorSlotsContext.Provider
-      value={{ pieceSlot, setPieceSlot, historyDrawerOpen, setHistoryDrawerOpen, canvasViewMode, setCanvasViewMode }}
+      value={{
+        pieceSlot,
+        setPieceSlot,
+        historyDrawerOpen,
+        setHistoryDrawerOpen,
+        canvasViewMode,
+        setCanvasViewMode,
+        liveGraphs,
+        setLiveGraphs,
+      }}
     >
       {children}
     </InspectorSlotsContext.Provider>
