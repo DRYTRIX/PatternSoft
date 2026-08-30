@@ -6955,7 +6955,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           aria-labelledby="validate-dialog-title"
         >
           <div
-            className="rounded-lg shadow-lg max-w-lg w-full max-h-[80vh] overflow-hidden flex flex-col"
+            className="rounded-[var(--panel-radius)] shadow-[var(--shadow-lg)] max-w-lg w-full max-h-[80vh] overflow-hidden flex flex-col"
             style={{
               background: 'var(--color-panel)',
               color: 'var(--color-text)',

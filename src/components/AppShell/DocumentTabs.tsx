@@ -28,7 +28,7 @@ function Tab({ doc, isActive, onSelect, onClose }: {
       tabIndex={0}
       aria-selected={isActive}
       title={`${doc.name} (${typeLabel})`}
-      className="flex items-center rounded-t cursor-pointer border border-b-0 min-w-0 max-w-[200px] focus-outline"
+      className="flex items-center rounded-t-[var(--panel-radius)] cursor-pointer border border-b-0 min-w-0 max-w-[200px] focus-outline"
       style={{
         gap: 'var(--space-2)',
         height: 'var(--space-7)',

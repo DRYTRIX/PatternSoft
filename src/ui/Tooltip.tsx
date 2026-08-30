@@ -43,7 +43,7 @@ export function Tooltip({
       {visible && (
         <span
           role="tooltip"
-          className="absolute z-[var(--elevation-4)] pointer-events-none rounded px-2 py-1 text-[var(--text-xs)] font-medium text-white bg-[var(--color-gray-900)] shadow-lg whitespace-nowrap"
+          className="absolute z-[var(--elevation-4)] pointer-events-none rounded-[var(--radius-sm)] px-2 py-1 text-[var(--text-xs)] font-medium text-white bg-[var(--color-gray-900)] shadow-[var(--shadow-lg)] whitespace-nowrap"
           style={{
             [side]: '100%',
             ...(side === 'top' ? { bottom: '100%', marginBottom: 4 } : {}),

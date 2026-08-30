@@ -121,7 +121,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
     >
       <div
         ref={dialogRef}
-        className="w-full max-w-lg rounded-[var(--panel-radius)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] shadow-lg overflow-hidden"
+        className="w-full max-w-lg rounded-[var(--panel-radius)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] shadow-[var(--shadow-lg)] overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center border-b border-[var(--color-border-subtle)] px-3">

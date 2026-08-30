@@ -19,7 +19,7 @@ export function Toast({ open, onClose, children, durationMs = 4000 }: ToastProps
 
   return (
     <div
-      className="fixed bottom-6 right-6 z-[var(--elevation-4)] rounded-[var(--input-radius)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-4 py-3 text-[var(--text-sm)] text-[var(--color-text)] shadow-lg"
+      className="fixed bottom-6 right-6 z-[var(--elevation-4)] rounded-[var(--input-radius)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-4 py-3 text-[var(--text-sm)] text-[var(--color-text)] shadow-[var(--shadow-lg)]"
       role="status"
       aria-live="polite"
     >

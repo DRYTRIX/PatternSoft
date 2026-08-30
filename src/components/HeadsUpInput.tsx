@@ -87,7 +87,7 @@ export function HeadsUpInput({
         onKeyDown={handleKeyDown}
         onBlur={() => onCancel()}
         placeholder={placeholder ?? `e.g. 50 or 50, 90° (${units})`}
-        className="input-base w-full px-2 py-1.5 text-small font-mono shadow-lg"
+        className="input-base w-full px-2 py-1.5 text-small font-mono shadow-[var(--shadow-lg)]"
         style={{ background: 'var(--color-surface)' }}
         aria-label={`Enter length (${units}) or length, angle (degrees)`}
       />
