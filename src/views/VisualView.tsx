@@ -5420,8 +5420,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         }}
       />
       <div
-        className="flex flex-wrap items-center shrink-0"
-        style={{ gap: 'var(--space-4)', minHeight: 'var(--space-7)' }}
+        className="toolbelt flex flex-wrap items-center shrink-0"
+        style={{
+          gap: 'var(--space-3)',
+          minHeight: 'var(--space-7)',
+          margin: inEditorShell
+            ? 'calc(var(--panel-padding) * -1) calc(var(--panel-padding) * -1) 0'
+            : undefined,
+          padding: inEditorShell
+            ? 'var(--space-2) var(--panel-padding)'
+            : undefined,
+        }}
       >
         {inEditorShell ? (
           <>
@@ -5434,11 +5443,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             {/* Draft/Detail/Grade/Layout mode switching moved to the CommandBar's mode-tab row
                 (QuickAccessBar) — same canvasViewMode/setCanvasViewMode from InspectorSlotsContext,
                 just one control instead of two simultaneously-visible copies of it. */}
-            <label className="text-small font-medium">View size</label>
+            <span className="toolbelt-label">Size</span>
             <select
               value={viewSize}
               onChange={(e) => setViewSize(e.target.value)}
-              className="input-base px-3 py-2 text-small"
+              className="input-base px-2 py-1 text-small"
+              style={{ fontFamily: "'IBM Plex Mono', monospace" }}
             >
               {grading.sizes.map((s) => (
                 <option key={s} value={s}>
@@ -5447,9 +5457,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               ))}
             </select>
             <details className="relative">
-              <summary className="btn-secondary px-3 py-1.5 text-small list-none cursor-pointer">
-                Actions
-              </summary>
+              <summary className="toolbelt-chip list-none">Actions</summary>
               <div
                 className="absolute left-0 top-full z-50 mt-1 w-52 panel-chrome dropdown-menu"
                 role="menu"
@@ -5530,7 +5538,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 )}
               </div>
             </details>
-            <label className="btn-secondary px-3 py-1.5 text-small cursor-pointer">
+            <label className="toolbelt-chip">
               Import SVG
               <input
                 type="file"
@@ -5571,13 +5579,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             <button
               type="button"
               onClick={() => setSnapToGrid((s) => !s)}
-              className="px-3 py-2 text-small border-b-2 -mb-0.5"
-              style={{
-                borderColor: snapToGrid ? 'var(--color-accent)' : 'transparent',
-                color: snapToGrid
-                  ? 'var(--color-accent)'
-                  : 'var(--color-text-muted)',
-              }}
+              className="toolbelt-chip"
+              aria-pressed={snapToGrid}
               title="Snap to grid"
             >
               Snap
@@ -5585,15 +5588,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             <button
               type="button"
               onClick={() => setSnapToPoints((s) => !s)}
-              className="px-3 py-2 text-small border-b-2 -mb-0.5"
-              style={{
-                borderColor: snapToPoints
-                  ? 'var(--color-accent)'
-                  : 'transparent',
-                color: snapToPoints
-                  ? 'var(--color-accent)'
-                  : 'var(--color-text-muted)',
-              }}
+              className="toolbelt-chip"
+              aria-pressed={snapToPoints}
               title="Snap to points"
             >
               Pts
