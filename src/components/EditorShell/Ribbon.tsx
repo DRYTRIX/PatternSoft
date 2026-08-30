@@ -97,7 +97,7 @@ export function Ribbon() {
             paddingRight: 'var(--space-4)',
             borderRight:
               i < TOOL_GROUPS.length - 1
-                ? '1px solid var(--color-border-subtle)'
+                ? '1px solid var(--color-border)'
                 : undefined,
           }}
           role="group"

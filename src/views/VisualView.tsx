@@ -5415,92 +5415,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             >
               Visual editor
             </span>
-            <span
-              className="flex items-center shrink-0"
-              style={{ gap: 'var(--space-1)' }}
-            >
-              <button
-                type="button"
-                className="rounded text-xs font-medium shrink-0 focus-outline"
-                style={{
-                  padding: 'var(--space-1) var(--space-2)',
-                  borderRadius: 'var(--radius-sm)',
-                  background:
-                    canvasViewMode === 'draft'
-                      ? 'var(--color-accent-subtle)'
-                      : 'var(--color-surface-elevated)',
-                  color:
-                    canvasViewMode === 'draft'
-                      ? 'var(--color-accent)'
-                      : 'var(--color-text-muted)',
-                }}
-                title="Draft mode"
-                onClick={() => setCanvasViewMode('draft')}
-              >
-                Draft
-              </button>
-              <button
-                type="button"
-                className="rounded text-xs font-medium shrink-0 focus-outline"
-                style={{
-                  padding: 'var(--space-1) var(--space-2)',
-                  borderRadius: 'var(--radius-sm)',
-                  background:
-                    canvasViewMode === 'detail'
-                      ? 'var(--color-accent-subtle)'
-                      : 'var(--color-surface-elevated)',
-                  color:
-                    canvasViewMode === 'detail'
-                      ? 'var(--color-accent)'
-                      : 'var(--color-text-muted)',
-                }}
-                title="Detail mode"
-                onClick={() => setCanvasViewMode('detail')}
-              >
-                Detail
-              </button>
-              <button
-                type="button"
-                className="rounded text-xs font-medium shrink-0 focus-outline"
-                style={{
-                  padding: 'var(--space-1) var(--space-2)',
-                  borderRadius: 'var(--radius-sm)',
-                  background:
-                    canvasViewMode === 'grade'
-                      ? 'var(--color-accent-subtle)'
-                      : 'var(--color-surface-elevated)',
-                  color:
-                    canvasViewMode === 'grade'
-                      ? 'var(--color-accent)'
-                      : 'var(--color-text-muted)',
-                }}
-                title="Grade mode"
-                onClick={() => setCanvasViewMode('grade')}
-              >
-                Grade
-              </button>
-              <button
-                type="button"
-                className="rounded text-xs font-medium shrink-0 focus-outline disabled:opacity-50"
-                style={{
-                  padding: 'var(--space-1) var(--space-2)',
-                  borderRadius: 'var(--radius-sm)',
-                  background:
-                    canvasViewMode === 'layout'
-                      ? 'var(--color-accent-subtle)'
-                      : 'var(--color-surface-elevated)',
-                  color:
-                    canvasViewMode === 'layout'
-                      ? 'var(--color-accent)'
-                      : 'var(--color-text-muted)',
-                }}
-                disabled={!pieces.some((p) => (p.points?.length ?? 0) > 0)}
-                title="Layout mode — arrange pieces on fabric for print/export"
-                onClick={() => setCanvasViewMode('layout')}
-              >
-                Layout
-              </button>
-            </span>
+            {/* Draft/Detail/Grade/Layout mode switching moved to the CommandBar's mode-tab row
+                (QuickAccessBar) — same canvasViewMode/setCanvasViewMode from InspectorSlotsContext,
+                just one control instead of two simultaneously-visible copies of it. */}
             <label className="text-small font-medium">View size</label>
             <select
               value={viewSize}

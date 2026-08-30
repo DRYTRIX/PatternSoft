@@ -31,10 +31,11 @@ describe('useParametricUpgrade', () => {
     expect(result.current.dialogOpen).toBe(false)
   })
 
-  it('does not offer the dialog when there is no pattern id yet (unsaved document)', () => {
+  it('is parametric-tracked immediately for a brand-new, never-saved document (no pattern id yet), no dialog', () => {
     const { result } = renderHook(() =>
       useParametricUpgrade(undefined, undefined)
     )
+    expect(result.current.upgraded).toBe(true)
     expect(result.current.dialogOpen).toBe(false)
   })
 

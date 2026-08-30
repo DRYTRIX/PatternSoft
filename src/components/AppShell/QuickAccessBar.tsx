@@ -48,7 +48,8 @@ export function QuickAccessBar() {
     setKioskMode,
   } = useAppLayout()
   const { requestSave, canSave, saving, dirty } = useSave()
-  const { setHistoryDrawerOpen, canvasViewMode } = useInspectorSlots()
+  const { setHistoryDrawerOpen, canvasViewMode, setCanvasViewMode } =
+    useInspectorSlots()
   const { setMessage } = useStatusBarActions()
   const { undoRedo } = useUndoRedoContext()
   const { layoutUndoRedo } = useLayoutUndoContext()
@@ -695,47 +696,85 @@ export function QuickAccessBar() {
         </button>
 
         {/*
-          Draft/Detail/Grade/Layout mode-switching lives inline in VisualView's own toolbar
-          (right below, when a visual document is open) — it's the real, live `canvasViewMode`
-          control. Repeating it here would be exactly the "two controls for one piece of state
-          simultaneously visible" duplication the old shell was criticized for, so this bar only
-          keeps Export/Print, which isn't state-bound and has no other global (non-editor) home.
+          The one true canvasViewMode control (InspectorSlotsContext) — used to live duplicated
+          here AND inline in VisualView's own toolbar; now it only lives here, and VisualView's
+          copy was deleted rather than left as a second simultaneously-visible control for the
+          same state.
         */}
-        <details
-          className="relative shrink-0"
+        <nav
+          className="flex items-center shrink-0"
+          aria-label="Mode"
           style={{ marginLeft: 'var(--space-1)' }}
         >
-          <summary className="mode-tab list-none">Export</summary>
-          <div
-            className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu"
-            role="menu"
+          <button
+            type="button"
+            className="mode-tab"
+            disabled={activeDocument?.type !== 'visual'}
+            aria-pressed={canvasViewMode === 'draft'}
+            onClick={() => setCanvasViewMode('draft')}
           >
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent('patternsoft-request-print')
-                )
-              }
-              role="menuitem"
+            Draft
+          </button>
+          <button
+            type="button"
+            className="mode-tab"
+            disabled={activeDocument?.type !== 'visual'}
+            aria-pressed={canvasViewMode === 'detail'}
+            onClick={() => setCanvasViewMode('detail')}
+          >
+            Detail
+          </button>
+          <button
+            type="button"
+            className="mode-tab"
+            disabled={activeDocument?.type !== 'visual'}
+            aria-pressed={canvasViewMode === 'grade'}
+            onClick={() => setCanvasViewMode('grade')}
+          >
+            Grade
+          </button>
+          <button
+            type="button"
+            className="mode-tab"
+            disabled={activeDocument?.type !== 'visual'}
+            aria-pressed={canvasViewMode === 'layout'}
+            onClick={() => setCanvasViewMode('layout')}
+          >
+            Layout
+          </button>
+          <details className="relative shrink-0">
+            <summary className="mode-tab list-none">Export</summary>
+            <div
+              className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu"
+              role="menu"
             >
-              Print… (Ctrl/Cmd+P)
-            </button>
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent('patternsoft-request-export')
-                )
-              }
-              role="menuitem"
-            >
-              Export…
-            </button>
-          </div>
-        </details>
+              <button
+                type="button"
+                className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('patternsoft-request-print')
+                  )
+                }
+                role="menuitem"
+              >
+                Print… (Ctrl/Cmd+P)
+              </button>
+              <button
+                type="button"
+                className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('patternsoft-request-export')
+                  )
+                }
+                role="menuitem"
+              >
+                Export…
+              </button>
+            </div>
+          </details>
+        </nav>
 
         <div className="flex-1" />
 

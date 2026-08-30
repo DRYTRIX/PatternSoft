@@ -19,8 +19,10 @@ export interface UseParametricUpgradeResult {
 
 /**
  * Drives the Phase 2 "upgrade to parametric model" one-time prompt (see
- * docs/PARAMETRIC_MODEL.md). Offers the dialog once per pattern id — on decline it won't ask again
- * this pattern; on confirm, it backs up the current state to Version History first (never
+ * docs/PARAMETRIC_MODEL.md). A brand-new document (no pattern id yet, i.e. never saved) is
+ * parametric-tracked immediately, no prompt — there's no existing v1 data to protect. For an
+ * existing pattern, offers the dialog once per pattern id — on decline it won't ask again for
+ * that pattern; on confirm, it backs up the current state to Version History first (never
  * destructive) and flips `upgraded`, which callers use to start including the parametric mirror in
  * their save payload.
  */
@@ -29,13 +31,17 @@ export function useParametricUpgrade(
   visual: unknown
 ): UseParametricUpgradeResult {
   const alreadyUpgraded = isParametricUpgraded(visual)
-  const [upgraded, setUpgraded] = useState(alreadyUpgraded)
+  // No id yet means this document has never been saved -- there's no existing v1 data to
+  // protect, so it's parametric-tracked from the start instead of being offered an "upgrade"
+  // for something that doesn't exist. Its first save already includes the parametric mirror.
+  const isNewDocument = !patternId
+  const [upgraded, setUpgraded] = useState(alreadyUpgraded || isNewDocument)
   const [dialogOpen, setDialogOpen] = useState(false)
   const askedForRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
-    setUpgraded(isParametricUpgraded(visual))
-  }, [visual])
+    setUpgraded(isParametricUpgraded(visual) || !patternId)
+  }, [visual, patternId])
 
   useEffect(() => {
     if (!patternId || alreadyUpgraded) return
