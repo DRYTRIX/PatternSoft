@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Button } from '../ui/Button'
 import type { GradingTable, PatternPiece } from '../types/visual'
 import { exportPdfFromPieces, exportGradedPdfFromPieces, type PaperSize } from '../services/export/pdf'
 import { isTauri, writeProjectFile } from '../services/repository'
@@ -486,13 +487,11 @@ export function ExportDialog({
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              className="btn-secondary px-3 py-2 text-small"
+            <Button
               onClick={() => setPresetNamePromptOpen(true)}
             >
               Save current…
-            </button>
+            </Button>
             <PromptDialog
               open={presetNamePromptOpen}
               title="Preset name"
@@ -791,23 +790,26 @@ export function ExportDialog({
               </div>
             )}
             <div className="flex items-end">
-              <button
-                type="button"
-                className="btn-primary w-full px-4 py-2 text-small disabled:opacity-50"
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
                 disabled={!canExport}
                 onClick={() => void exportFile()}
               >
                 {busy ? 'Exporting…' : 'Export'}
-              </button>
+              </Button>
             </div>
           </div>
 
           {error && (
             <div className="flex items-center justify-between panel-chrome" style={{ gap: 'var(--space-3)', padding: 'var(--space-3)', borderColor: 'var(--color-error)', background: 'var(--color-surface)' }} role="alert">
               <span className="text-small min-w-0" style={{ color: 'var(--color-error)' }}>{error}</span>
-              <button type="button" className="btn-secondary px-3 py-1.5 text-small shrink-0" onClick={() => setError(null)} aria-label="Dismiss">
-                Dismiss
-              </button>
+              <span className="shrink-0">
+                <Button size="sm" onClick={() => setError(null)} aria-label="Dismiss">
+                  Dismiss
+                </Button>
+              </span>
             </div>
           )}
       </div>

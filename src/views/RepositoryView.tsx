@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Button } from '../ui/Button'
 import type { PatternRecord } from '../services/repository'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
@@ -230,14 +231,13 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
             </option>
           ))}
         </select>
-        <button
-          type="button"
+        <Button
+          variant="primary"
           onClick={() => setShowAdd(true)}
-          className="btn-primary px-4 py-2 text-small"
           aria-label="Add new pattern"
         >
           Add pattern
-        </button>
+        </Button>
       </div>
 
       {recentPatterns.length > 0 && (
@@ -245,14 +245,12 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
           <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Recent</h3>
           <div className="flex flex-wrap gap-2">
             {recentPatterns.map((p) => (
-              <button
+              <Button
                 key={p.id}
-                type="button"
                 onClick={() => onOpenPattern?.(p)}
-                className="btn-secondary px-3 py-2 text-small"
               >
                 {p.name}
-              </button>
+              </Button>
             ))}
           </div>
         </section>
@@ -263,13 +261,11 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
         <p className="text-small mb-3" style={{ color: 'var(--color-text-muted)' }}>
           Start from a block or garment template (visual editor).
         </p>
-        <button
-          type="button"
+        <Button
           onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-open-template-picker'))}
-          className="btn-secondary px-3 py-2 text-small"
         >
           New from template…
-        </button>
+        </Button>
       </section>
 
       {selectedIds.size > 0 && (
@@ -277,9 +273,8 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
           <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Selected: {selectedIds.size}
           </span>
-          <button
-            type="button"
-            className="btn-destructive px-3 py-2 text-small"
+          <Button
+            variant="destructive"
             onClick={() => {
               const ids = Array.from(selectedIds)
               if (ids.length === 1) setConfirmRemoveId(ids[0])
@@ -287,7 +282,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
             }}
           >
             Remove
-          </button>
+          </Button>
           <input
             value={bulkFolder}
             onChange={(e) => setBulkFolder(e.target.value)}
@@ -295,9 +290,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
             placeholder="Move to folder…"
             aria-label="Bulk folder"
           />
-          <button
-            type="button"
-            className="btn-secondary px-3 py-2 text-small"
+          <Button
             onClick={async () => {
               const fp = bulkFolder.trim()
               const ids = Array.from(selectedIds)
@@ -309,10 +302,8 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
             }}
           >
             Move
-          </button>
-          <button
-            type="button"
-            className="btn-secondary px-3 py-2 text-small"
+          </Button>
+          <Button
             onClick={async () => {
               const selected = patterns.filter((p) => selectedIds.has(p.id))
               if (!selected.length) return
@@ -344,14 +335,12 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
             }}
           >
             Export selected
-          </button>
-          <button
-            type="button"
-            className="btn-secondary px-3 py-2 text-small"
+          </Button>
+          <Button
             onClick={() => setSelectedIds(new Set())}
           >
             Clear
-          </button>
+          </Button>
         </div>
       )}
 
@@ -411,16 +400,14 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
               <option value="visual">Visual</option>
               <option value="formula">Formula</option>
             </select>
-            <button type="button" onClick={handleAdd} className="btn-primary px-3 py-2 text-small">
+            <Button variant="primary" onClick={handleAdd}>
               Save
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               onClick={() => { setShowAdd(false); setNewName(''); setNewFolder('') }}
-              className="btn-secondary px-3 py-2 text-small"
             >
               Cancel
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -573,14 +560,14 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
                     >
                       Notes
                     </button>
-                    <button
-                      type="button"
+                    <Button
+                      variant="destructive"
+                      size="sm"
                       onClick={() => handleRemove(p.id)}
-                      className="btn-destructive text-small px-2 py-1"
                       aria-label={`Remove ${p.name}`}
                     >
                       Remove
-                    </button>
+                    </Button>
                   </span>
                 </div>
 
@@ -615,22 +602,19 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
                       aria-label={`Notes for ${p.name}`}
                     />
                     <div className="flex items-center gap-2 mt-2">
-                      <button
-                        type="button"
-                        className="btn-primary px-3 py-2 text-small"
+                      <Button
+                        variant="primary"
                         onClick={() => saveNotes()}
                         disabled={notesSaving}
                       >
                         {notesSaving ? 'Saving…' : 'Save notes'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-secondary px-3 py-2 text-small"
+                      </Button>
+                      <Button
                         onClick={() => cancelEditNotes()}
                         disabled={notesSaving}
                       >
                         Cancel
-                      </button>
+                      </Button>
                       <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
                         Saved with this pattern in the repository.
                       </span>
@@ -642,13 +626,11 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
           </ul>
           {hasMore && sorted.length > 0 && (
             <div className="mt-3 flex justify-center">
-              <button
-                type="button"
-                className="btn-secondary px-4 py-2 text-small"
+              <Button
                 onClick={() => setVisibleCount((n) => Math.min(n + REPO_PAGE_SIZE, sorted.length))}
               >
                 Load more ({sorted.length - visibleCount} remaining)
-              </button>
+              </Button>
             </div>
           )}
           </>
@@ -674,9 +656,9 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
                   {historyPattern.name}
                 </div>
               </div>
-              <button type="button" className="btn-secondary px-3 py-1.5 text-small" onClick={() => setHistoryPattern(null)}>
+              <Button size="sm" onClick={() => setHistoryPattern(null)}>
                 Close
-              </button>
+              </Button>
             </div>
 
             <div className="p-4 space-y-3">
@@ -709,9 +691,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
                         <div className="min-w-0">
                           <div className="text-small font-medium truncate" title={file}>{friendlyDate}</div>
                         </div>
-                        <button
-                          type="button"
-                          className="btn-secondary px-3 py-2 text-small"
+                        <Button
                           onClick={async () => {
                             try {
                               if (!historyPattern.projectPath) throw new Error('No projectPath to restore into')
@@ -736,7 +716,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
                           }}
                         >
                           Restore
-                        </button>
+                        </Button>
                       </li>
                     )
                   })}

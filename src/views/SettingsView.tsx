@@ -5,6 +5,7 @@ import { isTauri, listPatterns } from '../services/repository'
 import { exportBulkPatterns } from '../services/bundle'
 import { tauriWriteBinaryFile } from '../services/tauriBinary'
 import { useStatusBarActions } from '../context/StatusBarContext'
+import { Button } from '../ui/Button'
 
 interface ApiServerStatus {
   running: boolean
@@ -60,15 +61,13 @@ export function SettingsView() {
             Preferences are saved locally on this device.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn-secondary px-3 py-2 text-small focus-outline"
+        <Button
           onClick={() => resetSettings()}
           title="Reset settings to defaults"
           aria-label="Reset settings to defaults"
         >
           Reset
-        </button>
+        </Button>
       </div>
 
       <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
@@ -216,9 +215,7 @@ export function SettingsView() {
             </span>
           </div>
           <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
-            <button
-              type="button"
-              className="btn-secondary px-3 py-2 text-small focus-outline"
+            <Button
               disabled={!isTauri()}
               onClick={async () => {
                 if (!isTauri()) return
@@ -231,16 +228,14 @@ export function SettingsView() {
               title={isTauri() ? 'Choose workspace folder' : 'Workspace folder selection is only available in the desktop app'}
             >
               Choose folder
-            </button>
-            <button
-              type="button"
-              className="btn-secondary px-3 py-2 text-small focus-outline"
+            </Button>
+            <Button
               disabled={!settings.workspaceDir}
               onClick={() => updateSettings({ workspaceDir: null })}
               title="Clear workspace folder"
             >
               Clear
-            </button>
+            </Button>
           </div>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
             Repository metadata still lives locally; files in the workspace are for portability and external sync.
@@ -267,9 +262,7 @@ export function SettingsView() {
               <span className="text-small" style={{ color: apiServer.running ? 'var(--color-success)' : 'var(--color-text-muted)' }}>
                 {apiServer.running ? `Running on port ${apiServer.port}` : 'Stopped'}
               </span>
-              <button
-                type="button"
-                className="btn-secondary px-3 py-2 text-small focus-outline"
+              <Button
                 disabled={apiServerBusy}
                 onClick={async () => {
                   setApiServerBusy(true)
@@ -286,11 +279,9 @@ export function SettingsView() {
                 }}
               >
                 {apiServer.running ? 'Stop server' : 'Start server'}
-              </button>
+              </Button>
               {apiServer.running && (
-                <button
-                  type="button"
-                  className="btn-secondary px-3 py-2 text-small focus-outline"
+                <Button
                   disabled={apiServerBusy}
                   onClick={async () => {
                     setApiServerBusy(true)
@@ -309,7 +300,7 @@ export function SettingsView() {
                   title="Stop and restart the server with a new token"
                 >
                   Rotate token
-                </button>
+                </Button>
               )}
             </div>
             {apiServer.running && apiServer.token && (
@@ -318,20 +309,18 @@ export function SettingsView() {
                 <span className="text-small font-mono" style={{ color: 'var(--color-text)' }}>
                   {tokenRevealed ? apiServer.token : '•'.repeat(20)}
                 </span>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-xs"
+                <Button
+                  size="sm"
                   onClick={() => setTokenRevealed((v) => !v)}
                 >
                   {tokenRevealed ? 'Hide' : 'Reveal'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary px-2 py-1 text-xs"
+                </Button>
+                <Button
+                  size="sm"
                   onClick={() => navigator.clipboard?.writeText(apiServer.token ?? '')}
                 >
                   Copy
-                </button>
+                </Button>
               </div>
             )}
             {apiServerError && (
@@ -364,9 +353,7 @@ export function SettingsView() {
                   placeholder={idx === 0 ? 'templates' : 'https://example.com/templates'}
                   aria-label={`Template location ${idx + 1}`}
                 />
-                <button
-                  type="button"
-                  className="btn-secondary px-3 py-2 text-small focus-outline"
+                <Button
                   onClick={() => {
                     const next = settings.templateLocations.filter((_, i) => i !== idx)
                     updateSettings({ templateLocations: next })
@@ -375,20 +362,18 @@ export function SettingsView() {
                   aria-label="Remove template location"
                 >
                   Remove
-                </button>
+                </Button>
               </div>
             ))}
           </div>
 
           <div>
-            <button
-              type="button"
-              className="btn-secondary px-3 py-2 text-small focus-outline"
+            <Button
               onClick={() => updateSettings({ templateLocations: [...settings.templateLocations, ''] })}
               aria-label="Add template location"
             >
               Add location
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -456,9 +441,7 @@ export function SettingsView() {
           before an upgrade or a move to a new machine. For exporting just a few patterns, use the
           selection tools in the repository instead.
         </p>
-        <button
-          type="button"
-          className="btn-secondary px-3 py-2 text-small focus-outline"
+        <Button
           disabled={backupBusy}
           onClick={async () => {
             setBackupBusy(true)
@@ -495,7 +478,7 @@ export function SettingsView() {
           }}
         >
           {backupBusy ? 'Backing up…' : 'Back up all patterns'}
-        </button>
+        </Button>
       </section>
 
       <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-8)' }}>

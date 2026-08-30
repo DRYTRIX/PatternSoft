@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { DialogShell } from './DialogShell'
+import { Button } from '../ui/Button'
 
 export interface PromptDialogProps {
   open: boolean
@@ -103,12 +104,12 @@ export function PromptDialog({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={onCancel}>
+            <Button onClick={onCancel}>
               {cancelLabel}
-            </button>
-            <button type="button" className="btn-primary px-3 py-2 text-small" onClick={handleSubmit}>
+            </Button>
+            <Button variant="primary" onClick={handleSubmit}>
               {submitLabel}
-            </button>
+            </Button>
           </div>
         </>
       )}
