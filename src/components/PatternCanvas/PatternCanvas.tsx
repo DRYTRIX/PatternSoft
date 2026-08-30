@@ -1,6 +1,17 @@
-import { useRef, useState, useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import {
+  useRef,
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  type ReactNode,
+} from 'react'
 import { useStatusBarActions } from '../../context/StatusBarContext'
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CANVAS_ZOOM_SENSITIVITY } from '../../constants/visual'
+import {
+  CANVAS_MAX_ZOOM,
+  CANVAS_MIN_ZOOM,
+  CANVAS_ZOOM_SENSITIVITY,
+} from '../../constants/visual'
 import { formatRulerTickMm } from '../../utils/units'
 import type { Units } from '../../context/SettingsContext'
 
@@ -18,9 +29,19 @@ type RulerData = { ticksX: RulerTickX[]; ticksY: RulerTickY[] }
 
 interface PatternCanvasProps {
   viewBox: { minX: number; minY: number; width: number; height: number }
-  selectionBounds?: { minX: number; minY: number; maxX: number; maxY: number } | null
+  selectionBounds?: {
+    minX: number
+    minY: number
+    maxX: number
+    maxY: number
+  } | null
   /** When set, a "Fit all" button is shown that zooms to fit this bounds (e.g. all pieces). */
-  fitAllBounds?: { minX: number; minY: number; maxX: number; maxY: number } | null
+  fitAllBounds?: {
+    minX: number
+    minY: number
+    maxX: number
+    maxY: number
+  } | null
   /** Current tool name for status bar (e.g. "Select", "Measure"). */
   toolName?: string
   /** Active measurement for status bar when measure tool is in use. */
@@ -39,7 +60,13 @@ interface PatternCanvasProps {
   /** If provided and calls preventDefault(), canvas pan/zoom keys are skipped (e.g. for point nudge). */
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void
   /** Optional background image (behind grid). Position and size in viewBox units (mm). */
-  backgroundImage?: { dataUrl: string; x: number; y: number; width: number; height: number } | null
+  backgroundImage?: {
+    dataUrl: string
+    x: number
+    y: number
+    width: number
+    height: number
+  } | null
 }
 
 export function PatternCanvas({
@@ -73,7 +100,10 @@ export function PatternCanvas({
 
   const zoomAboutLocalPoint = useCallback(
     (localX: number, localY: number, nextZoom: number) => {
-      const newZoom = Math.min(CANVAS_MAX_ZOOM, Math.max(CANVAS_MIN_ZOOM, nextZoom))
+      const newZoom = Math.min(
+        CANVAS_MAX_ZOOM,
+        Math.max(CANVAS_MIN_ZOOM, nextZoom)
+      )
       const scale = newZoom / zoom
       setPan((p) => ({
         x: localX - (localX - p.x) * scale,
@@ -137,7 +167,8 @@ export function PatternCanvas({
         })
       }
 
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      const now =
+        typeof performance !== 'undefined' ? performance.now() : Date.now()
       if (now - lastStatusUpdateRef.current < 50) return
       lastStatusUpdateRef.current = now
 
@@ -291,8 +322,10 @@ export function PatternCanvas({
       return { x: s.x - hostRect.left, y: s.y - hostRect.top }
     }
 
-    const pxPerUnitX = Math.abs(toLocal(minX + 1, minY).x - toLocal(minX, minY).x) || 1
-    const pxPerUnitY = Math.abs(toLocal(minX, minY + 1).y - toLocal(minX, minY).y) || 1
+    const pxPerUnitX =
+      Math.abs(toLocal(minX + 1, minY).x - toLocal(minX, minY).x) || 1
+    const pxPerUnitY =
+      Math.abs(toLocal(minX, minY + 1).y - toLocal(minX, minY).y) || 1
 
     const pickStep = (pxPerUnit: number) => {
       const targetPx = 90
@@ -327,7 +360,11 @@ export function PatternCanvas({
         const isMajor = Math.abs(v / majorX - Math.round(v / majorX)) < 1e-6
         const p = toLocal(v, minY)
         if (p.x < leftW - 2 || p.x > containerSize.w + 2) continue
-        ticksX.push({ x: p.x, major: isMajor, label: isMajor ? formatRulerTickMm(v, units) : undefined })
+        ticksX.push({
+          x: p.x,
+          major: isMajor,
+          label: isMajor ? formatRulerTickMm(v, units) : undefined,
+        })
       }
     }
 
@@ -339,12 +376,28 @@ export function PatternCanvas({
         const isMajor = Math.abs(v / majorY - Math.round(v / majorY)) < 1e-6
         const p = toLocal(minX, v)
         if (p.y < topH - 2 || p.y > containerSize.h + 2) continue
-        ticksY.push({ y: p.y, major: isMajor, label: isMajor ? formatRulerTickMm(v, units) : undefined })
+        ticksY.push({
+          y: p.y,
+          major: isMajor,
+          label: isMajor ? formatRulerTickMm(v, units) : undefined,
+        })
       }
     }
 
     setRulerData({ ticksX, ticksY })
-  }, [containerSize.h, containerSize.w, height, minX, minY, pan.x, pan.y, showRulers, units, width, zoom])
+  }, [
+    containerSize.h,
+    containerSize.w,
+    height,
+    minX,
+    minY,
+    pan.x,
+    pan.y,
+    showRulers,
+    units,
+    width,
+    zoom,
+  ])
 
   const rulerOverlay = useMemo(() => {
     if (!showRulers || !rulerData) return null
@@ -359,15 +412,58 @@ export function PatternCanvas({
         viewBox={`0 0 ${containerSize.w} ${containerSize.h}`}
         aria-hidden
       >
-        <rect x={0} y={0} width={containerSize.w} height={topH} fill="var(--color-surface)" opacity={0.92} />
-        <rect x={0} y={0} width={leftW} height={containerSize.h} fill="var(--color-surface)" opacity={0.92} />
-        <rect x={0} y={0} width={leftW} height={topH} fill="var(--color-panel)" opacity={0.92} />
-        <text x={2} y={8} fontSize={8} fill="var(--color-text-muted)" fontFamily="ui-monospace, monospace">{units}</text>
+        <rect
+          x={0}
+          y={0}
+          width={containerSize.w}
+          height={topH}
+          fill="var(--color-surface)"
+          opacity={0.92}
+        />
+        <rect
+          x={0}
+          y={0}
+          width={leftW}
+          height={containerSize.h}
+          fill="var(--color-surface)"
+          opacity={0.92}
+        />
+        <rect
+          x={0}
+          y={0}
+          width={leftW}
+          height={topH}
+          fill="var(--color-panel)"
+          opacity={0.92}
+        />
+        <text
+          x={2}
+          y={8}
+          fontSize={8}
+          fill="var(--color-text-muted)"
+          fontFamily="'IBM Plex Mono', ui-monospace, monospace"
+        >
+          {units}
+        </text>
 
-        <line x1={leftW} y1={topH} x2={containerSize.w} y2={topH} stroke="var(--color-border-subtle)" strokeWidth={1} />
-        <line x1={leftW} y1={topH} x2={leftW} y2={containerSize.h} stroke="var(--color-border-subtle)" strokeWidth={1} />
+        <line
+          x1={leftW}
+          y1={topH}
+          x2={containerSize.w}
+          y2={topH}
+          stroke="var(--color-border-subtle)"
+          strokeWidth={1}
+        />
+        <line
+          x1={leftW}
+          y1={topH}
+          x2={leftW}
+          y2={containerSize.h}
+          stroke="var(--color-border-subtle)"
+          strokeWidth={1}
+        />
 
-        <g fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">
+        <g fontFamily="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">
           {rulerData.ticksX.map((t, idx) => (
             <g key={`tx-${idx}`}>
               <line
@@ -380,7 +476,12 @@ export function PatternCanvas({
                 strokeWidth={1}
               />
               {t.major && (
-                <text x={t.x + 2} y={14} fontSize={11} fill="var(--color-text-muted)">
+                <text
+                  x={t.x + 2}
+                  y={14}
+                  fontSize={11}
+                  fill="var(--color-text-muted)"
+                >
                   {t.label}
                 </text>
               )}
@@ -399,7 +500,12 @@ export function PatternCanvas({
                 strokeWidth={1}
               />
               {t.major && (
-                <text x={2} y={t.y - 2} fontSize={11} fill="var(--color-text-muted)">
+                <text
+                  x={2}
+                  y={t.y - 2}
+                  fontSize={11}
+                  fill="var(--color-text-muted)"
+                >
                   {t.label}
                 </text>
               )}
@@ -432,7 +538,12 @@ export function PatternCanvas({
       fitAllBounds.maxX > fitAllBounds.minX &&
       fitAllBounds.maxY > fitAllBounds.minY
 
-    const fitToBounds = (bounds: { minX: number; minY: number; maxX: number; maxY: number }) => {
+    const fitToBounds = (bounds: {
+      minX: number
+      minY: number
+      maxX: number
+      maxY: number
+    }) => {
       const host = containerRef.current
       const svg = svgRef.current
       if (!host || !svg) return
@@ -464,7 +575,10 @@ export function PatternCanvas({
 
       const cx = left + w / 2
       const cy = top + h / 2
-      const nextZoom = Math.min(CANVAS_MAX_ZOOM, Math.max(CANVAS_MIN_ZOOM, zoom * k))
+      const nextZoom = Math.min(
+        CANVAS_MAX_ZOOM,
+        Math.max(CANVAS_MIN_ZOOM, zoom * k)
+      )
       const scale = nextZoom / zoom
 
       setPan((p) => {
@@ -537,16 +651,28 @@ export function PatternCanvas({
         </button>
       </div>
     )
-  }, [containerSize.h, containerSize.w, fitAllBounds, selectionBounds, zoom, zoomAboutLocalPoint])
+  }, [
+    containerSize.h,
+    containerSize.w,
+    fitAllBounds,
+    selectionBounds,
+    zoom,
+    zoomAboutLocalPoint,
+  ])
 
   return (
     <div
       ref={containerRef}
       tabIndex={0}
       role="region"
-      aria-label={toolName ? `Pattern canvas — tool: ${toolName}` : 'Pattern canvas'}
+      aria-label={
+        toolName ? `Pattern canvas — tool: ${toolName}` : 'Pattern canvas'
+      }
       className="flex-1 min-h-0 overflow-hidden relative focus-outline"
-      style={{ background: 'var(--color-panel)', overscrollBehavior: 'contain' }}
+      style={{
+        background: 'var(--color-panel)',
+        overscrollBehavior: 'contain',
+      }}
       onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

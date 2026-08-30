@@ -1,45 +1,52 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;600&display=swap');
-@import "tailwindcss";
-@import "./ui/tokens.css";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+@import 'tailwindcss';
+@import './ui/tokens.css';
 
-/* PatternSoft Design System v2 — patternsoft_style_guide_v2.md */
+/* PatternSoft Design System v3 — "Draft Bench": warm graphite + pattern paper + teal + a
+   tailor's-chalk accent reserved for the parametric timeline. See docs/UI_SPEC_V2.md and
+   docs/UI_STYLE_GUIDE_V2.md. Supersedes v2 (patternsoft_style_guide_v2.md, kept for history). */
 
 :root {
   /* Primary brand */
-  --color-ink: #111827;
-  --color-accent: #0EA5A4;
-  --color-accent-hover: #0d9488;
+  --color-ink: #14181b;
+  --color-accent: #0c9c90;
+  --color-accent-hover: #087a71;
+  /* Tailor's-chalk mark — reserved for the parametric timeline's rollback bar and canvas notch
+     marks. Never used as a general-purpose second accent; see docs/UI_STYLE_GUIDE_V2.md. */
+  --color-mark: #e1592e;
+  --color-mark-soft: rgba(225, 89, 46, 0.12);
 
   /* Backgrounds */
-  --color-app-bg: #F3F4F6;
-  --color-surface: #FFFFFF;
-  --color-panel: #FAFAFA;
+  --color-app-bg: #f2efe8;
+  --color-surface: #ffffff;
+  --color-panel: #faf8f4;
 
-  /* Neutrals */
-  --color-gray-900: #0F172A;
-  --color-gray-700: #334155;
-  --color-gray-500: #64748B;
-  --color-gray-300: #CBD5E1;
-  --color-gray-200: #E2E8F0;
+  /* Neutrals (warm stone, not cold slate) */
+  --color-gray-900: #1c1a16;
+  --color-gray-700: #4a453c;
+  --color-gray-500: #6b675e;
+  --color-gray-300: #d3cabb;
+  --color-gray-200: #e4ded2;
 
   /* Functional */
-  --color-success: #16A34A;
-  --color-warning: #F59E0B;
-  --color-error: #DC2626;
-  --color-info: #2563EB;
+  --color-success: #1e9e5a;
+  --color-warning: #b97914;
+  --color-error: #c23b3b;
+  --color-info: #2f5fb0;
   /* A value derived from a formula reference, grade rule, or fabric-substitute suggestion —
      distinct from a value the user typed directly. */
-  --color-computed: #7C5CBF;
+  --color-computed: #7c5cbf;
 
   /* Pattern semantics (visual language) */
-  --pattern-boundary-stroke: #111827;
-  --pattern-seam-stroke: #64748B;
+  --pattern-boundary-stroke: #14181b;
+  --pattern-seam-stroke: #6b675e;
   --pattern-seam-dash: 4;
-  --pattern-grainline: #16A34A;
-  --pattern-notch: #DC2626;
-  --pattern-construction: #94A3B8;
-  --pattern-selection-glow: rgba(14, 165, 164, 0.35);
-  --pattern-hover-glow: rgba(14, 165, 164, 0.2);
+  --pattern-grainline: #1e9e5a;
+  --pattern-notch: var(--color-mark);
+  --pattern-construction: #a29a8a;
+  --pattern-selection-glow: rgba(12, 156, 144, 0.35);
+  --pattern-hover-glow: rgba(12, 156, 144, 0.2);
+  --color-grid: #e9e4d8;
 
   /* Semantic (light) */
   --color-text: var(--color-ink);
@@ -47,8 +54,8 @@
   --color-border: var(--color-gray-300);
   --color-border-subtle: var(--color-gray-200);
   --color-focus-ring: var(--color-accent);
-  --color-accent-subtle: rgba(14, 165, 164, 0.1);
-  --color-surface-elevated: #FFFFFF;
+  --color-accent-subtle: rgba(12, 156, 144, 0.1);
+  --color-surface-elevated: #ffffff;
   --color-disabled: var(--color-gray-300);
 
   /* Layout & spacing scale (base 8px) */
@@ -61,9 +68,10 @@
   --space-6: 32px;
   --space-7: 40px;
   --space-8: 48px;
-  --panel-radius: 12px;
-  --input-radius: 8px;
-  --radius-sm: 4px;
+  /* Tighter radii than v2 — reads as a precision instrument, not a rounded consumer app. */
+  --panel-radius: 6px;
+  --input-radius: 5px;
+  --radius-sm: 3px;
   --radius-full: 9999px;
   --panel-padding-tight: var(--space-4);
   --panel-padding: var(--space-5);
@@ -80,9 +88,12 @@
   --text-xl: 20px;
 
   /* Shadows (minimal, for dropdowns/dialogs) */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.06);
+  --shadow-sm: 0 1px 2px rgba(20, 24, 27, 0.06);
+  --shadow-md:
+    0 4px 6px -1px rgba(20, 24, 27, 0.09), 0 2px 4px -2px rgba(20, 24, 27, 0.07);
+  --shadow-lg:
+    0 10px 15px -3px rgba(20, 24, 27, 0.09),
+    0 4px 6px -4px rgba(20, 24, 27, 0.07);
 
   /* Typography */
   font-family: 'Inter', system-ui, ui-sans-serif, sans-serif;
@@ -97,64 +108,68 @@
 }
 
 .dark,
-[data-theme="dark"] {
-  --color-app-bg: #0B1220;
-  --color-surface: #111827;
-  --color-panel: #111827;
-  --color-grid: rgba(255, 255, 255, 0.12);
-  --color-surface-elevated: #1E293B;
+[data-theme='dark'] {
+  --color-app-bg: #15181a;
+  --color-surface: #1b1f21;
+  --color-panel: #1b1f21;
+  --color-grid: #2a2e30;
+  --color-surface-elevated: #202426;
 
-  --color-text: #E2E8F0;
-  /* #64748B (gray-500, shared with the light theme) is only 3.7:1 against this
-     surface — below WCAG AA's 4.5:1 for normal text. Use the lighter gray
-     dark-dim already verified at ~7.3:1 instead. */
-  --color-text-muted: #94A3B8;
+  --color-text: #eeece6;
+  /* Verified ~7.0:1 against --color-surface (#1B1F21) — see docs/UI_STYLE_GUIDE_V2.md for the
+     contrast pass this palette went through (a prior gray-500-reused-in-dark bug is the reason
+     this gets checked explicitly rather than assumed). */
+  --color-text-muted: #aca79c;
   --color-border: rgba(255, 255, 255, 0.08);
   --color-border-subtle: rgba(255, 255, 255, 0.05);
-  --color-accent-subtle: rgba(14, 165, 164, 0.15);
+  --color-accent-subtle: rgba(12, 156, 144, 0.18);
   --color-focus-ring: var(--color-accent);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.25), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.25), 0 4px 6px -4px rgba(0, 0, 0, 0.2);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md:
+    0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+  --shadow-lg:
+    0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -4px rgba(0, 0, 0, 0.3);
 
   color-scheme: dark;
 }
 
 /* Darker dark mode (dim) */
-[data-theme="dark-dim"] {
-  --color-app-bg: #050810;
-  --color-surface: #0B1220;
-  --color-panel: #0B1220;
-  --color-grid: rgba(255, 255, 255, 0.08);
-  --color-surface-elevated: #111827;
+[data-theme='dark-dim'] {
+  --color-app-bg: #0e1112;
+  --color-surface: #15181a;
+  --color-panel: #15181a;
+  --color-grid: #232729;
+  --color-surface-elevated: #1b1f21;
 
-  --color-text: #E2E8F0;
-  --color-text-muted: #94A3B8;
+  --color-text: #eeece6;
+  --color-text-muted: #aca79c;
   --color-border: rgba(255, 255, 255, 0.06);
   --color-border-subtle: rgba(255, 255, 255, 0.04);
-  --color-accent-subtle: rgba(14, 165, 164, 0.12);
+  --color-accent-subtle: rgba(12, 156, 144, 0.15);
   --color-focus-ring: var(--color-accent);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.35), 0 2px 4px -2px rgba(0, 0, 0, 0.25);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.35), 0 4px 6px -4px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md:
+    0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.35);
+  --shadow-lg:
+    0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.35);
 
   color-scheme: dark;
 }
-[data-theme="dark-dim"] { --color-accent: #0EA5A4; --color-accent-hover: #14b8a6; }
-
-/* Accent teal unchanged in dark mode */
-.dark { --color-accent: #0EA5A4; --color-accent-hover: #14b8a6; }
+/* Accent teal is unchanged from light mode — a brighter dark-mode variant reads better against a
+   dark ground but pushes white button text below WCAG AA (verified: 2.6:1 vs 3.4:1 unchanged). */
 
 .dark,
-[data-theme="dark"],
-[data-theme="dark-dim"] {
-  --pattern-boundary-stroke: #E2E8F0;
-  --pattern-seam-stroke: #94A3B8;
-  --pattern-grainline: #22C55E;
-  --pattern-notch: #F87171;
-  --pattern-construction: #64748B;
+[data-theme='dark'],
+[data-theme='dark-dim'] {
+  --color-mark: #ff7a4d;
+  --color-mark-soft: rgba(255, 122, 77, 0.16);
+  --pattern-boundary-stroke: #eeece6;
+  --pattern-seam-stroke: #aca79c;
+  --pattern-grainline: #3ac07d;
+  --pattern-notch: var(--color-mark);
+  --pattern-construction: #736e64;
 }
 
 body {
@@ -162,7 +177,9 @@ body {
   min-width: 320px;
   min-height: 100vh;
   background: var(--color-app-bg);
-  transition: background-color 180ms ease-out, color 180ms ease-out;
+  transition:
+    background-color 180ms ease-out,
+    color 180ms ease-out;
 }
 
 /* Responsive: editor shell targets ~1024px min viewport; panels collapse; main uses min-w-0 to allow flex shrink */
@@ -185,18 +202,32 @@ body {
 }
 
 /* Typography scale */
-.text-window-title { font-size: 18px; font-weight: 600; }
-.text-panel-title { font-size: 16px; font-weight: 600; }
-.text-body { font-size: 14px; font-weight: 450; }
-.text-small { font-size: 12px; font-weight: 450; }
-.font-mono { font-family: Consolas, Menlo, ui-monospace, monospace; }
+.text-window-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.text-panel-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.text-body {
+  font-size: 14px;
+  font-weight: 450;
+}
+.text-small {
+  font-size: 12px;
+  font-weight: 450;
+}
+.font-mono {
+  font-family: 'IBM Plex Mono', Consolas, Menlo, ui-monospace, monospace;
+}
 
 /* Numeric inputs: tabular figures + monospace so digits align in columns
    (measurements, grading deltas, seam allowance, point coordinates) — applies
    everywhere at once rather than requiring .font-mono on every individual
    <input type="number">, most of which didn't have it. */
-input[type="number"].input-base {
-  font-family: Consolas, Menlo, ui-monospace, monospace;
+input[type='number'].input-base {
+  font-family: 'IBM Plex Mono', Consolas, Menlo, ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -207,9 +238,17 @@ input[type="number"].input-base {
   border-radius: var(--input-radius);
   font-weight: 500;
 }
-.btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
-.btn-primary:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+.btn-primary:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 .btn-secondary {
   background: var(--color-surface);
@@ -217,11 +256,24 @@ input[type="number"].input-base {
   border: 1px solid var(--color-border);
   border-radius: var(--input-radius);
 }
-.dark .btn-secondary { color: var(--color-text); border-color: var(--color-border); }
-.btn-secondary:hover:not(:disabled) { background: var(--color-gray-200); }
-.dark .btn-secondary:hover:not(:disabled) { background: rgba(255,255,255,0.06); }
-.btn-secondary:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-.btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
+.dark .btn-secondary {
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-gray-200);
+}
+.dark .btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+.btn-secondary:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 .btn-destructive {
   background: var(--color-surface);
@@ -230,11 +282,21 @@ input[type="number"].input-base {
   border-radius: var(--input-radius);
   font-weight: 500;
 }
-.btn-destructive:hover { background: rgba(220, 38, 38, 0.08); }
-.dark .btn-destructive:hover { background: rgba(220, 38, 38, 0.15); }
-.btn-destructive:focus-visible { outline: 2px solid var(--color-error); outline-offset: 2px; }
+.btn-destructive:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+.dark .btn-destructive:hover {
+  background: rgba(220, 38, 38, 0.15);
+}
+.btn-destructive:focus-visible {
+  outline: 2px solid var(--color-error);
+  outline-offset: 2px;
+}
 
-.focus-outline:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.focus-outline:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
 
 /* Inputs */
 .input-base {
@@ -248,7 +310,9 @@ input[type="number"].input-base {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 1px var(--color-accent);
 }
-.input-base.error { border-color: var(--color-error); }
+.input-base.error {
+  border-color: var(--color-error);
+}
 
 /* Checkboxes — design system */
 .checkbox-ds {
@@ -287,7 +351,9 @@ input[type="number"].input-base {
 .dialog-panel {
   opacity: 0;
   transform: scale(0.98);
-  transition: opacity 150ms ease-out, transform 150ms ease-out;
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out;
 }
 .dialog-backdrop.dialog-visible .dialog-panel {
   opacity: 1;
@@ -301,17 +367,17 @@ input[type="number"].input-base {
 }
 
 /* High contrast mode (accessibility) */
-[data-high-contrast="true"] .focus-outline:focus-visible,
-[data-high-contrast="true"] .btn-primary:focus-visible,
-[data-high-contrast="true"] .btn-secondary:focus-visible {
+[data-high-contrast='true'] .focus-outline:focus-visible,
+[data-high-contrast='true'] .btn-primary:focus-visible,
+[data-high-contrast='true'] .btn-secondary:focus-visible {
   outline-width: 3px;
   outline-color: var(--color-focus-ring);
 }
-[data-high-contrast="true"] .input-base:focus {
+[data-high-contrast='true'] .input-base:focus {
   border-width: 2px;
   box-shadow: 0 0 0 2px var(--color-focus-ring);
 }
-[data-high-contrast="true"] .btn-destructive:focus-visible {
+[data-high-contrast='true'] .btn-destructive:focus-visible {
   outline-width: 3px;
   outline-color: var(--color-error);
 }
@@ -329,16 +395,38 @@ input[type="number"].input-base {
   color: var(--color-text);
   border: none;
   cursor: pointer;
-  transition: background-color 120ms ease-out, color 120ms ease-out;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
-.btn-tool:hover { background: var(--color-gray-200); }
-.dark .btn-tool:hover { background: rgba(255,255,255,0.06); }
-.btn-tool[aria-pressed="true"] {
+.btn-tool:hover {
+  background: var(--color-gray-200);
+}
+.dark .btn-tool:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.btn-tool[aria-pressed='true'] {
   background: var(--color-accent-subtle);
   color: var(--color-accent);
 }
-.btn-tool:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-.btn-tool .btn-tool-icon { width: 20px; height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: inherit; }
+.btn-tool:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.btn-tool .btn-tool-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
 /* Horizontal toolstrip variant: active = bottom border */
-.btn-tool.btn-tool-horizontal { width: auto; }
-.btn-tool.btn-tool-horizontal[aria-pressed="true"] { border-bottom: 2px solid var(--color-accent); margin-bottom: -2px; }
+.btn-tool.btn-tool-horizontal {
+  width: auto;
+}
+.btn-tool.btn-tool-horizontal[aria-pressed='true'] {
+  border-bottom: 2px solid var(--color-accent);
+  margin-bottom: -2px;
+}

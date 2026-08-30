@@ -1,8 +1,13 @@
+> **Superseded by [docs/UI_STYLE_GUIDE_V2.md](docs/UI_STYLE_GUIDE_V2.md)** ("Draft Bench"), which
+> `src/index.css`'s tokens now implement. The brand direction below (precise, clean, serious, not
+> playful) still holds — only the concrete palette/type/radius values changed. Kept for history.
 
 # PatternSoft — Desktop Design System (v2)
 
 ## Brand Direction
+
 PatternSoft should feel:
+
 - Precise like CAD software
 - Clean and minimal
 - Serious but creative
@@ -16,28 +21,33 @@ This is a professional design tool.
 # 1. Color System
 
 ## Primary Brand
+
 Primary Ink: #111827  
-Accent Teal: #0EA5A4  
+Accent Teal: #0EA5A4
 
 ## Backgrounds
+
 App Background (Light): #F3F4F6  
 Surface: #FFFFFF  
-Panel Elevated: #FAFAFA  
+Panel Elevated: #FAFAFA
 
 ## Neutrals
+
 Gray 900: #0F172A  
 Gray 700: #334155  
 Gray 500: #64748B  
 Gray 300: #CBD5E1  
-Gray 200: #E2E8F0  
+Gray 200: #E2E8F0
 
 ## Functional
+
 Success: #16A34A  
 Warning: #F59E0B  
 Error: #DC2626  
-Info: #2563EB  
+Info: #2563EB
 
 Accent teal is used ONLY for:
+
 - Active tool
 - Selected object
 - Focus state
@@ -64,7 +74,7 @@ Use sentence case everywhere.
 
 # 3. Layout Principles
 
-Base spacing unit: 8px  
+Base spacing unit: 8px
 
 Standard paddings:
 16px (tight panels)
@@ -72,7 +82,7 @@ Standard paddings:
 32px (dialog layout)
 
 Panel radius: 12px  
-Input radius: 8px  
+Input radius: 8px
 
 No heavy shadows. Use subtle borders instead.
 
@@ -86,6 +96,7 @@ Default background:
 Very light grid (#E5E7EB lines at low opacity)
 
 Features:
+
 - Rulers on top and left
 - Snap indicators in accent teal
 - Measurement overlay in monospace font

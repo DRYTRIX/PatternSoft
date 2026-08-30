@@ -1,9 +1,18 @@
 import type { GradingTable, PatternPiece } from '../types/visual'
-import { applyGradingToPiece, getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from './visualEngine'
+import {
+  applyGradingToPiece,
+  getBoundsForPieces,
+  pieceToPathD,
+  pieceToSeamAllowancePathD,
+} from './visualEngine'
 import { notchLine } from './pieceRendering'
 
 function openPrintWindow(html: string, title: string) {
-  const win = window.open('', '_blank', 'noopener,noreferrer,width=1024,height=768')
+  const win = window.open(
+    '',
+    '_blank',
+    'noopener,noreferrer,width=1024,height=768'
+  )
   if (!win) {
     throw new Error(
       'Unable to open the print window. Your browser likely blocked the popup — please allow popups for this app and try again.'
@@ -33,7 +42,9 @@ export function buildPrintSvgFromPieces(opts: {
   const includePieceLabels = opts.includePieceLabels ?? false
 
   const sizedPieces = opts.pieces.map((p) =>
-    opts.sizeName === opts.grading.baseSize ? p : applyGradingToPiece(p, opts.grading, opts.sizeName)
+    opts.sizeName === opts.grading.baseSize
+      ? p
+      : applyGradingToPiece(p, opts.grading, opts.sizeName)
   )
   const b = getBoundsForPieces(sizedPieces)
   const width = Math.max(1, b.maxX - b.minX + margin * 2)
@@ -43,27 +54,38 @@ export function buildPrintSvgFromPieces(opts: {
 
   const elements: string[] = []
   for (const p of sizedPieces) {
-    elements.push(`<path d="${pieceToPathD(p)}" fill="none" stroke="#000" stroke-width="0.6" />`)
+    elements.push(
+      `<path d="${pieceToPathD(p)}" fill="none" stroke="#000" stroke-width="0.6" />`
+    )
     if (includeSeamAllowance) {
       const sa = pieceToSeamAllowancePathD(p)
-      if (sa) elements.push(`<path d="${sa}" fill="none" stroke="#DC2626" stroke-width="0.4" stroke-dasharray="6 4" />`)
+      if (sa)
+        elements.push(
+          `<path d="${sa}" fill="none" stroke="#DC2626" stroke-width="0.4" stroke-dasharray="6 4" />`
+        )
     }
     if (includeGrainlines && p.grainLine) {
       const gl = p.grainLine
-      elements.push(`<path d="M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}" fill="none" stroke="#0EA5A4" stroke-width="0.5" stroke-dasharray="4 3" />`)
+      elements.push(
+        `<path d="M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}" fill="none" stroke="#0C9C90" stroke-width="0.5" stroke-dasharray="4 3" />`
+      )
     }
     if (includeNotches && (p.notches?.length ?? 0) > 0) {
       for (const n of p.notches) {
         const seg = notchLine(p, n)
         if (!seg) continue
-        elements.push(`<path d="M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}" fill="none" stroke="#000" stroke-width="0.5" />`)
+        elements.push(
+          `<path d="M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}" fill="none" stroke="#000" stroke-width="0.5" />`
+        )
       }
     }
     if (includePieceLabels && (p.name ?? '').trim()) {
       const pb = getBoundsForPieces([p])
       const cx = (pb.minX + pb.maxX) / 2
       const cy = (pb.minY + pb.maxY) / 2
-      elements.push(`<text x="${cx}" y="${cy}" font-size="6" text-anchor="middle" fill="#334155">${escapeHtml(p.name)}</text>`)
+      elements.push(
+        `<text x="${cx}" y="${cy}" font-size="6" text-anchor="middle" fill="#334155">${escapeHtml(p.name)}</text>`
+      )
     }
   }
 
@@ -112,7 +134,11 @@ export function printPatternFromPieces(opts: {
   openPrintWindow(html, opts.title)
 }
 
-function paperSizeMm(size: 'A4' | 'A1' | 'A0' | 'Letter'): { w: number; h: number; css: string } {
+function paperSizeMm(size: 'A4' | 'A1' | 'A0' | 'Letter'): {
+  w: number
+  h: number
+  css: string
+} {
   switch (size) {
     case 'Letter':
       return { w: 215.9, h: 279.4, css: 'letter' }
@@ -129,7 +155,12 @@ const DEFAULT_OVERLAP_MM = 15
 const REG_MARK_SIZE_MM = 8
 
 /** Draw registration mark (L-shape) at corner. pos: 'tl'|'tr'|'br'|'bl'. Origin at corner. */
-function registrationMarkSvg(pos: 'tl' | 'tr' | 'br' | 'bl', x: number, y: number, size: number): string {
+function registrationMarkSvg(
+  pos: 'tl' | 'tr' | 'br' | 'bl',
+  x: number,
+  y: number,
+  size: number
+): string {
   const s = size
   let path: string
   switch (pos) {
@@ -190,7 +221,12 @@ export function buildTiledPrintSvgsFromPieces(opts: {
   includeRegistrationMarks?: boolean
   overlapMm?: number
   includeTilePieceLabels?: boolean
-}): { rows: number; cols: number; paper: { w: number; h: number; css: string }; svgs: string[] } {
+}): {
+  rows: number
+  cols: number
+  paper: { w: number; h: number; css: string }
+  svgs: string[]
+} {
   const margin = opts.marginMm ?? 10
   const includeSeamAllowance = opts.includeSeamAllowance ?? true
   const includeGrainlines = opts.includeGrainlines ?? true
@@ -200,11 +236,16 @@ export function buildTiledPrintSvgsFromPieces(opts: {
   const includeRegistrationMarks = opts.includeRegistrationMarks ?? true
   const overlapMm = opts.overlapMm ?? DEFAULT_OVERLAP_MM
   const includeTilePieceLabels = opts.includeTilePieceLabels ?? true
-  const scale = Math.max(0.1, Math.min(5, (Number(opts.scalePercent) || 100) / 100))
+  const scale = Math.max(
+    0.1,
+    Math.min(5, (Number(opts.scalePercent) || 100) / 100)
+  )
   const paper = paperSizeMm(opts.paperSize)
 
   const sizedPieces = opts.pieces.map((p) =>
-    opts.sizeName === opts.grading.baseSize ? p : applyGradingToPiece(p, opts.grading, opts.sizeName)
+    opts.sizeName === opts.grading.baseSize
+      ? p
+      : applyGradingToPiece(p, opts.grading, opts.sizeName)
   )
   const b = getBoundsForPieces(sizedPieces)
   const baseW = Math.max(1, b.maxX - b.minX)
@@ -217,27 +258,38 @@ export function buildTiledPrintSvgsFromPieces(opts: {
 
   const elements: string[] = []
   for (const p of sizedPieces) {
-    elements.push(`<path d="${pieceToPathD(p)}" fill="none" stroke="#000" stroke-width="0.6" />`)
+    elements.push(
+      `<path d="${pieceToPathD(p)}" fill="none" stroke="#000" stroke-width="0.6" />`
+    )
     if (includeSeamAllowance) {
       const sa = pieceToSeamAllowancePathD(p)
-      if (sa) elements.push(`<path d="${sa}" fill="none" stroke="#DC2626" stroke-width="0.4" stroke-dasharray="6 4" />`)
+      if (sa)
+        elements.push(
+          `<path d="${sa}" fill="none" stroke="#DC2626" stroke-width="0.4" stroke-dasharray="6 4" />`
+        )
     }
     if (includeGrainlines && p.grainLine) {
       const gl = p.grainLine
-      elements.push(`<path d="M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}" fill="none" stroke="#0EA5A4" stroke-width="0.5" stroke-dasharray="4 3" />`)
+      elements.push(
+        `<path d="M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}" fill="none" stroke="#0C9C90" stroke-width="0.5" stroke-dasharray="4 3" />`
+      )
     }
     if (includeNotches && (p.notches?.length ?? 0) > 0) {
       for (const n of p.notches) {
         const seg = notchLine(p, n)
         if (!seg) continue
-        elements.push(`<path d="M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}" fill="none" stroke="#000" stroke-width="0.5" />`)
+        elements.push(
+          `<path d="M ${seg.a.x} ${seg.a.y} L ${seg.b.x} ${seg.b.y}" fill="none" stroke="#000" stroke-width="0.5" />`
+        )
       }
     }
     if (includePieceLabels && (p.name ?? '').trim()) {
       const pb = getBoundsForPieces([p])
       const cx = (pb.minX + pb.maxX) / 2
       const cy = (pb.minY + pb.maxY) / 2
-      elements.push(`<text x="${cx}" y="${cy}" font-size="6" text-anchor="middle" fill="#334155">${escapeHtml(p.name)}</text>`)
+      elements.push(
+        `<text x="${cx}" y="${cy}" font-size="6" text-anchor="middle" fill="#334155">${escapeHtml(p.name)}</text>`
+      )
     }
   }
 
@@ -250,24 +302,46 @@ export function buildTiledPrintSvgsFromPieces(opts: {
       const tileY = r * paper.h
       const overlap = overlapMm
       const gTransform = `translate(${margin + overlap - tileX} ${margin + overlap - tileY}) scale(${scale}) translate(${-b.minX} ${-b.minY})`
-      const cut = includeCutLines ? `\n  <rect x="5" y="5" width="${paper.w - 10}" height="${paper.h - 10}" fill="none" stroke="#999" stroke-width="0.25" stroke-dasharray="2 2"/>` : ''
+      const cut = includeCutLines
+        ? `\n  <rect x="5" y="5" width="${paper.w - 10}" height="${paper.h - 10}" fill="none" stroke="#999" stroke-width="0.25" stroke-dasharray="2 2"/>`
+        : ''
       const tileMinX = (tileX - margin - overlap) / scale + b.minX
       const tileMinY = (tileY - margin - overlap) / scale + b.minY
       const tileMaxX = (tileX + paper.w - margin - overlap) / scale + b.minX
       const tileMaxY = (tileY + paper.h - margin - overlap) / scale + b.minY
-      const pieceNames = includeTilePieceLabels ? pieceNamesInTile(sizedPieces, tileMinX, tileMinY, tileMaxX, tileMaxY) : []
-      const tileLabel = pieceNames.length > 0
-        ? `Tile ${r + 1}/${rows} · ${c + 1}/${cols} · ${pieceNames.slice(0, 3).join(', ')}${pieceNames.length > 3 ? '…' : ''}`
-        : `Tile ${r + 1}/${rows} · ${c + 1}/${cols}`
+      const pieceNames = includeTilePieceLabels
+        ? pieceNamesInTile(sizedPieces, tileMinX, tileMinY, tileMaxX, tileMaxY)
+        : []
+      const tileLabel =
+        pieceNames.length > 0
+          ? `Tile ${r + 1}/${rows} · ${c + 1}/${cols} · ${pieceNames.slice(0, 3).join(', ')}${pieceNames.length > 3 ? '…' : ''}`
+          : `Tile ${r + 1}/${rows} · ${c + 1}/${cols}`
       const regMarks = includeRegistrationMarks
         ? [
             registrationMarkSvg('tl', 0, 0, REG_MARK_SIZE_MM),
-            registrationMarkSvg('tr', paper.w - REG_MARK_SIZE_MM, 0, REG_MARK_SIZE_MM),
-            registrationMarkSvg('br', paper.w - REG_MARK_SIZE_MM, paper.h - REG_MARK_SIZE_MM, REG_MARK_SIZE_MM),
-            registrationMarkSvg('bl', 0, paper.h - REG_MARK_SIZE_MM, REG_MARK_SIZE_MM),
+            registrationMarkSvg(
+              'tr',
+              paper.w - REG_MARK_SIZE_MM,
+              0,
+              REG_MARK_SIZE_MM
+            ),
+            registrationMarkSvg(
+              'br',
+              paper.w - REG_MARK_SIZE_MM,
+              paper.h - REG_MARK_SIZE_MM,
+              REG_MARK_SIZE_MM
+            ),
+            registrationMarkSvg(
+              'bl',
+              0,
+              paper.h - REG_MARK_SIZE_MM,
+              REG_MARK_SIZE_MM
+            ),
           ].join('\n  ')
         : ''
-      svgs.push(`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"\n  width="${paper.w}mm" height="${paper.h}mm"\n  viewBox="0 0 ${paper.w} ${paper.h}">\n  <rect x="0" y="0" width="${paper.w}" height="${paper.h}" fill="none" stroke="#ddd" stroke-width="0.2"/>${cut}\n  <g transform="${gTransform}">\n    ${paths}\n  </g>\n  ${regMarks}\n  <text x="${paper.w - 6}" y="${paper.h - 6}" font-size="3" text-anchor="end" fill="#666">${escapeHtml(tileLabel)}</text>\n</svg>`)
+      svgs.push(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"\n  width="${paper.w}mm" height="${paper.h}mm"\n  viewBox="0 0 ${paper.w} ${paper.h}">\n  <rect x="0" y="0" width="${paper.w}" height="${paper.h}" fill="none" stroke="#ddd" stroke-width="0.2"/>${cut}\n  <g transform="${gTransform}">\n    ${paths}\n  </g>\n  ${regMarks}\n  <text x="${paper.w - 6}" y="${paper.h - 6}" font-size="3" text-anchor="end" fill="#666">${escapeHtml(tileLabel)}</text>\n</svg>`
+      )
     }
   }
   return { rows, cols, paper, svgs }
@@ -350,4 +424,3 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;')
 }
-

@@ -1,5 +1,10 @@
 # PatternSoft UI Style Guide
 
+> **Superseded.** Token _values_ here are v2 ("Minimal Pro CAD") and no longer match
+> `src/index.css` — see [UI_STYLE_GUIDE_V2.md](UI_STYLE_GUIDE_V2.md) for the current "Draft Bench"
+> palette/type/layout tokens. The token _architecture_ described below (CSS variables, semantic
+> naming) is unchanged and still accurate. Kept for historical context.
+
 This guide defines the design tokens, component standards, and canvas UI rules for PatternSoft. Implementation lives in `src/index.css` (CSS variables) and shared components.
 
 See also: [PatternSoft Design System v2](../patternsoft_style_guide_v2.md) for brand direction and tone.
@@ -12,77 +17,77 @@ All tokens are defined in `src/index.css` under `:root` and overridden for `.dar
 
 ### Spacing scale (base 8px)
 
-| Token        | Value | Use |
-|-------------|-------|-----|
-| `--space-1` | 4px   | Tight gaps, icon padding |
-| `--space-2` | 8px   | Inline gaps, small padding |
-| `--space-3` | 12px  | Control padding, list spacing |
-| `--space-4` | 16px  | Section padding, dialog padding |
-| `--space-5` | 24px  | Panel body padding |
-| `--space-6` | 32px  | Dialog padding, large gaps |
+| Token       | Value | Use                                 |
+| ----------- | ----- | ----------------------------------- |
+| `--space-1` | 4px   | Tight gaps, icon padding            |
+| `--space-2` | 8px   | Inline gaps, small padding          |
+| `--space-3` | 12px  | Control padding, list spacing       |
+| `--space-4` | 16px  | Section padding, dialog padding     |
+| `--space-5` | 24px  | Panel body padding                  |
+| `--space-6` | 32px  | Dialog padding, large gaps          |
 | `--space-7` | 40px  | Panel header height, tab bar height |
-| `--space-8` | 48px  | Collapsed panel width |
+| `--space-8` | 48px  | Collapsed panel width               |
 
 Also: `--spacing-unit: 8px`, `--panel-padding-tight`, `--panel-padding`, `--dialog-padding` (aliases into the scale).
 
 ### Typography scale
 
-| Token        | Value | Use |
-|-------------|-------|-----|
-| `--text-xs` | 12px  | Captions, small labels |
-| `--text-sm` | 14px  | Body, form fields |
-| `--text-base` | 16px | Panel titles, emphasis |
-| `--text-lg` | 18px  | Window title |
-| `--text-xl` | 20px  | Large headings |
+| Token         | Value | Use                    |
+| ------------- | ----- | ---------------------- |
+| `--text-xs`   | 12px  | Captions, small labels |
+| `--text-sm`   | 14px  | Body, form fields      |
+| `--text-base` | 16px  | Panel titles, emphasis |
+| `--text-lg`   | 18px  | Window title           |
+| `--text-xl`   | 20px  | Large headings         |
 
 Classes: `.text-window-title`, `.text-panel-title`, `.text-body`, `.text-small`, `.font-mono` (see `index.css`).
 
 ### Radii
 
-| Token            | Value  | Use |
-|------------------|--------|-----|
-| `--radius-sm`    | 4px    | Chips, badges, small buttons |
+| Token            | Value  | Use                               |
+| ---------------- | ------ | --------------------------------- |
+| `--radius-sm`    | 4px    | Chips, badges, small buttons      |
 | `--input-radius` | 8px    | Inputs, primary/secondary buttons |
-| `--panel-radius` | 12px   | Panels, dialogs |
-| `--radius-full`  | 9999px | Pills, avatars |
+| `--panel-radius` | 12px   | Panels, dialogs                   |
+| `--radius-full`  | 9999px | Pills, avatars                    |
 
 ### Borders
 
-| Token            | Use |
-|------------------|-----|
-| `--border-width` | 1px default border |
-| `--color-border` | Default border color |
+| Token                   | Use                   |
+| ----------------------- | --------------------- |
+| `--border-width`        | 1px default border    |
+| `--color-border`        | Default border color  |
 | `--color-border-subtle` | Dividers, panel edges |
 
 ### Shadows
 
 Use sparingly (dropdowns, dialogs only). No heavy shadows.
 
-| Token        | Use |
-|-------------|-----|
+| Token         | Use                          |
+| ------------- | ---------------------------- |
 | `--shadow-sm` | Mode badge, subtle elevation |
-| `--shadow-md` | Dialog panel |
-| `--shadow-lg` | Dropdowns, menus |
+| `--shadow-md` | Dialog panel                 |
+| `--shadow-lg` | Dropdowns, menus             |
 
 ### Semantic colors
 
-| Token                    | Use |
-|--------------------------|-----|
-| `--color-app-bg`         | App background |
-| `--color-surface`        | Cards, inputs, dialogs |
-| `--color-surface-elevated` | Floating UI, badges |
-| `--color-panel`          | Side panels, tabs |
-| `--color-text`          | Primary text |
-| `--color-text-muted`     | Secondary text |
-| `--color-accent`         | Primary actions, active tool, selection |
-| `--color-accent-hover`   | Primary button hover |
-| `--color-accent-subtle`  | Active tool background, tab pill |
-| `--color-focus-ring`     | Focus outline (alias to accent) |
-| `--color-success`        | Success state |
-| `--color-warning`        | Warning state |
-| `--color-error`          | Error state, destructive actions |
-| `--color-info`           | Info state |
-| `--color-disabled`       | Disabled controls |
+| Token                      | Use                                     |
+| -------------------------- | --------------------------------------- |
+| `--color-app-bg`           | App background                          |
+| `--color-surface`          | Cards, inputs, dialogs                  |
+| `--color-surface-elevated` | Floating UI, badges                     |
+| `--color-panel`            | Side panels, tabs                       |
+| `--color-text`             | Primary text                            |
+| `--color-text-muted`       | Secondary text                          |
+| `--color-accent`           | Primary actions, active tool, selection |
+| `--color-accent-hover`     | Primary button hover                    |
+| `--color-accent-subtle`    | Active tool background, tab pill        |
+| `--color-focus-ring`       | Focus outline (alias to accent)         |
+| `--color-success`          | Success state                           |
+| `--color-warning`          | Warning state                           |
+| `--color-error`            | Error state, destructive actions        |
+| `--color-info`             | Info state                              |
+| `--color-disabled`         | Disabled controls                       |
 
 ---
 
