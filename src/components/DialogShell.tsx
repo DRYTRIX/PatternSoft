@@ -47,12 +47,20 @@ export function DialogShell({
     }
   }, [open])
 
+  // Callers pass inline arrows; keep the latest in a ref so the key listener below is
+  // registered once per open. Re-registering on every render dropped Escape presses: another
+  // window listener could re-render us mid-dispatch, removing our listener before it ran.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        onClose()
+        onCloseRef.current()
         previousActiveRef.current?.focus()
         return
       }
@@ -87,7 +95,7 @@ export function DialogShell({
       window.removeEventListener('keydown', onKeyDown)
       previousActiveRef.current?.focus()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 

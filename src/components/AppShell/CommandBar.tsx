@@ -5,7 +5,10 @@ import { useLayoutUndoContext } from '../../context/LayoutUndoContext'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TemplatePickerModal } from '../TemplatePickerModal'
 import { NewDocumentModal } from '../NewDocumentModal'
-import { BlockTemplateModal } from '../BlockTemplateModal'
+import { DraftFromMeasurementsDialog } from '../DraftFromMeasurementsDialog'
+import { START_EVENT, type StartDetail } from '../../services/startActions'
+import { loadSamplePatternRecord } from '../../services/sampleProject'
+import { createStandardSizedPattern, getBlock, STANDARD_SIZES, type BlockId } from '../../services/blocks'
 import { BiasStripCalculator } from '../BiasStripCalculator'
 import { useHelp } from '../../context/HelpContext'
 import { FirstPatternTutorialModal } from '../FirstPatternTutorialModal'
@@ -61,12 +64,15 @@ export function CommandBar() {
         : undoRedo
       : null
   const openMenuRef = useRef<HTMLDetailsElement | null>(null)
+  const printMenuRef = useRef<HTMLDetailsElement | null>(null)
   const openFileRef = useRef<HTMLInputElement | null>(null)
   const openBundleRef = useRef<HTMLInputElement | null>(null)
   const { openHelp, setHelpOpen, setOnStartTutorial } = useHelp()
   const { setOpen: setCommandPaletteOpen } = useCommandPalette()
   const [templateOpen, setTemplateOpen] = useState(false)
   const [blockModalOpen, setBlockModalOpen] = useState(false)
+  const [blockPreset, setBlockPreset] = useState<BlockId | undefined>(undefined)
+  const [profilePreset, setProfilePreset] = useState<string | undefined>(undefined)
   const [tutorialOpen, setTutorialOpen] = useState(false)
   const [biasCalcOpen, setBiasCalcOpen] = useState(false)
   useEffect(() => {
@@ -309,9 +315,25 @@ export function CommandBar() {
     size?: string
   ) => {
     const svg = await loadTemplateSvg(template, size)
-    const { pieces } = svgStringToPieces(svg)
-    if (!pieces.length || pieces.every((p) => p.points.length === 0))
-      throw new Error('Template SVG contains no usable paths')
+    const raw = svgStringToPieces(svg).pieces.filter((p) => p.points.length >= 2)
+    if (!raw.length) throw new Error('Template SVG contains no usable paths')
+    // Simple shapes come as bare outlines: give them a name, a seam allowance and a grainline
+    // so they print and cut like any other piece.
+    const pieces = raw.map((p, i) => {
+      const xs = p.points.map((q) => q.x)
+      const ys = p.points.map((q) => q.y)
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2
+      const top = Math.min(...ys)
+      const h = Math.max(...ys) - top
+      const generic = !p.name || /^(piece|path)\s*\d*$/i.test(p.name.trim())
+      return {
+        ...p,
+        name: generic ? (raw.length === 1 ? template.name.replace(/\s*\(.*\)$/, '') : `${template.name.replace(/\s*\(.*\)$/, '')} ${i + 1}`) : p.name,
+        seamAllowance: p.seamAllowance ?? (p.closed ? { defaultMm: 10, perSegment: {} } : undefined),
+        grainLine: p.grainLine ?? (p.closed ? { from: { x: cx, y: top + h * 0.25 }, to: { x: cx, y: top + h * 0.75 } } : undefined),
+        labelSize: size,
+      }
+    })
 
     const sizes = template.sizes?.length ? template.sizes : ['One']
     const baseSize = size ?? (sizes.includes('M') ? 'M' : sizes[0])
@@ -379,6 +401,41 @@ export function CommandBar() {
     window.addEventListener('patternsoft-open-file', onOpenFile)
     return () => window.removeEventListener('patternsoft-open-file', onOpenFile)
   }, [handleOpenFileTauri])
+
+  useEffect(() => {
+    const onStart = (e: Event) => {
+      const detail = (e as CustomEvent<StartDetail>).detail
+      if (!detail) return
+      switch (detail.kind) {
+        case 'chooser':
+          setNewDocumentModalOpen(true)
+          break
+        case 'measurements':
+          setBlockPreset(detail.block)
+          setProfilePreset(detail.profileId)
+          setBlockModalOpen(true)
+          break
+        case 'template':
+          setTemplateOpen(true)
+          break
+        case 'generator':
+          newDocument('generator')
+          break
+        case 'blank':
+          newDocument('visual')
+          break
+        case 'sample':
+          loadSamplePatternRecord()
+            .then((record) =>
+              openDocument({ id: record.id, type: 'visual', name: record.name, pattern: record })
+            )
+            .catch((err) => setMessage(err instanceof Error ? err.message : 'Failed to load example', 4000))
+          break
+      }
+    }
+    window.addEventListener(START_EVENT, onStart)
+    return () => window.removeEventListener(START_EVENT, onStart)
+  }, [newDocument, openDocument, setMessage, setNewDocumentModalOpen])
 
   useEffect(() => {
     const onOpenTemplatePicker = () => setTemplateOpen(true)
@@ -493,7 +550,7 @@ export function CommandBar() {
               }}
               role="menuitem"
             >
-              Open from repository
+              My patterns (Home)
             </button>
             <button
               type="button"
@@ -619,7 +676,7 @@ export function CommandBar() {
                 openDocument({
                   id: 'measurement-manager',
                   type: 'measurementManager',
-                  name: 'Measurement Manager',
+                  name: 'My measurements',
                 })
               }
               role="menuitem"
@@ -669,7 +726,7 @@ export function CommandBar() {
               }}
               role="menuitem"
             >
-              First pattern tutorial
+              Take the tour
             </button>
           </div>
         </details>
@@ -711,74 +768,25 @@ export function CommandBar() {
             aria-label="Mode"
             style={{ marginLeft: 'var(--space-1)' }}
           >
-            <button
-              type="button"
-              className="mode-tab"
-              disabled={activeDocument?.type !== 'visual'}
-              aria-pressed={canvasViewMode === 'draft'}
-              onClick={() => setCanvasViewMode('draft')}
-            >
-              Draft
-            </button>
-            <button
-              type="button"
-              className="mode-tab"
-              disabled={activeDocument?.type !== 'visual'}
-              aria-pressed={canvasViewMode === 'detail'}
-              onClick={() => setCanvasViewMode('detail')}
-            >
-              Detail
-            </button>
-            <button
-              type="button"
-              className="mode-tab"
-              disabled={activeDocument?.type !== 'visual'}
-              aria-pressed={canvasViewMode === 'grade'}
-              onClick={() => setCanvasViewMode('grade')}
-            >
-              Grade
-            </button>
-            <button
-              type="button"
-              className="mode-tab"
-              disabled={activeDocument?.type !== 'visual'}
-              aria-pressed={canvasViewMode === 'layout'}
-              onClick={() => setCanvasViewMode('layout')}
-            >
-              Layout
-            </button>
-            <details className="relative shrink-0">
-              <summary className="mode-tab list-none">Export</summary>
-              <div
-                className="absolute left-0 top-full z-50 mt-0.5 w-52 panel-chrome dropdown-menu"
-                role="menu"
+            {(
+              [
+                { mode: 'draft', label: 'Draft', title: 'Draw and edit your pattern pieces' },
+                { mode: 'grade', label: 'Sizes', title: 'Compare and grade sizes side by side' },
+                { mode: 'layout', label: 'Cutting layout', title: 'Arrange pieces on your fabric width to see how much fabric you need' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.mode}
+                type="button"
+                className="mode-tab"
+                title={t.title}
+                disabled={activeDocument?.type !== 'visual'}
+                aria-pressed={canvasViewMode === t.mode || (t.mode === 'draft' && canvasViewMode === 'detail')}
+                onClick={() => setCanvasViewMode(t.mode)}
               >
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-                  onClick={() =>
-                    window.dispatchEvent(
-                      new CustomEvent('patternsoft-request-print')
-                    )
-                  }
-                  role="menuitem"
-                >
-                  Print… (Ctrl/Cmd+P)
-                </button>
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-2 rounded text-small hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
-                  onClick={() =>
-                    window.dispatchEvent(
-                      new CustomEvent('patternsoft-request-export')
-                    )
-                  }
-                  role="menuitem"
-                >
-                  Export…
-                </button>
-              </div>
-            </details>
+                {t.label}
+              </button>
+            ))}
           </nav>
         )}
 
@@ -870,9 +878,9 @@ export function CommandBar() {
               onClick={toggleTimelinePanel}
               className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
               style={{ color: 'var(--color-text-muted)' }}
-              title={timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'}
+              title={timelinePanelOpen ? 'Hide pieces panel' : 'Show pieces panel'}
               aria-label={
-                timelinePanelOpen ? 'Hide timeline panel' : 'Show timeline panel'
+                timelinePanelOpen ? 'Hide pieces panel' : 'Show pieces panel'
               }
               aria-expanded={timelinePanelOpen}
             >
@@ -887,11 +895,9 @@ export function CommandBar() {
                 strokeLinejoin="round"
                 aria-hidden
               >
-                {timelinePanelOpen ? (
-                  <path d="M15 18l-6-6 6-6" />
-                ) : (
-                  <path d="M9 18l6-6-6-6" />
-                )}
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+                {timelinePanelOpen && <path d="M5.5 8h1.5M5.5 11h1.5M5.5 14h1.5" />}
               </svg>
             </button>
             <button
@@ -900,10 +906,10 @@ export function CommandBar() {
               className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
               style={{ color: 'var(--color-text-muted)' }}
               title={
-                inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
+                inspectorPanelOpen ? 'Hide properties panel' : 'Show properties panel'
               }
               aria-label={
-                inspectorPanelOpen ? 'Hide inspector panel' : 'Show inspector panel'
+                inspectorPanelOpen ? 'Hide properties panel' : 'Show properties panel'
               }
               aria-expanded={inspectorPanelOpen}
             >
@@ -918,11 +924,9 @@ export function CommandBar() {
                 strokeLinejoin="round"
                 aria-hidden
               >
-                {inspectorPanelOpen ? (
-                  <path d="M9 18l6-6-6-6" />
-                ) : (
-                  <path d="M15 18l-6-6 6-6" />
-                )}
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M15 4v16" />
+                {inspectorPanelOpen && <path d="M17 8h1.5M17 11h1.5M17 14h1.5" />}
               </svg>
             </button>
           </>
@@ -953,6 +957,55 @@ export function CommandBar() {
           </svg>
         </button>
 
+        {activeDocument?.type === 'visual' && (
+          <details ref={printMenuRef} className="relative shrink-0">
+            <summary
+              className="list-none cursor-pointer btn-secondary flex items-center text-small focus-outline"
+              style={{ gap: 6, padding: '5px 10px', borderRadius: 'var(--input-radius)' }}
+              title="Print at home or export for a print shop / cutting machine"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M6 9V3h12v6" />
+                <rect x="3" y="9" width="18" height="8" rx="2" />
+                <path d="M6 14h12v7H6z" />
+              </svg>
+              Print &amp; export
+            </summary>
+            <div className="absolute right-0 top-full z-50 mt-1 panel-chrome dropdown-menu" role="menu" style={{ width: 280 }}>
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                style={{ padding: '8px 12px' }}
+                onClick={() => {
+                  if (printMenuRef.current) printMenuRef.current.open = false
+                  window.dispatchEvent(new CustomEvent('patternsoft-request-print'))
+                }}
+              >
+                <span className="block font-medium">Print at home…</span>
+                <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                  Tiled pages for A4 or Letter, with a test square to check the scale.
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                style={{ padding: '8px 12px' }}
+                onClick={() => {
+                  if (printMenuRef.current) printMenuRef.current.open = false
+                  window.dispatchEvent(new CustomEvent('patternsoft-request-export'))
+                }}
+              >
+                <span className="block font-medium">Export file…</span>
+                <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                  PDF, SVG or DXF — for copy shops, projectors and cutting machines.
+                </span>
+              </button>
+            </div>
+          </details>
+        )}
+
         {dirty && !saving && (
           <span
             className="text-small shrink-0"
@@ -962,15 +1015,17 @@ export function CommandBar() {
             Unsaved
           </span>
         )}
-        <button
-          type="button"
-          className="btn-primary px-3 py-1.5 text-small shrink-0"
-          title="Save"
-          disabled={!canSave || saving}
-          onClick={() => requestSave()}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+        {(canSave || dirty || isPatternEditorDocument(activeDocument?.type)) && (
+          <button
+            type="button"
+            className="btn-primary px-3 py-1.5 text-small shrink-0"
+            title="Save (Ctrl/Cmd+S)"
+            disabled={!canSave || saving}
+            onClick={() => requestSave()}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        )}
       </div>
 
       <input
@@ -1047,16 +1102,25 @@ export function CommandBar() {
             return
           }
           if (type === 'block') {
+            setBlockPreset(undefined)
             setBlockModalOpen(true)
+            return
+          }
+          if (type === 'blank') {
+            newDocument('visual')
             return
           }
           newDocument(type)
         }}
       />
-      <BlockTemplateModal
+      <DraftFromMeasurementsDialog
         open={blockModalOpen}
-        onClose={() => setBlockModalOpen(false)}
-        createId={createId}
+        initialBlock={blockPreset}
+        initialProfileId={profilePreset}
+        onClose={() => {
+          setBlockModalOpen(false)
+          setProfilePreset(undefined)
+        }}
       />
       <TemplatePickerModal
         open={templateOpen}
@@ -1065,6 +1129,33 @@ export function CommandBar() {
           setTemplateOpen(false)
           if (choice.kind === 'blank') {
             newDocument('visual')
+            return
+          }
+          if (choice.kind === 'garment') {
+            const block = getBlock(choice.blockId)
+            const { pieces, grading } = createStandardSizedPattern(block.id)
+            const docId = createId('garment')
+            const name = `${block.name} — sizes ${STANDARD_SIZES[0].id}–${STANDARD_SIZES[STANDARD_SIZES.length - 1].id}`
+            const now = new Date().toISOString()
+            openDocument({
+              id: docId,
+              type: 'visual',
+              name,
+              pattern: {
+                id: docId,
+                type: 'visual',
+                name,
+                description: block.description,
+                notes: '',
+                tags: ['visual', 'multi-size', block.id],
+                sizes: grading.sizes,
+                thumbnailPath: null,
+                projectPath: null,
+                createdAt: now,
+                updatedAt: now,
+                visual: { pieces, grading },
+              },
+            })
             return
           }
           openVisualFromTemplate(choice.template, choice.size).catch((e) => {

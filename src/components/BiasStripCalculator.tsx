@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react'
 import { calculateBiasStrips } from '../services/calculators/biasStrip'
 import { DialogShell } from './DialogShell'
+import { LengthInput } from '../ui/LengthInput'
+import { useSettings } from '../context/SettingsContext'
+import { formatLengthMm } from '../utils/units'
 
 const FABRIC_WIDTH_PRESETS = [
-  { label: 'Full width (110 cm)', value: 1100 },
-  { label: 'Full width (150 cm)', value: 1500 },
-  { label: 'Half width (55 cm)', value: 550 },
-  { label: 'Half width (75 cm)', value: 750 },
-  { label: 'Custom', value: 0 },
+  { label: 'Full width (110 cm / 44″)', value: 1100 },
+  { label: 'Full width (150 cm / 60″)', value: 1500 },
+  { label: 'Half width (55 cm / 22″)', value: 550 },
+  { label: 'Half width (75 cm / 30″)', value: 750 },
+  { label: 'Other width', value: 0 },
 ]
 
 export function BiasStripCalculator({
@@ -22,6 +25,9 @@ export function BiasStripCalculator({
   const [fabricWidthMm, setFabricWidthMm] = useState(1100)
   const [fabricLengthMm, setFabricLengthMm] = useState<number | ''>(1000)
   const [presetIndex, setPresetIndex] = useState(0)
+  const { settings } = useSettings()
+  const units = settings.units
+  const fmt = (mm: number) => formatLengthMm(Math.ceil(mm), units, units === 'mm' ? 0 : 1)
 
   const effectiveFabricWidth =
     presetIndex === FABRIC_WIDTH_PRESETS.length - 1 ? fabricWidthMm : (FABRIC_WIDTH_PRESETS[presetIndex].value || fabricWidthMm)
@@ -45,26 +51,13 @@ export function BiasStripCalculator({
           <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
             Calculate how many bias strips to cut and how much fabric you need. Adjust fabric width if you don&apos;t have full width.
           </p>
-          <label className="block text-small">
-            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Total bias length needed (mm)</span>
-            <input
-              type="number"
-              min={1}
-              value={totalLengthMm}
-              onChange={(e) => setTotalLengthMm(Math.max(1, Number(e.target.value) || 0))}
-              className="input-base w-full px-3 py-2 text-small font-mono"
-            />
+          <label className="flex items-center justify-between gap-3 text-small">
+            <span style={{ color: 'var(--color-text-muted)' }}>Bias binding needed (total length)</span>
+            <LengthInput valueMm={totalLengthMm} units={units} minMm={1} width={120} ariaLabel="Bias binding needed" onCommit={(mm) => setTotalLengthMm(Math.max(1, mm))} />
           </label>
-          <label className="block text-small">
-            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Strip cut width (mm)</span>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={stripWidthMm}
-              onChange={(e) => setStripWidthMm(Math.max(1, Number(e.target.value) || 0))}
-              className="input-base w-full px-3 py-2 text-small font-mono"
-            />
+          <label className="flex items-center justify-between gap-3 text-small">
+            <span style={{ color: 'var(--color-text-muted)' }}>Width to cut each strip</span>
+            <LengthInput valueMm={stripWidthMm} units={units} minMm={1} width={120} ariaLabel="Strip cut width" onCommit={(mm) => setStripWidthMm(Math.max(1, mm))} />
           </label>
           <div>
             <span className="block text-small mb-1" style={{ color: 'var(--color-text-muted)' }}>Fabric width</span>
@@ -84,30 +77,28 @@ export function BiasStripCalculator({
               ))}
             </select>
             {presetIndex === FABRIC_WIDTH_PRESETS.length - 1 && (
-              <input
-                type="number"
-                min={1}
-                value={fabricWidthMm}
-                onChange={(e) => setFabricWidthMm(Math.max(1, Number(e.target.value) || 0))}
-                className="input-base w-full mt-2 px-3 py-2 text-small font-mono"
-                placeholder="Width (mm)"
-              />
+              <div className="mt-2">
+                <LengthInput valueMm={fabricWidthMm} units={units} minMm={1} width={120} ariaLabel="Fabric width" onCommit={(mm) => setFabricWidthMm(Math.max(1, mm))} />
+              </div>
             )}
           </div>
-          <label className="block text-small">
-            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Fabric length (mm) — optional</span>
-            <input
-              type="number"
-              min={0}
-              value={fabricLengthMm === '' ? '' : fabricLengthMm}
-              onChange={(e) => {
-                const v = e.target.value
-                setFabricLengthMm(v === '' ? '' : Math.max(0, Number(v) || 0))
-              }}
-              placeholder="Leave empty for recommendation only"
-              className="input-base w-full px-3 py-2 text-small font-mono"
-            />
-          </label>
+          <div className="flex items-center justify-between gap-3 text-small">
+            <span style={{ color: 'var(--color-text-muted)' }}>Fabric length you have (optional)</span>
+            <span className="flex items-center gap-2">
+              {fabricLengthMm === '' ? (
+                <button type="button" className="btn-secondary px-2 py-1 text-small" onClick={() => setFabricLengthMm(1000)}>
+                  Enter length
+                </button>
+              ) : (
+                <>
+                  <LengthInput valueMm={fabricLengthMm} units={units} width={120} ariaLabel="Fabric length you have" onCommit={(mm) => setFabricLengthMm(Math.max(0, mm))} />
+                  <button type="button" className="text-xs hover:underline" style={{ color: 'var(--color-text-muted)' }} onClick={() => setFabricLengthMm('')}>
+                    Clear
+                  </button>
+                </>
+              )}
+            </span>
+          </div>
           <div
             className="p-3 rounded border text-small"
             style={{
@@ -116,20 +107,27 @@ export function BiasStripCalculator({
             }}
           >
             <div className="font-medium mb-1">Result</div>
-            <p className="mb-2">{result.summary}</p>
-            {result.squareSideMm != null && (
-              <p className="mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                Square for yardage: {Math.ceil(result.squareSideMm)} mm
-              </p>
-            )}
+            <p className="mb-2">
+              {typeof fabricLengthMm === 'number' && fabricLengthMm > 0
+                ? result.isEnough
+                  ? `Your piece of fabric gives about ${fmt(result.lengthYieldedMm)} of bias — enough.`
+                  : `Your piece of fabric gives about ${fmt(result.lengthYieldedMm)} of bias; you need ${fmt(totalLengthMm)}.`
+                : `To get ${fmt(totalLengthMm)} of bias:`}
+            </p>
             {result.recommendedFabricLengthMm != null && effectiveFabricWidth > 0 && (
               <p className="mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                Recommended length: ≥ {Math.ceil(result.recommendedFabricLengthMm)} mm
+                Buy at least {fmt(result.recommendedFabricLengthMm)} of this fabric width
+              </p>
+            )}
+            {result.squareSideMm != null && (
+              <p className="mb-1" style={{ color: 'var(--color-text-muted)' }}>
+                {result.recommendedFabricLengthMm != null && effectiveFabricWidth > 0 ? 'or cut' : 'Or cut'} a{' '}
+                {fmt(result.squareSideMm)} square for continuous bias
               </p>
             )}
             {result.numStrips > 0 && (
               <p className="mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                Number of strips: {result.numStrips}
+                About {result.numStrips} strip{result.numStrips === 1 ? '' : 's'} across the full width, joined end to end
               </p>
             )}
           </div>

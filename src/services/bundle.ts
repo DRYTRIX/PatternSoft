@@ -1,5 +1,6 @@
 import JSZip from 'jszip'
 import type { PatternRecord } from './repository'
+import type { BodyProfile } from './blocks/bodyMeasurements'
 
 export async function exportPatternBundle(record: PatternRecord): Promise<Uint8Array> {
   const zip = new JSZip()
@@ -12,9 +13,18 @@ export async function exportPatternBundle(record: PatternRecord): Promise<Uint8A
   return await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }
 
-/** Export multiple patterns as a zip (one project file per pattern). */
-export async function exportBulkPatterns(records: PatternRecord[]): Promise<Uint8Array> {
+/**
+ * Export multiple patterns as a zip (one project file per pattern), plus the saved body
+ * measurements so a backup restores everything a sewist needs. `backup.json` marks it as a
+ * full backup for `readBackup`.
+ */
+export async function exportBulkPatterns(records: PatternRecord[], profiles: BodyProfile[] = []): Promise<Uint8Array> {
   const zip = new JSZip()
+  zip.file(
+    'backup.json',
+    JSON.stringify({ version: 1 as const, format: 'patternsoft-backup', patterns: records.length, people: profiles.length, createdAt: new Date().toISOString() }, null, 2)
+  )
+  if (profiles.length) zip.file('measurements.json', JSON.stringify({ version: 1 as const, profiles }, null, 2))
   const usedNames = new Set<string>()
   for (const record of records) {
     let base = (record.name || record.id).replace(/[<>:"/\\|?*]/g, '_').trim().slice(0, 60) || 'pattern'
@@ -52,3 +62,58 @@ export async function importPatternBundle(bytes: Uint8Array): Promise<PatternRec
   throw new Error('Bundle missing project.patternsoft.json / record.json')
 }
 
+
+export interface BackupContents {
+  records: PatternRecord[]
+  profiles: BodyProfile[]
+}
+
+/** Whether the zip is a full backup (several patterns, maybe measurements) rather than one pattern. */
+export async function isBackup(bytes: Uint8Array): Promise<boolean> {
+  const zip = await JSZip.loadAsync(bytes)
+  if (zip.file('backup.json')) return true
+  return !zip.file('project.patternsoft.json') && !zip.file('record.json') && zip.file(/\.patternsoft\.json$/).length > 0
+}
+
+/** Reads a backup made by `exportBulkPatterns` (older backups without measurements work too). */
+export async function readBackup(bytes: Uint8Array): Promise<BackupContents> {
+  const zip = await JSZip.loadAsync(bytes)
+  const records: PatternRecord[] = []
+  for (const f of zip.file(/\.patternsoft\.json$/)) {
+    try {
+      const obj = JSON.parse(await f.async('string')) as { record?: PatternRecord }
+      if (obj?.record && typeof obj.record.id === 'string') records.push(obj.record)
+    } catch {
+      // skip a damaged file, keep the rest
+    }
+  }
+  let profiles: BodyProfile[] = []
+  const m = zip.file('measurements.json')
+  if (m) {
+    try {
+      const obj = JSON.parse(await m.async('string')) as { profiles?: BodyProfile[] }
+      profiles = (obj.profiles ?? []).filter((p) => p && typeof p.id === 'string' && p.measurements)
+    } catch {
+      profiles = []
+    }
+  }
+  if (!records.length && !profiles.length) throw new Error('This file has no patterns or measurements in it.')
+  return { records, profiles }
+}
+
+/**
+ * Merges backed-up people into the saved ones: same id → the newer copy wins; new ids are added.
+ * Returns the merged list and how many were added or updated.
+ */
+export function mergeProfiles(current: BodyProfile[], incoming: BodyProfile[]): { profiles: BodyProfile[]; changed: number } {
+  const byId = new Map(current.map((p) => [p.id, p]))
+  let changed = 0
+  for (const p of incoming) {
+    const have = byId.get(p.id)
+    if (!have || (p.updatedAt ?? '') > (have.updatedAt ?? '')) {
+      byId.set(p.id, p)
+      changed++
+    }
+  }
+  return { profiles: [...byId.values()], changed }
+}

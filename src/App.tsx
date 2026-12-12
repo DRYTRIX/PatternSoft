@@ -15,13 +15,11 @@ import { RepositoryView } from './views/RepositoryView'
 import { VisualView } from './views/VisualView'
 import { FormulaView } from './views/FormulaView'
 import { SettingsView } from './views/SettingsView'
-import { MeasurementManagerView } from './views/MeasurementManagerView'
+import { MyMeasurementsView } from './views/MyMeasurementsView'
 import { LayoutView } from './views/LayoutView'
 import { GeneratorView } from './views/GeneratorView'
-import { WelcomeView, useWelcomeDismissed } from './views/WelcomeView'
 import type { PatternRecord } from './services/repository'
-import { loadSamplePatternRecord } from './services/sampleProject'
-import { useStatusBarActions } from './context/StatusBarContext'
+import { startPattern } from './services/startActions'
 import { useCommandPalette } from './context/CommandPaletteContext'
 import { useRecentDocuments } from './hooks/useRecentDocuments'
 import { CommandPalette } from './components/CommandPalette'
@@ -55,15 +53,9 @@ function HighContrastSync() {
 }
 
 function MainContent() {
-  const { activeDocument, documents, openDocument, newDocument, setNewDocumentModalOpen } = useAppLayout()
-  const { setMessage } = useStatusBarActions()
-  const [welcomeDismissed, setWelcomeDismissed] = useWelcomeDismissed()
-  const showWelcome =
-    !welcomeDismissed &&
-    documents.length === 1 &&
-    activeDocument?.type === 'repository'
+  const { activeDocument, openDocument, setNewDocumentModalOpen } = useAppLayout()
 
-  if (activeDocument?.type === 'repository' && !showWelcome) {
+  if (activeDocument?.type === 'repository') {
     return (
       <RepositoryView
         onOpenPattern={(record: PatternRecord) => {
@@ -75,33 +67,7 @@ function MainContent() {
           })
         }}
         onAddPattern={() => setNewDocumentModalOpen(true)}
-        onTrySample={async () => {
-          try {
-            const record = await loadSamplePatternRecord()
-            openDocument({ id: record.id, type: 'visual', name: record.name, pattern: record })
-          } catch (e) {
-            setMessage(e instanceof Error ? e.message : 'Failed to load sample', 4000)
-          }
-        }}
-      />
-    )
-  }
-
-  if (showWelcome) {
-    return (
-      <WelcomeView
-        onDismiss={setWelcomeDismissed}
-        onCreateFirstPattern={() => setNewDocumentModalOpen(true)}
-        onOpenProjects={() => openDocument({ id: 'repository', type: 'repository', name: 'Repository' })}
-        onTrySample={async () => {
-          try {
-            const record = await loadSamplePatternRecord()
-            setWelcomeDismissed()
-            openDocument({ id: record.id, type: 'visual', name: record.name, pattern: record })
-          } catch (e) {
-            setMessage(e instanceof Error ? e.message : 'Failed to load sample', 4000)
-          }
-        }}
+        onTrySample={() => startPattern('sample')}
       />
     )
   }
@@ -111,12 +77,13 @@ function MainContent() {
   }
 
   if (activeDocument?.type === 'measurementManager') {
-    return <MeasurementManagerView />
+    return <MyMeasurementsView />
   }
 
   if (activeDocument?.type === 'visual') {
     return (
       <VisualView
+        key={activeDocument.id}
         openedPattern={activeDocument.pattern ?? null}
       />
     )
@@ -144,17 +111,53 @@ function MainContent() {
 
   return (
     <EmptyState
-      title="No document open"
-      description="Open a pattern from the Repository tab or create a new visual or formula draft."
+      title="No pattern open"
+      description="Open one of your patterns from Home, or start a new one."
       action={{
-        label: 'Open from Repository',
+        label: 'Go to Home',
         onClick: () => {
-          openDocument({ id: 'repository', type: 'repository', name: 'Repository' })
+          openDocument({ id: 'repository', type: 'repository', name: 'Home' })
         },
       }}
-      secondaryAction={{ label: 'New pattern', onClick: () => newDocument('visual') }}
+      secondaryAction={{ label: 'New pattern', onClick: () => startPattern('chooser') }}
     />
   )
+}
+
+/**
+ * Every <details> in the app is a dropdown menu; native <details> never closes on its own.
+ * Close open menus on an outside click, on Escape, and after a menu item is chosen.
+ */
+function DropdownDismiss() {
+  useEffect(() => {
+    const closeAll = (except?: Element | null) => {
+      document.querySelectorAll('details[open]').forEach((d) => {
+        if (!except || !d.contains(except)) d.removeAttribute('open')
+      })
+    }
+    const onPointerDown = (e: PointerEvent) => closeAll(e.target as Element)
+    const onClick = (e: MouseEvent) => {
+      const item = (e.target as Element | null)?.closest('[role^="menuitem"]')
+      const owner = item?.closest('details[open]')
+      if (owner) owner.removeAttribute('open')
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const open = document.querySelectorAll('details[open]')
+      if (!open.length) return
+      open.forEach((d) => d.removeAttribute('open'))
+      e.stopPropagation()
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('click', onClick)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('click', onClick)
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }, [])
+  return null
 }
 
 function KioskEscape() {
@@ -176,7 +179,10 @@ function KioskEscape() {
  * document is dirty, and asks for confirmation before actually closing.
  */
 function QuitGuard() {
-  const { dirty } = useSave()
+  const { dirty: activeDirty } = useSave()
+  const { documents } = useAppLayout()
+  // Any open tab with unsaved changes, not just the one on screen.
+  const dirty = activeDirty || documents.some((d) => d.dirty)
   const dirtyRef = useRef(dirty)
   useEffect(() => {
     dirtyRef.current = dirty
@@ -229,7 +235,7 @@ function QuitGuard() {
     <ConfirmDialog
       open={confirmOpen}
       title="Unsaved changes"
-      message="This document has unsaved changes. Quitting now will discard them."
+      message="Some open patterns have unsaved changes. Quitting now will discard them."
       confirmLabel="Quit without saving"
       variant="destructive"
       icon="warning"
@@ -263,6 +269,7 @@ export default function App() {
       <ThemeSync />
       <HighContrastSync />
       <KioskEscape />
+      <DropdownDismiss />
       <QuitGuard />
     <div
       className="h-screen flex flex-col overflow-hidden"

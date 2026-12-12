@@ -14,7 +14,7 @@ export function StatusBar() {
   const rightContent =
     isVisual
       ? `${status.visual!.toolName ? `Tool: ${status.visual!.toolName}  |  ` : ''}X: ${formatLengthMm(status.visual!.x, settings.units)}  Y: ${formatLengthMm(status.visual!.y, settings.units)}  |  Zoom: ${Math.round(status.visual!.zoom)}%${status.visual!.activeMeasurement ? `  |  Measure: ${status.visual!.activeMeasurement}` : ''}`
-      : 'Repository  |  Open a pattern to edit'
+      : ''
 
   return (
     <footer
@@ -36,10 +36,10 @@ export function StatusBar() {
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-toggle-snap'))}
             className="font-mono px-2 py-0.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus:outline focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
-            title="Toggle snap to grid"
-            aria-label={`Snap: ${snapLabel} (click to toggle)`}
+            title="Snap to the grid lines (click to turn on or off)"
+            aria-label={`Grid snap: ${snapLabel} (click to toggle)`}
           >
-            Snap: {snapLabel}
+            Grid snap: {snapLabel}
           </button>
           <span className="font-mono" aria-hidden>  |  </span>
         </>

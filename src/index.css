@@ -58,6 +58,8 @@
 
   /* Semantic (light) */
   --color-text: var(--color-ink);
+  /* Lines and text drawn on the pattern canvas (outlines, darts, notes). */
+  --color-drawing: var(--color-ink);
   --color-text-muted: var(--color-gray-500);
   --color-border: var(--color-gray-300);
   --color-border-subtle: var(--color-gray-200);
@@ -125,6 +127,7 @@
   --color-surface-elevated: #202426;
 
   --color-text: #eeece6;
+  --color-drawing: #eeece6;
   /* Verified ~7.0:1 against --color-surface (#1B1F21) — see docs/UI_STYLE_GUIDE_V2.md for the
      contrast pass this palette went through (a prior gray-500-reused-in-dark bug is the reason
      this gets checked explicitly rather than assumed). */
@@ -544,4 +547,231 @@ input[type='number'].input-base {
 .toolbelt-chip:focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 1px;
+}
+
+/* ---- Start flows / Home (sewist-facing entry points) ---- */
+.section-label {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.badge-accent {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--color-accent-hover);
+  background: var(--color-accent-subtle);
+  border-radius: var(--radius-full);
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+.dark .badge-accent {
+  color: #5fd1c6;
+}
+.start-option {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-panel);
+  border-radius: var(--input-radius);
+  transition: border-color var(--transition-duration, 150ms) ease-out, background var(--transition-duration, 150ms) ease-out;
+  cursor: pointer;
+}
+.start-option:hover {
+  border-color: var(--color-accent);
+  background: var(--color-surface);
+}
+.start-option[data-recommended] {
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.start-option-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--input-radius);
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+.home-card {
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  border-radius: var(--panel-radius);
+  transition: border-color var(--transition-duration, 150ms) ease-out, box-shadow var(--transition-duration, 150ms) ease-out,
+    transform var(--transition-duration, 150ms) ease-out;
+}
+.home-card:hover {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-md);
+}
+.home-card:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.paper-grid {
+  background-color: var(--color-surface);
+  background-image: linear-gradient(var(--color-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--color-gray-200);
+  outline: none;
+}
+.dark .menu-item:hover:not(:disabled),
+.dark .menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+}
+.menu-item:disabled {
+  color: var(--color-disabled);
+  cursor: not-allowed;
+}
+
+/* ---- Ribbon ---- */
+.ribbon {
+  min-height: 48px;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+.ribbon-group {
+  gap: var(--space-2);
+  padding-right: var(--space-3);
+  border-right: 1px solid var(--color-border-subtle);
+}
+.ribbon-group:last-of-type {
+  border-right: 0;
+}
+.ribbon .btn-tool {
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.ribbon details > summary::-webkit-details-marker {
+  display: none;
+}
+.ribbon details[open] > summary {
+  background: var(--color-gray-200);
+}
+.dark .ribbon details[open] > summary {
+  background: rgba(255, 255, 255, 0.06);
+}
+/* Narrow windows: icon-only tools (tooltips keep the names). */
+@media (max-width: 1180px) {
+  .ribbon .btn-tool-horizontal > .truncate {
+    display: none;
+  }
+}
+.kbd {
+  font-family: inherit;
+  font-size: var(--text-2xs);
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  padding: 0 4px;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+}
+
+/* Small pill toggle used in the canvas toolbelt (snap, check). */
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  padding: 3px 12px;
+  cursor: pointer;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.toggle-chip:hover {
+  border-color: var(--color-gray-500);
+}
+.toggle-chip[aria-pressed='true'] {
+  color: var(--color-accent-hover);
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+}
+.dark .toggle-chip[aria-pressed='true'] {
+  color: #5fd1c6;
+}
+.toggle-chip:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+details > summary.toggle-chip::-webkit-details-marker {
+  display: none;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.icon-btn:hover,
+details[open] > summary.icon-btn {
+  background: var(--color-gray-200);
+  color: var(--color-text);
+}
+.dark .icon-btn:hover,
+.dark details[open] > summary.icon-btn {
+  background: rgba(255, 255, 255, 0.08);
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+summary.icon-btn::-webkit-details-marker {
+  display: none;
+}
+
+.validation-issue:hover {
+  background: var(--color-accent-subtle);
+}
+.validation-issue:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Canvas lines keep their on-screen thickness at any zoom (widths are in screen pixels). */
+.pattern-canvas-svg :is(path, line, polyline, polygon, rect, circle, ellipse) {
+  vector-effect: non-scaling-stroke;
+}
+
+/* Editor side panels: full width on desktops, a little narrower on laptops so the canvas keeps room. */
+.editor-pieces-panel {
+  width: 240px;
+  min-width: 240px;
+}
+.editor-inspector-panel {
+  width: 300px;
+  min-width: 300px;
+}
+@media (max-width: 1199px) {
+  .editor-pieces-panel {
+    width: 196px;
+    min-width: 196px;
+  }
+  .editor-inspector-panel {
+    width: 272px;
+    min-width: 272px;
+  }
 }

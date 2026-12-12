@@ -54,45 +54,48 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
         {tab === 'getting-started' && (
           <>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>What is PatternSoft?</h4>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>How PatternSoft works</h4>
               <p>
-                PatternSoft is a pattern-making app for sewing. You can create and edit patterns visually, from a base block, or work with formula drafts. Projects live in the repository; you can also open and save project files or export bundles.
+                PatternSoft drafts sewing patterns from your own measurements, lets you adjust them, and prints them
+                full size on your home printer.
               </p>
+              <ol className="list-decimal list-inside space-y-1 mt-2">
+                <li><strong>Measure</strong> — take a few body measurements (the form shows how). Save them, so your next pattern is one click.</li>
+                <li><strong>Bust and high bust</strong> — measure both. Standard patterns are drafted for a B cup (bust about 5 cm / 2″ more than high bust). If the difference is bigger, bodices get a <strong>full bust adjustment</strong> automatically: the shoulders and back fit your frame, and only the front gets extra room and a deeper dart. Keep your people in <strong>Menu → Measurements</strong>.</li>
+                <li><strong>Draft</strong> — pick a garment (skirt, bodice, sleeve, dress) and PatternSoft drafts it to fit.</li>
+                <li><strong>Adjust</strong> — drag points and curves, change lengths, add darts and notches. The <strong>Piece</strong> panel on the right edits the selected piece.</li>
+                <li><strong>Print</strong> — <strong>Print &amp; export → Print at home</strong> tiles it onto Letter or A4 pages with a test square and page names to tape together.</li>
+              </ol>
               {onStartTutorial && (
-                <button type="button" className="btn-primary mt-2 px-3 py-2 text-small" onClick={onStartTutorial}>
-                  Start first-pattern tutorial
+                <button type="button" className="btn-primary mt-3 px-3 py-2 text-small" onClick={onStartTutorial}>
+                  Take the tour
                 </button>
               )}
             </section>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Opening and creating</h4>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Ways to start a pattern</h4>
               <ul className="list-disc list-inside space-y-1">
-                <li><strong>New</strong> — Create a new document. Choose Visual pattern, Formula draft, Generator, or From block. For visual, you can start blank or from a template.</li>
-                <li><strong>Open</strong> — From repository (Projects panel), from a project file (Ctrl/Cmd+O), or from a .patternsoftbundle.</li>
-                <li><strong>Projects panel</strong> — Lists your saved patterns; open one to edit.</li>
-                <li><strong>History</strong> (top bar, when a visual pattern is open) — Browse and restore saved versions of the current pattern; a version is recorded on every save.</li>
+                <li><strong>Draft from your measurements</strong> — the recommended start: a pattern drafted to your body.</li>
+                <li><strong>Start from a template</strong> — ready-made shapes and blocks you then adjust.</li>
+                <li><strong>Make a shape</strong> — circle skirts, flounces, ruffles and other shapes from a few numbers.</li>
+                <li><strong>Blank canvas</strong> — draw your own pieces, or trace a photo of an existing pattern.</li>
               </ul>
             </section>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Document types</h4>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Your patterns</h4>
               <ul className="list-disc list-inside space-y-1">
-                <li><strong>Visual pattern</strong> — Draw pieces with points and curves, add grainlines and notches. Best for drafting from scratch or tracing a background image.</li>
-                <li><strong>Formula draft (beta)</strong> — Draft from measurement formulas.</li>
-                <li><strong>Generator</strong> — Flounce, circle skirt (quarter, half, three-quarter), and other parametric shapes.</li>
-                <li><strong>From block</strong> — Start from a base block (bodice, skirt, sleeve) and adjust key measurements.</li>
+                <li><strong>Home</strong> lists every pattern you've saved, with a preview. Search, sort into folders, or back them up from there.</li>
+                <li><strong>Save</strong> (<span className="font-mono">Ctrl/Cmd+S</span>) keeps a version each time; the clock icon in the top bar lets you go back to an earlier one.</li>
+                <li><strong>+ Add sizes</strong> (above the canvas) — draft the same pattern in standard sizes or for someone else's saved measurements. Changes you make to the base size carry over to every size; <strong>Sizes</strong> (top bar) shows them nested, and Print lets you pick which size to print.</li>
+                <li><strong>Lengthen or shorten</strong> (Piece panel) — cut-and-spread at the hip line or the middle of a piece; matching pieces (front and back) change together.</li>
               </ul>
             </section>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Export and CLO3D</h4>
-              <p>
-                Use <strong>Export…</strong> to save as PDF, SVG, DXF, PNG, HPGL (plotter/cutter), OBJ/EPS/PS, or a tech pack (BOM, point-of-measure chart, thumbnails). For <strong>CLO3D</strong> (virtual fashion / 3D), choose format <strong>DXF (CLO3D)</strong> to export a DXF with sewing line and seam allowance on standard layers. In CLO3D, import the .dxf file; you may need to use the program’s DXF import options (e.g. swap cutting/sewing lines, optimize curves) depending on your workflow.
-              </p>
-            </section>
-            <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Measurement Manager and Local API</h4>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>For advanced users</h4>
               <ul className="list-disc list-inside space-y-1">
-                <li><strong>Measurements</strong> (top bar) — A library of reusable measurement sets, independent of any one pattern; load a saved set into a size in the Visual editor.</li>
-                <li><strong>Local API</strong> (Settings → Local API) — An optional local HTTP server, off by default, for reading your pattern data from another tool on the same machine (e.g. a script or a PLM integration). Bearer-token gated, bound to 127.0.0.1 only.</li>
+                <li><strong>Expert mode</strong> (Settings) shows formula drafts, the construction timeline and grading rules.</li>
+                <li><strong>Export file…</strong> saves PDF, SVG, DXF (including <strong>DXF for CLO3D</strong>, with sewing and cutting lines on standard layers), PNG, HPGL for cutters and plotters, and tech packs.</li>
+                <li><strong>Local API</strong> (Settings) — an optional local HTTP server, off by default, to read pattern data from other tools on this computer.</li>
               </ul>
             </section>
           </>
@@ -101,28 +104,37 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
         {tab === 'layout-print' && (
           <>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Layout view</h4>
-              <p>
-                The layout view arranges pattern pieces on a virtual sheet for printing or export. Open it from a visual pattern via <strong>Send to Layout</strong>.
-              </p>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Printing at home</h4>
+              <ol className="list-decimal list-inside space-y-1">
+                <li>Choose <strong>Print &amp; export → Print at home</strong> (<span className="font-mono">Ctrl/Cmd+P</span>). Pick Letter or A4 — or A0 if a copy shop prints it on one big sheet.</li>
+                <li>The page map shows how many pages you need and how they fit together. Pieces are arranged to use as little paper as possible.</li>
+                <li>In your printer's window choose <strong>Actual size</strong> / <strong>100%</strong>, never “Fit to page”.</li>
+                <li>Print the page with the <strong>test square</strong> first and measure it. If it's off, your printer is scaling the page.</li>
+                <li>Trim each page along its left and top line and tape it to its neighbours: pages are named A1, A2… across and B1, B2… on the next row, with the neighbour's name printed at each edge.</li>
+              </ol>
+              <p className="mt-2">On the printed pattern you <strong>cut on the solid line</strong> and <strong>sew on the dashed line</strong> (the seam allowance is the space between them).</p>
             </section>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Controls</h4>
-              <ul className="list-disc list-inside space-y-1">
-                <li><strong>Sheet width</strong> — Width of the fabric or paper (e.g. 1400 mm). Pieces are auto-nested to fit.</li>
-                <li><strong>Rotation allowed / Mirror allowed</strong> — When enabled, Auto place tries rotated (0°, 90°, 180°, 270°) and optionally mirrored orientations to reduce used height.</li>
-                <li><strong>Gap</strong> — Spacing between pieces in mm.</li>
-                <li><strong>Undo / Redo</strong> — Revert or reapply placement and rotation changes. Toolbar buttons or <span className="font-mono">Ctrl/Cmd+Z</span> (undo), <span className="font-mono">Ctrl/Cmd+Shift+Z</span> or <span className="font-mono">Ctrl/Cmd+Y</span> (redo). History is cleared when switching document or running Auto place.</li>
-                <li><strong>Export / Print</strong> — Export as PDF (tiled for home printers) or open print preview. Use tiled PDF and your printer’s &quot;Poster&quot; or &quot;Tile&quot; option to print across multiple pages.</li>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Cutting layout</h4>
+              <p>
+                <strong>Cutting layout</strong> (top bar) shows your pieces on fabric of your width, so you know how much to buy.
+                Pick your fabric width (45″ / 60″ or 112 / 140 / 150 cm) and read off the length you need.
+              </p>
+              <ul className="list-disc list-inside space-y-1 mt-2">
+                <li><strong>Folded in half</strong> (the usual way): selvedges together, every piece cut through both layers. Pieces marked “on fold” sit against the fold; a “Cut 2” piece is laid once and gives a mirrored pair.</li>
+                <li><strong>Single layer</strong>: for slippery fabric or one-way prints. Every copy is laid out separately, and fold pieces are opened out to their full width.</li>
+                <li><strong>Keep grainlines along the fabric</strong> (on by default) only turns pieces end-over-end, so every grainline runs parallel to the selvedge and the garment hangs straight.</li>
+                <li>Drag pieces to rearrange them; <strong>Arrange again</strong> packs them tightly again (locked pieces stay put). Overlapping pieces turn red.</li>
+                <li>Dashed lines inside each piece are the stitching lines; the outline is where you cut.</li>
               </ul>
             </section>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Export formats</h4>
-              <p>PDF is best for printing. Use <strong>Export presets</strong> in the Export dialog to save your preferred options (e.g. A4 tiled, with grainlines and notches).</p>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Cutting list</h4>
+              <p>Printing at home adds a first page with the cutting list (tick each piece off as you cut it), the fabric you need at 112 and 150 cm (45″ and 60″), and a map of how the pages fit. Turn it off under <strong>Extra page</strong> in the print dialog.</p>
             </section>
             <section>
-              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Tech pack</h4>
-              <p>When exporting as PDF, enable <strong>Tech pack page</strong> to add a first page with instructions (from pattern notes), optional <strong>Materials</strong>, and <strong>Cut list</strong> for a complete pack to share or print.</p>
+              <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Other formats</h4>
+              <p><strong>Print &amp; export → Export file…</strong> saves a PDF (tiled or one large sheet), SVG, DXF and more. Save your favourite settings as an <strong>export preset</strong>.</p>
             </section>
           </>
         )}

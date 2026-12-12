@@ -16,14 +16,14 @@ function project(overrides: Partial<VisualProject> = {}): VisualProject {
 }
 
 describe('VersionHistoryPanel', () => {
-  it('shows an empty state and calls onCreate when "Save snapshot" is clicked', async () => {
+  it('shows an empty state and calls onCreate when "Keep a copy now" is clicked', async () => {
     const user = userEvent.setup()
     const onCreate = vi.fn()
     render(
       <VersionHistoryPanel snapshots={[]} loading={false} currentProject={project()} onCreate={onCreate} onRestore={vi.fn()} onDelete={vi.fn()} />
     )
-    expect(screen.getByText(/No snapshots yet/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Save snapshot' }))
+    expect(screen.getByText(/No saved versions yet/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Keep a copy now' }))
     expect(onCreate).toHaveBeenCalledOnce()
   })
 
@@ -32,7 +32,7 @@ describe('VersionHistoryPanel', () => {
     render(
       <VersionHistoryPanel snapshots={[snap]} loading={false} currentProject={project()} onCreate={vi.fn()} onRestore={vi.fn()} onDelete={vi.fn()} />
     )
-    expect(screen.getByText('No changes since this snapshot')).toBeInTheDocument()
+    expect(screen.getByText(/pieces same as now/)).toBeInTheDocument()
   })
 
   it('reports the number of changed pieces when the current project has diverged', () => {
@@ -42,7 +42,7 @@ describe('VersionHistoryPanel', () => {
     render(
       <VersionHistoryPanel snapshots={[snap]} loading={false} currentProject={changedProject} onCreate={vi.fn()} onRestore={vi.fn()} onDelete={vi.fn()} />
     )
-    expect(screen.getByText('1 piece changed since')).toBeInTheDocument()
+    expect(screen.getByText(/1 piece different from now/)).toBeInTheDocument()
   })
 
   it('calls onRestore and onDelete with the clicked snapshot', async () => {
@@ -55,6 +55,11 @@ describe('VersionHistoryPanel', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Restore' }))
     expect(onRestore).toHaveBeenCalledWith(snap)
+    // Delete asks first; "Keep" backs out without deleting.
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(onDelete).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(onDelete).toHaveBeenCalledWith(snap)
   })
@@ -64,6 +69,6 @@ describe('VersionHistoryPanel', () => {
       <VersionHistoryPanel snapshots={[]} loading={true} currentProject={project()} onCreate={vi.fn()} onRestore={vi.fn()} onDelete={vi.fn()} />
     )
     expect(screen.getByText('Loading…')).toBeInTheDocument()
-    expect(screen.queryByText(/No snapshots yet/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No saved versions yet/)).not.toBeInTheDocument()
   })
 })

@@ -7,10 +7,30 @@ export interface CommandPaletteProps {
   commands: CommandItem[]
 }
 
-function fuzzyMatch(query: string, text: string, keywords: string[] = []): boolean {
+/**
+ * How well a command matches what was typed: the name starting with it, a word starting with
+ * it, then containing it (name before keywords). Letters-in-order matching only counts when
+ * nothing matches properly — otherwise "dart" would find "Show / hide properties panel".
+ */
+export function commandScore(query: string, cmd: Pick<CommandItem, 'label' | 'keywords' | 'shortcut'>): number {
   const q = query.toLowerCase().trim()
-  if (!q) return true
-  const t = (text + ' ' + keywords.join(' ')).toLowerCase()
+  if (!q) return 1
+  const label = cmd.label.toLowerCase()
+  const words = (cmd.keywords ?? []).map((k) => k.toLowerCase())
+  const wordStart = (t: string) => t.startsWith(q) || t.includes(' ' + q) || t.includes('(' + q)
+  if (label.startsWith(q) || label.replace(/^[a-z]+: /, '').startsWith(q)) return 100
+  if (wordStart(label)) return 80
+  if (words.some((k) => k === q)) return 70
+  if (words.some(wordStart)) return 60
+  if (label.includes(q)) return 50
+  if (words.some((k) => k.includes(q))) return 40
+  if (cmd.shortcut && cmd.shortcut.toLowerCase().includes(q)) return 30
+  return 0
+}
+
+function fuzzyMatch(query: string, text: string): boolean {
+  const q = query.toLowerCase().replace(/\s+/g, '')
+  const t = text.toLowerCase()
   let i = 0
   for (const c of q) {
     i = t.indexOf(c, i)
@@ -28,11 +48,9 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
   const dialogRef = useRef<HTMLDivElement>(null)
 
   const filtered = useMemo(() => {
-    return commands.filter(
-      (c) =>
-        fuzzyMatch(query, c.label, c.keywords) ||
-        (c.shortcut && c.shortcut.toLowerCase().includes(query.toLowerCase()))
-    )
+    const scored = commands.map((c, order) => ({ c, order, score: commandScore(query, c) })).filter((x) => x.score > 0)
+    if (!scored.length) return commands.filter((c) => fuzzyMatch(query, c.label))
+    return scored.sort((a, b) => b.score - a.score || a.order - b.order).map((x) => x.c)
   }, [commands, query])
 
   const select = useCallback(
@@ -165,7 +183,12 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
                 onMouseEnter={() => setSelectedIndex(i)}
                 onClick={() => select(cmd)}
               >
-                <span>{cmd.label}</span>
+                <span className="min-w-0">
+                  <span className="block">{cmd.label}</span>
+                  {cmd.hint && (
+                    <span className="block text-[var(--text-xs)] text-[var(--color-text-muted)] truncate">{cmd.hint}</span>
+                  )}
+                </span>
                 {cmd.shortcut && (
                   <span className="text-[var(--text-xs)] text-[var(--color-text-muted)] font-mono">
                     {cmd.shortcut}

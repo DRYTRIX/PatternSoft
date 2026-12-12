@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ProjectSnapshot } from '../../services/snapshotHistory'
 import { changedPieceIds } from '../../services/snapshotHistory'
 import type { VisualProject } from '../../types/visual'
@@ -14,10 +15,19 @@ export interface VersionHistoryPanelProps {
 
 function formatTimestamp(iso: string): string {
   try {
-    return new Date(iso).toLocaleString()
+    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   } catch {
     return iso
   }
+}
+
+/** Older snapshots were labelled with internal names; show them the way people would say it. */
+function displayLabel(label: string | undefined): string {
+  if (!label) return 'Saved version'
+  if (label === 'Save') return 'Saved'
+  if (label === 'Manual snapshot') return 'Kept by hand'
+  if (label === 'Before parametric upgrade') return 'Automatic backup before a format update'
+  return label
 }
 
 /**
@@ -27,12 +37,16 @@ function formatTimestamp(iso: string): string {
  * back) lives in the parent — this component only renders and calls back.
  */
 export function VersionHistoryPanel({ snapshots, loading, currentProject, onCreate, onRestore, onDelete }: VersionHistoryPanelProps) {
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   return (
-    <div className="panel-chrome p-3">
-      <div className="flex items-center justify-between mb-2">
-        <div className="text-small font-medium">Version history</div>
-        <button type="button" className="btn-secondary px-2 py-1 text-small" onClick={onCreate}>
-          Save snapshot
+    <div>
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+          A copy is kept every time you save. Restoring one replaces what&rsquo;s on screen — undo (Ctrl+Z)
+          takes you back.
+        </p>
+        <button type="button" className="btn-secondary px-2 py-1 text-small shrink-0" onClick={onCreate}>
+          Keep a copy now
         </button>
       </div>
       {loading ? (
@@ -41,35 +55,63 @@ export function VersionHistoryPanel({ snapshots, loading, currentProject, onCrea
         </p>
       ) : snapshots.length === 0 ? (
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          No snapshots yet. Saving the pattern takes one automatically, or save one manually above.
+          No saved versions yet. Saving the pattern keeps one automatically.
         </p>
       ) : (
         <ul className="space-y-2">
           {snapshots.map((snap) => {
             const changed = changedPieceIds(snap, { ...snap, project: currentProject })
+            const confirming = confirmDeleteId === snap.id
             return (
               <li key={snap.id} className="flex items-start justify-between gap-2 panel-chrome p-2">
                 <div className="min-w-0">
-                  <div className="text-small font-medium truncate">{snap.label || 'Snapshot'}</div>
+                  <div className="text-small font-medium truncate">{displayLabel(snap.label)}</div>
                   <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
                     {formatTimestamp(snap.createdAt)}
-                  </div>
-                  <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                    {changed.size === 0 ? 'No changes since this snapshot' : `${changed.size} piece${changed.size === 1 ? '' : 's'} changed since`}
+                    {' · '}
+                    {changed.size === 0
+                      ? 'pieces same as now'
+                      : `${changed.size} piece${changed.size === 1 ? '' : 's'} different from now`}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button type="button" className="btn-secondary px-2 py-1 text-small" onClick={() => onRestore(snap)}>
-                    Restore
-                  </button>
-                  <button
-                    type="button"
-                    className="text-xs hover:underline"
-                    style={{ color: 'var(--color-error)' }}
-                    onClick={() => onDelete(snap)}
-                  >
-                    Delete
-                  </button>
+                  {confirming ? (
+                    <>
+                      <span className="text-xs">Delete this version?</span>
+                      <button
+                        type="button"
+                        className="btn-secondary px-2 py-1 text-small"
+                        style={{ color: 'var(--color-error)' }}
+                        onClick={() => {
+                          setConfirmDeleteId(null)
+                          onDelete(snap)
+                        }}
+                      >
+                        Delete
+                      </button>
+                      <button type="button" className="btn-secondary px-2 py-1 text-small" onClick={() => setConfirmDeleteId(null)}>
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-secondary px-2 py-1 text-small"
+                        onClick={() => onRestore(snap)}
+                      >
+                        Restore
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs hover:underline"
+                        style={{ color: 'var(--color-error)' }}
+                        onClick={() => setConfirmDeleteId(snap.id)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </div>
               </li>
             )

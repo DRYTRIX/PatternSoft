@@ -43,7 +43,11 @@ export function unitToMm(value: number, units: Units): number {
 export function formatLengthMm(valueMm: number, units: Units, decimals: number = 2): string {
   const value = mmToUnit(valueMm, units)
   const suffix = units === 'mm' ? ' mm' : units === 'cm' ? ' cm' : ' in'
-  return value.toFixed(decimals) + suffix
+  // Round half up the same way the editable fields do (toFixed alone turns 20.45 into "20.4"
+  // but Math.round into 20.5, and the same edge would read differently in two places).
+  const f = 10 ** decimals
+  const rounded = Math.round(value * f + (value >= 0 ? 1e-9 : -1e-9)) / f
+  return (Object.is(rounded, -0) ? 0 : rounded).toFixed(decimals) + suffix
 }
 
 /**
@@ -53,6 +57,8 @@ export function formatLengthMm(valueMm: number, units: Units, decimals: number =
 export function formatRulerTickMm(valueMm: number, units: Units): string {
   const value = mmToUnit(valueMm, units)
   if (units === 'mm') return `${Math.round(value)}`
-  if (units === 'cm') return value % 1 === 0 ? `${value}` : value.toFixed(1)
-  return value.toFixed(2)
+  if (units === 'cm') return Math.abs(value - Math.round(value)) < 1e-6 ? `${Math.round(value)}` : value.toFixed(1)
+  // Inches: whole numbers plain, otherwise trimmed decimals (0.5, 0.25) — never "3.94".
+  if (Math.abs(value - Math.round(value)) < 1e-6) return `${Math.round(value)}`
+  return String(Math.round(value * 1000) / 1000)
 }

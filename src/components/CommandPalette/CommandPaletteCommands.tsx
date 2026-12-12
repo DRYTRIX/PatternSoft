@@ -6,6 +6,24 @@ import { useLayoutUndoContext } from '../../context/LayoutUndoContext'
 import { useCommandPalette } from '../../context/CommandPaletteContext'
 import { useHelp } from '../../context/HelpContext'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
+import { useSettings } from '../../context/SettingsContext'
+import { VISUAL_TOOL_HINTS, VISUAL_TOOL_LABELS, type VisualTool } from '../../context/VisualEditorContext'
+
+/** Words a sewist might type for each tool, besides its name. */
+const TOOL_WORDS: Partial<Record<VisualTool, string[]>> = {
+  grainline: ['grain', 'straight of grain', 'selvedge'],
+  notch: ['notch', 'balance mark', 'match'],
+  dart: ['dart', 'shaping', 'suppression'],
+  offset: ['seam allowance', 'sa', 'allowance', 'hem'],
+  measure: ['measure', 'tape', 'length', 'distance'],
+  annotate: ['note', 'text', 'label'],
+  curve: ['curve', 'shape', 'round'],
+  addPoint: ['point', 'split edge'],
+  rectangle: ['rectangle', 'waistband', 'tie', 'pocket'],
+  line: ['line', 'straight'],
+  compass: ['circle', 'radius', 'arc'],
+}
+const PALETTE_TOOLS: VisualTool[] = ['select', 'addPoint', 'curve', 'line', 'rectangle', 'grainline', 'notch', 'dart', 'offset', 'measure', 'annotate', 'constrainedPoint', 'perpendicular', 'bisect', 'compass']
 
 export function CommandPaletteCommands() {
   const { registerCommands } = useCommandPalette()
@@ -21,7 +39,9 @@ export function CommandPaletteCommands() {
   const { undoRedo } = useUndoRedoContext()
   const { layoutUndoRedo } = useLayoutUndoContext()
   const { openHelp } = useHelp()
-  const { canvasViewMode, setHistoryDrawerOpen } = useInspectorSlots()
+  const { canvasViewMode, setCanvasViewMode, setHistoryDrawerOpen } = useInspectorSlots()
+  const { settings, updateSettings } = useSettings()
+  const isPattern = activeDocument?.type === 'visual'
 
   // Layout is a mode within the visual editor now, not a separate document type, so its undo
   // stack is selected by canvasViewMode rather than activeDocument.type.
@@ -34,14 +54,14 @@ export function CommandPaletteCommands() {
     () => [
       {
         id: 'new',
-        label: 'New document',
+        label: 'New pattern…',
         shortcut: 'Ctrl+N',
         keywords: ['new', 'create'],
         run: () => setNewDocumentModalOpen(true),
       },
       {
         id: 'open-repo',
-        label: 'Open from repository',
+        label: 'Go to my patterns (Home)',
         keywords: ['open', 'repository', 'projects'],
         run: () => {
           setActiveDocument('repository')
@@ -64,13 +84,13 @@ export function CommandPaletteCommands() {
       },
       {
         id: 'export',
-        label: 'Export…',
+        label: 'Export file…',
         keywords: ['export', 'pdf', 'svg'],
         run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-export')),
       },
       {
         id: 'print',
-        label: 'Print…',
+        label: 'Print at home…',
         shortcut: 'Ctrl+P',
         keywords: ['print'],
         run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-print')),
@@ -91,13 +111,13 @@ export function CommandPaletteCommands() {
       },
       {
         id: 'toggle-left',
-        label: 'Toggle timeline panel',
+        label: 'Show / hide pieces panel',
         keywords: ['panel', 'timeline', 'history'],
         run: toggleTimelinePanel,
       },
       {
         id: 'toggle-right',
-        label: 'Toggle inspector panel',
+        label: 'Show / hide properties panel',
         keywords: ['panel', 'inspector', 'properties'],
         run: toggleInspectorPanel,
       },
@@ -110,13 +130,48 @@ export function CommandPaletteCommands() {
       },
       {
         id: 'measurement-manager',
-        label: 'Open Measurement Manager',
+        label: 'Measurement sets (advanced)',
         keywords: ['measurements', 'library', 'sizes'],
-        run: () => openDocument({ id: 'measurement-manager', type: 'measurementManager', name: 'Measurement Manager' }),
+        run: () => openDocument({ id: 'measurement-manager', type: 'measurementManager', name: 'My measurements' }),
+      },
+      {
+        id: 'units',
+        label: settings.units === 'in' ? 'Show lengths in centimetres' : 'Show lengths in inches',
+        keywords: ['units', 'inches', 'cm', 'centimetres', 'metric', 'imperial'],
+        run: () => updateSettings({ units: settings.units === 'in' ? 'cm' : 'in' }),
+      },
+      {
+        id: 'theme',
+        label: 'Switch light / dark look',
+        keywords: ['dark mode', 'light mode', 'theme', 'night'],
+        run: () => {
+          const dark = settings.theme === 'dark' || settings.theme === 'dark-dim' || (settings.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+          updateSettings({ theme: dark ? 'light' : 'dark' })
+        },
       },
       // Only listed while a visual pattern is open — its content is rendered by VisualView,
       // so the drawer has nothing to attach to otherwise.
-      ...(activeDocument?.type === 'visual'
+      ...(isPattern
+        ? PALETTE_TOOLS.map((tool) => ({
+            id: `tool-${tool}`,
+            label: `Tool: ${VISUAL_TOOL_LABELS[tool]}`,
+            hint: VISUAL_TOOL_HINTS[tool],
+            keywords: ['tool', ...(TOOL_WORDS[tool] ?? [])],
+            run: () => {
+              setCanvasViewMode('draft')
+              window.dispatchEvent(new CustomEvent('patternsoft-set-tool', { detail: tool }))
+            },
+          }))
+        : []),
+      ...(isPattern
+        ? [
+            { id: 'view-draft', label: 'Go to Draft (edit the pieces)', keywords: ['draft', 'edit', 'pieces'], run: () => setCanvasViewMode('draft') },
+            { id: 'view-sizes', label: 'Go to Sizes (all sizes nested)', keywords: ['sizes', 'grade', 'grading', 'nest'], run: () => setCanvasViewMode('grade') },
+            { id: 'view-layout', label: 'Go to Cutting layout', keywords: ['cutting', 'layout', 'fabric', 'yardage', 'how much fabric'], run: () => setCanvasViewMode('layout') },
+            { id: 'add-sizes', label: 'Add or remove sizes…', keywords: ['sizes', 'grade', 'grading', 'size'], run: () => window.dispatchEvent(new CustomEvent('patternsoft-open-sizes')) },
+          ]
+        : []),
+      ...(isPattern
         ? [
             {
               id: 'version-history',
@@ -136,8 +191,12 @@ export function CommandPaletteCommands() {
       docUndo,
       openHelp,
       openDocument,
-      activeDocument?.type,
       setHistoryDrawerOpen,
+      isPattern,
+      setCanvasViewMode,
+      settings.units,
+      settings.theme,
+      updateSettings,
     ]
   )
 

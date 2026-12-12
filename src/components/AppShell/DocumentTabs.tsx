@@ -4,40 +4,70 @@ import type { OpenDocument } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
 import { ConfirmDialog } from '../ConfirmDialog'
 
+/** Shown only where it adds information — a pattern tab is just its name. */
 const DOC_TYPE_LABELS: Record<string, string> = {
-  repository: 'Repository',
-  settings: 'Settings',
-  visual: 'Visual',
   formula: 'Formula',
-  layout: 'Layout',
-  generator: 'Generator',
+  generator: 'Shape',
 }
 
-function Tab({ doc, isActive, onSelect, onClose }: {
+function TabIcon({ type }: { type: OpenDocument['type'] }) {
+  const common = { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true }
+  if (type === 'repository')
+    return (
+      <svg {...common}>
+        <path d="M2.5 7.2 8 2.8l5.5 4.4V13a.5.5 0 0 1-.5.5H9.5V10h-3v3.5H3a.5.5 0 0 1-.5-.5z" />
+      </svg>
+    )
+  if (type === 'settings')
+    return (
+      <svg {...common}>
+        <circle cx="8" cy="8" r="2.2" />
+        <path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7 3.6 3.6" />
+      </svg>
+    )
+  if (type === 'measurementManager')
+    return (
+      <svg {...common}>
+        <rect x="1.5" y="5.5" width="13" height="5" rx="1" />
+        <path d="M4 5.5v2M6.5 5.5v1.4M9 5.5v2M11.5 5.5v1.4" />
+      </svg>
+    )
+  return (
+    <svg {...common}>
+      <path d="M4 2.5h5.5l2.5 2.5v8.5H4z" />
+      <path d="M6 8.5h4M6 11h3" />
+    </svg>
+  )
+}
+
+function Tab({ doc, isActive, unsaved, onSelect, onClose }: {
   doc: OpenDocument
   isActive: boolean
+  unsaved: boolean
   onSelect: () => void
   onClose: () => void
 }) {
   const canClose = doc.id !== 'repository' && doc.id !== 'settings'
-  const typeLabel = DOC_TYPE_LABELS[doc.type] ?? doc.type
+  // Skip the type suffix when the name already says it ("Make a shape").
+  const typeLabel = doc.type === 'generator' && doc.name.startsWith('Make a shape') ? undefined : DOC_TYPE_LABELS[doc.type]
 
   return (
     <div
       role="tab"
       tabIndex={0}
       aria-selected={isActive}
-      title={`${doc.name} (${typeLabel})`}
-      className="flex items-center rounded-t-[var(--panel-radius)] cursor-pointer border border-b-0 min-w-0 max-w-[200px] focus-outline"
+      title={typeLabel ? `${doc.name} (${typeLabel})` : doc.name}
+      className="flex items-center rounded-t-[var(--panel-radius)] cursor-pointer min-w-0 max-w-[220px] focus-outline"
       style={{
         gap: 'var(--space-2)',
         height: 'var(--space-7)',
         paddingLeft: 'var(--space-3)',
         paddingRight: 'var(--space-3)',
         background: isActive ? 'var(--color-panel)' : 'transparent',
-        borderColor: isActive ? 'var(--color-border-subtle)' : 'transparent',
+        borderTop: `var(--border-width) solid ${isActive ? 'var(--color-border-subtle)' : 'transparent'}`,
+        borderLeft: `var(--border-width) solid ${isActive ? 'var(--color-border-subtle)' : 'transparent'}`,
+        borderRight: `var(--border-width) solid ${isActive ? 'var(--color-border-subtle)' : 'transparent'}`,
         borderBottom: isActive ? '2px solid var(--color-accent)' : '2px solid transparent',
-        borderWidth: 'var(--border-width)',
         color: isActive ? 'var(--color-text)' : 'var(--color-text-muted)',
       }}
       onClick={onSelect}
@@ -54,15 +84,23 @@ function Tab({ doc, isActive, onSelect, onClose }: {
         }
       }}
     >
-      <img
-        src="/patternsoft_icon_v5.svg"
-        alt=""
-        className="w-4 h-4 shrink-0 opacity-70"
-      />
-      <span className="text-small truncate flex-1 min-w-0">{doc.name}</span>
-      <span className="text-xs shrink-0 opacity-70" style={{ color: 'inherit' }} aria-hidden>
-        {typeLabel}
+      <span className="shrink-0 inline-flex" style={{ color: isActive ? 'var(--color-accent)' : 'inherit' }}>
+        <TabIcon type={doc.type} />
       </span>
+      <span className="text-small truncate flex-1 min-w-0">{doc.name}</span>
+      {unsaved && (
+        <span
+          className="shrink-0 rounded-full"
+          style={{ width: 7, height: 7, background: 'var(--color-accent)' }}
+          title="Not saved yet"
+          aria-label="not saved yet"
+        />
+      )}
+      {typeLabel && (
+        <span className="text-xs shrink-0 opacity-70" style={{ color: 'inherit' }} aria-hidden>
+          {typeLabel}
+        </span>
+      )}
       {canClose && (
         <button
           type="button"
@@ -81,16 +119,20 @@ function Tab({ doc, isActive, onSelect, onClose }: {
   )
 }
 
+function isPatternTab(doc: OpenDocument): boolean {
+  return doc.type === 'visual' || doc.type === 'formula' || doc.type === 'layout' || doc.type === 'generator'
+}
+
 export function DocumentTabs() {
   const { documents, activeId, setActiveDocument, closeDocument } = useAppLayout()
   const { dirty, requestSave } = useSave()
   const [pendingCloseId, setPendingCloseId] = useState<string | null>(null)
 
   const handleRequestClose = (id: string) => {
-    // Dirty is only tracked for the currently active document (SaveContext resets it on
-    // active-document change) — closing a different, background tab can't be checked here,
-    // so only the active tab's close is guarded.
-    if (id === activeId && dirty) {
+    // The active tab's state is live (SaveContext); a background tab carries its own flag. Show
+    // a background tab first so "Save and close" saves the right pattern.
+    if (id === activeId ? dirty : documents.find((d) => d.id === id)?.dirty) {
+      if (id !== activeId) setActiveDocument(id)
       setPendingCloseId(id)
       return
     }
@@ -115,6 +157,7 @@ export function DocumentTabs() {
           key={doc.id}
           doc={doc}
           isActive={doc.id === activeId}
+          unsaved={doc.id === activeId ? dirty && isPatternTab(doc) : Boolean(doc.dirty)}
           onSelect={() => setActiveDocument(doc.id)}
           onClose={() => handleRequestClose(doc.id)}
         />
