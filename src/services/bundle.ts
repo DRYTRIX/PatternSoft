@@ -1,9 +1,11 @@
-import JSZip from 'jszip'
+// jszip is loaded on first use: most sessions never make or open a bundle.
+const loadZip = async () => (await import('jszip')).default
 import type { PatternRecord } from './repository'
 import type { BodyProfile } from './blocks/bodyMeasurements'
+import { safeFileStem } from '../utils/fileName'
 
 export async function exportPatternBundle(record: PatternRecord): Promise<Uint8Array> {
-  const zip = new JSZip()
+  const zip = new (await loadZip())()
   zip.file('record.json', JSON.stringify(record, null, 2))
   zip.file('project.patternsoft.json', JSON.stringify({ version: 1 as const, record }, null, 2))
   zip.file(
@@ -19,7 +21,7 @@ export async function exportPatternBundle(record: PatternRecord): Promise<Uint8A
  * full backup for `readBackup`.
  */
 export async function exportBulkPatterns(records: PatternRecord[], profiles: BodyProfile[] = []): Promise<Uint8Array> {
-  const zip = new JSZip()
+  const zip = new (await loadZip())()
   zip.file(
     'backup.json',
     JSON.stringify({ version: 1 as const, format: 'patternsoft-backup', patterns: records.length, people: profiles.length, createdAt: new Date().toISOString() }, null, 2)
@@ -27,7 +29,7 @@ export async function exportBulkPatterns(records: PatternRecord[], profiles: Bod
   if (profiles.length) zip.file('measurements.json', JSON.stringify({ version: 1 as const, profiles }, null, 2))
   const usedNames = new Set<string>()
   for (const record of records) {
-    let base = (record.name || record.id).replace(/[<>:"/\\|?*]/g, '_').trim().slice(0, 60) || 'pattern'
+    let base = safeFileStem(record.name || record.id, 'pattern', 60)
     while (usedNames.has(base)) {
       base = `${base}-${record.id.slice(-6)}`
     }
@@ -39,7 +41,7 @@ export async function exportBulkPatterns(records: PatternRecord[], profiles: Bod
 }
 
 export async function importPatternBundle(bytes: Uint8Array): Promise<PatternRecord> {
-  const zip = await JSZip.loadAsync(bytes)
+  const zip = await (await loadZip()).loadAsync(bytes)
   const project = zip.file('project.patternsoft.json')
   const recordFile = zip.file('record.json')
 
@@ -70,14 +72,14 @@ export interface BackupContents {
 
 /** Whether the zip is a full backup (several patterns, maybe measurements) rather than one pattern. */
 export async function isBackup(bytes: Uint8Array): Promise<boolean> {
-  const zip = await JSZip.loadAsync(bytes)
+  const zip = await (await loadZip()).loadAsync(bytes)
   if (zip.file('backup.json')) return true
   return !zip.file('project.patternsoft.json') && !zip.file('record.json') && zip.file(/\.patternsoft\.json$/).length > 0
 }
 
 /** Reads a backup made by `exportBulkPatterns` (older backups without measurements work too). */
 export async function readBackup(bytes: Uint8Array): Promise<BackupContents> {
-  const zip = await JSZip.loadAsync(bytes)
+  const zip = await (await loadZip()).loadAsync(bytes)
   const records: PatternRecord[] = []
   for (const f of zip.file(/\.patternsoft\.json$/)) {
     try {

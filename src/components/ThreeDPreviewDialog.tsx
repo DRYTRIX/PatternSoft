@@ -5,6 +5,7 @@ import earcut from 'earcut'
 import type { PatternPiece, Seam } from '../types/visual'
 import { isTauri, writeProjectFile } from '../services/repository'
 import { markUsed } from '../services/census'
+import { safeFileStem } from '../utils/fileName'
 
 type V3 = { x: number; y: number; z: number }
 
@@ -20,10 +21,6 @@ type PieceSim = {
 
 type SeamConstraint = { a: { pieceIdx: number; v0: number; v1: number }; b: { pieceIdx: number; v0: number; v1: number } }
 
-function safeFilename(name: string): string {
-  const base = (name || 'pattern').trim() || 'pattern'
-  return base.replace(/[<>:"/\\\\|?*\\u0000-\\u001F]/g, '_').slice(0, 80) || 'pattern'
-}
 
 function idx3(i: number) {
   return i * 3
@@ -255,7 +252,7 @@ export function ThreeDPreviewDialog({
     setError(null)
     try {
       const content = addObjFromPieces(simPieces.sims)
-      const filename = `${safeFilename(title)}.3d-preview.obj`
+      const filename = `${safeFileStem(title)}.3d-preview.obj`
       if (isTauri()) {
         const { save } = await import('@tauri-apps/plugin-dialog')
         const path = await save({

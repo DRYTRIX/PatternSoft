@@ -12,6 +12,8 @@
  * reach the census host). The browser build never does.
  */
 
+import { listPatterns } from './repository'
+
 export const CENSUS_APP = 'patternsoft'
 export const CENSUS_SCHEMA_VERSION = 3
 const STORAGE_KEY = 'patternsoft-census:v1'
@@ -244,10 +246,7 @@ const tauriTransport: CensusTransport = {
     const { invoke } = await import('@tauri-apps/api/core')
     return invoke<number>('ps_census_send', { body })
   },
-  patternCount: async () => {
-    const { listPatterns } = await import('./repository')
-    return (await listPatterns()).length
-  },
+  patternCount: async () => (await listPatterns()).length,
 }
 
 async function post(transport: CensusTransport, payload: CensusPayload): Promise<boolean> {

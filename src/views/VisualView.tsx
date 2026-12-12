@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect, useMemo } from 'react'
+import { useRef, useState, useCallback, useEffect, useMemo, lazy, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import type {
   PatternPiece,
@@ -90,7 +90,6 @@ import { visualThumbnailDataUrl } from '../services/thumbnail'
 import { defaultProjectPathForRecord } from '../services/workspace'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
-import { ThreeDPreviewDialog } from '../components/ThreeDPreviewDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DialogShell } from '../components/DialogShell'
 import { LayoutView } from './LayoutView'
@@ -130,7 +129,6 @@ import {
   parseGradeRuleLibrary,
   serializeGradeRules,
 } from '../services/gradingRules'
-import { pdfFirstPageToDataUrl } from '../services/pdfToImage'
 import { dartWedge, notchPath, notchLine } from '../services/pieceRendering'
 import { HeadsUpInput } from '../components/HeadsUpInput'
 import { LengthInput } from '../ui/LengthInput'
@@ -153,6 +151,9 @@ import { VersionHistoryPanel } from '../components/VersionHistory'
 import { ToolButton } from '../components/AppShell/ToolButton'
 import type { ReactElement } from 'react'
 import { markUsed } from '../services/census'
+
+// three.js is only needed once the 3D preview opens, so it loads then.
+const ThreeDPreviewDialog = lazy(() => import('../components/ThreeDPreviewDialog').then((m) => ({ default: m.ThreeDPreviewDialog })))
 
 function eventToPatternCoords(
   e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>
@@ -1373,15 +1374,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
+    // flipActivePiece and setPointCurve are declared further down (so can't be listed here);
+    // everything they depend on is already in this list, so the handler never sees stale ones.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     grading,
     isEditingBase,
+    isPieceVisible,
     openedPattern?.name,
     piece,
     pieces,
     pushSnapshot,
+    selectedNotchId,
     selectedPointId,
     selectedPointIds,
+    setActiveTool,
     setMessage,
     setPiece,
     undoRedo,
@@ -1501,6 +1508,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         canvasBackground.yMm + canvasBackground.heightMm
       ),
     }
+    // Deliberately keyed on the four edges, not the pieceBounds object (a new one every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     canvasBackground,
     pieceBounds.minX,
@@ -1576,7 +1585,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         })}
       </defs>
     )
-  }, [gradedPieces])
+  }, [gradedPieces, isPieceVisible, pieces])
 
   const selectionBounds = useMemo(() => {
     if (!gradedPiece || gradedPiece.points.length === 0) return null
@@ -1854,16 +1863,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         }),
       }))
     },
-    [
-      grading,
-      isEditingBase,
-      piece.points,
-      pieces,
-      pushSnapshot,
-      selectedPointId,
-      selectedPointIds,
-      setPiece,
-    ]
+    [grading, isEditingBase, pieces, pushSnapshot, selectedPointId, selectedPointIds, setPiece]
   )
 
   const handleCanvasKeyDown = useCallback(
@@ -2857,38 +2857,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setSelectedNotchId(null)
       setMarquee(null)
     },
-    [
-      activePieceIndex,
-      gradedPiece,
-      gradedPieces,
-      isPieceVisible,
-      settings.units,
-      activeTool,
-      addPoint,
-      annotations,
-      convertSegmentToCurve,
-      dartRotatePivotId,
-      dartRotateStep,
-      gradedPiece.closed,
-      gradedPiece.notches,
-      gradedPiece.points,
-      grading,
-      isEditingBase,
-      layers,
-      piece,
-      pieces,
-      pushSnapshot,
-      pushSnapshotInternal,
-      seams,
-      selectedDartId,
-      selectionFilter,
-      selectedPointId,
-      selectedPointIds,
-      setAnnotations,
-      setMessage,
-      setPiece,
-      setPointCurve,
-    ]
+    [dartRotateStep, selectedDartId, activeTool, gradedPiece, isEditingBase, piece.points, piece.closed, piece.grainLineLocked, selectedSegment, selectedPointId, dartRotatePivotId, setMessage, pushSnapshot, pieces, grading, setPiece, gradedPieces, activePieceIndex, isPieceVisible, measureChainMode, snapToGrid, measureLine, snapRadiusMm, measureChainIds, settings.units, snapGrid, pushSnapshotInternal, layers, annotations, seams, setAnnotations, setActiveTool, constrainedRefPoint, compassState, selectionFilter.notches, selectionFilter.vertices, selectionFilter.segments, selectedPointIds, setPointCurve, convertSegmentToCurve, addPoint]
   )
 
   const handleSvgPointerMove = useCallback(
@@ -3175,25 +3144,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
       movePoint(selectedPointId, x, y)
     },
-    [
-      dragging,
-      draggingHandle,
-      isEditingBase,
-      lineDraft,
-      marquee,
-      measureLine,
-      movePoint,
-      piece.points,
-      pieces,
-      rectangleDraft,
-      selectedPointId,
-      setPiece,
-      setPointCurve,
-      snapGrid,
-      snapRadiusMm,
-      snapToGrid,
-      snapToPoints,
-    ]
+    [activeTool, dragging, draggingHandle, gradedPiece.closed, gradedPiece.notches, gradedPiece.points, grainlineDraft, isEditingBase, lineDraft, marquee, measureLine, movePoint, piece.points, pieces, rectangleDraft, selectedPointId, selectionFilter.notches, selectionFilter.segments, selectionFilter.vertices, setPiece, setPointCurve, snapGrid, snapRadiusMm, snapToGrid, snapToPoints]
   )
 
   const handleSvgPointerUp = useCallback(() => {
@@ -5756,6 +5707,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   if (isPdf) {
                     try {
                       const arrayBuffer = await file.arrayBuffer()
+                      const { pdfFirstPageToDataUrl } = await import('../services/pdfToImage')
                       const dataUrl = await pdfFirstPageToDataUrl(arrayBuffer)
                       const img = new Image()
                       img.onload = () => {
@@ -7548,13 +7500,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           setMessage(message, 4000)
         }}
       />
-      <ThreeDPreviewDialog
-        open={preview3dOpen}
-        onClose={() => setPreview3dOpen(false)}
-        title={openedPattern?.name ?? 'Pattern'}
-        pieces={preview3dPieces}
-        seams={seams}
-      />
+      {preview3dOpen && (
+        <Suspense fallback={null}>
+          <ThreeDPreviewDialog
+            open
+            onClose={() => setPreview3dOpen(false)}
+            title={openedPattern?.name ?? 'Pattern'}
+            pieces={preview3dPieces}
+            seams={seams}
+          />
+        </Suspense>
+      )}
       <DialogShell
         open={historyDrawerOpen}
         onClose={() => setHistoryDrawerOpen(false)}

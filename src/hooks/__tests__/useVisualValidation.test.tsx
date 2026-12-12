@@ -50,7 +50,7 @@ function OpenSavedDocument({ children }: { children: React.ReactNode }) {
         visual: { pieces: [INVALID_PIECE], grading: EMPTY_GRADING },
       },
     })
-  }, [])
+  }, [openDocument])
   return <>{children}</>
 }
 
@@ -74,7 +74,7 @@ function PublishLiveState({ children }: { children: React.ReactNode }) {
       togglePieceVisible: () => {},
     })
     return () => setActions(null)
-  }, [])
+  }, [setActions])
   return <>{children}</>
 }
 

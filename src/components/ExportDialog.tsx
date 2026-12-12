@@ -2,17 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { LengthInput } from '../ui/LengthInput'
 import { Button } from '../ui/Button'
 import type { GradingTable, PatternPiece } from '../types/visual'
-import { exportPdfFromPieces, exportGradedPdfFromPieces, type PaperSize } from '../services/export/pdf'
+import type { PaperSize } from '../services/export/pdf'
 import { isTauri, writeProjectFile } from '../services/repository'
 import { tauriWriteBinaryFile } from '../services/tauriBinary'
 import { exportSvgFromPieces } from '../services/export/svg'
 import { exportDxfFromPieces } from '../services/export/dxf'
 import { exportHpglFromPieces } from '../services/export/hpgl'
 import { buildTechPackData } from '../services/export/specSheet'
-import { exportTechPackPdf } from '../services/export/techPackPdf'
 import { exportPngFromPieces } from '../services/export/png'
 import { exportEpsFromPieces } from '../services/export/ps'
-import { exportObjFromPieces } from '../services/export/obj'
 import { DEFAULT_EXPORT_PRINT_OPTIONS } from '../services/exportPrintOptions'
 import { getExportPresets, saveExportPreset, type ExportPresetData, type ExportPresetRecord } from '../services/exportPresets'
 import { validateForProduction } from '../services/validation'
@@ -23,6 +21,7 @@ import { PromptDialog } from './PromptDialog'
 import { DialogShell } from './DialogShell'
 import { mmToUnit, unitToMm } from '../utils/units'
 import { markUsed } from '../services/census'
+import { safeFileStem } from '../utils/fileName'
 
 type ExportFormat = 'pdf' | 'pdf-graded' | 'svg' | 'dxf' | 'dxf-clo3d' | 'png' | 'eps' | 'obj' | 'hpgl' | 'techpack'
 
@@ -183,7 +182,7 @@ export function ExportDialog({
     if (busy) return false
     if (blockExport) return false
     return pieces.some((p) => (p.points?.length ?? 0) > 0)
-  }, [busy, blockExport, format, pieces])
+  }, [busy, blockExport, pieces])
 
   if (!open) return null
 
@@ -192,7 +191,7 @@ export function ExportDialog({
     setBusy(true)
     try {
       const filenameBase = (title || 'pattern').trim() || 'pattern'
-      const safe = filenameBase.replace(/[<>:"/\\\\|?*\\u0000-\\u001F]/g, '_').slice(0, 80) || 'pattern'
+      const safe = safeFileStem(filenameBase)
       const ext =
         format === 'pdf' || format === 'pdf-graded' || format === 'techpack' ? 'pdf'
           : format === 'svg' ? 'svg'
@@ -212,6 +211,7 @@ export function ExportDialog({
 
       if (format === 'pdf-graded' && grading) {
         const piecesToGrade = (basePieces ?? pieces).filter((p) => (p.points?.length ?? 0) > 0)
+        const { exportGradedPdfFromPieces } = await import('../services/export/pdf')
         const bytes = await exportGradedPdfFromPieces({
           title,
           pieces: piecesToGrade,
@@ -246,6 +246,7 @@ export function ExportDialog({
       } else if (format === 'techpack') {
         const g = grading ?? SINGLE_SIZE_GRADING
         const data = buildTechPackData(pieces, g, title)
+        const { exportTechPackPdf } = await import('../services/export/techPackPdf')
         const bytes = await exportTechPackPdf({ data, pieces, notes: patternNotes })
         if (isTauri()) {
           const dialog = await import('@tauri-apps/plugin-dialog')
@@ -270,6 +271,7 @@ export function ExportDialog({
           techPackPage && (techPackMaterials.trim() || techPackCutList.trim())
             ? { materials: techPackMaterials.trim() || undefined, cutList: techPackCutList.trim() || undefined }
             : undefined
+        const { exportPdfFromPieces } = await import('../services/export/pdf')
         const bytes = await exportPdfFromPieces({
           title,
           pieces,
@@ -429,6 +431,7 @@ export function ExportDialog({
             URL.revokeObjectURL(url)
           }
         } else {
+          const { exportObjFromPieces } = await import('../services/export/obj')
           const obj = exportObjFromPieces({ title, pieces })
           const dialog = isTauri() ? await import('@tauri-apps/plugin-dialog') : null
           if (isTauri()) {

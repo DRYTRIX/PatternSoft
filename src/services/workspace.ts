@@ -1,20 +1,6 @@
 import type { PatternRecord } from './repository'
 import { isTauri } from './repository'
-
-function sanitizeFileStem(input: string): string {
-  const raw = (input ?? '').trim()
-  if (!raw) return 'pattern'
-  // Keep filename friendly across Windows/macOS/Linux.
-  const invalid = new Set(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
-  let out = ''
-  for (const ch of raw) {
-    const code = ch.codePointAt(0) ?? 0
-    if (code < 32 || invalid.has(ch)) out += '_'
-    else out += ch
-  }
-  out = out.replace(/\s+/g, ' ').trim()
-  return (out.slice(0, 80) || 'pattern')
-}
+import { safeFileStem } from '../utils/fileName'
 
 export async function defaultProjectPathForRecord(opts: {
   workspaceDir: string | null | undefined
@@ -24,7 +10,7 @@ export async function defaultProjectPathForRecord(opts: {
   if (!ws) return null
   if (!isTauri()) return null
 
-  const stem = sanitizeFileStem(opts.record.name || opts.record.id)
+  const stem = safeFileStem(opts.record.name || opts.record.id)
   const filename = `${stem}__${opts.record.id}.patternsoft.json`
   const subdir = opts.record.type === 'visual' ? 'visual' : 'formula'
 
