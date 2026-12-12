@@ -63,10 +63,19 @@ function setCargoTomlPackageVersion(cargoTomlText, version) {
   return lines.join(newline);
 }
 
+// Cargo.lock records the app's own version too; keep it in step so builds don't rewrite it.
+function setCargoLockPackageVersion(cargoLockText, version) {
+  return cargoLockText.replace(
+    /(\[\[package\]\]\r?\nname = "patternsoft"\r?\nversion = )"[^"]*"/,
+    `$1"${version}"`
+  );
+}
+
 const paths = {
   packageJson: path.join(repoRoot, "package.json"),
   tauriConf: path.join(repoRoot, "src-tauri", "tauri.conf.json"),
   cargoToml: path.join(repoRoot, "src-tauri", "Cargo.toml"),
+  cargoLock: path.join(repoRoot, "src-tauri", "Cargo.lock"),
 };
 
 const packageJsonText = await readText(paths.packageJson);
@@ -78,12 +87,16 @@ const cargoTomlText = await readText(paths.cargoToml);
 const nextTauriConfText = setTauriConfigVersion(tauriConfText, version);
 const nextCargoTomlText = setCargoTomlPackageVersion(cargoTomlText, version);
 
-const [tauriChanged, cargoChanged] = await Promise.all([
+const cargoLockText = await readText(paths.cargoLock);
+const nextCargoLockText = setCargoLockPackageVersion(cargoLockText, version);
+
+const [tauriChanged, cargoChanged, lockChanged] = await Promise.all([
   writeTextIfChanged(paths.tauriConf, nextTauriConfText),
   writeTextIfChanged(paths.cargoToml, nextCargoTomlText),
+  writeTextIfChanged(paths.cargoLock, nextCargoLockText),
 ]);
 
-if (tauriChanged || cargoChanged) {
+if (tauriChanged || cargoChanged || lockChanged) {
   // eslint-disable-next-line no-console
   console.log(`Synced app version to ${version}`);
 }
