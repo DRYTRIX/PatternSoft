@@ -1,0 +1,166 @@
+/**
+ * Personal body measurements used to draft blocks (skirt, bodice, sleeve) that fit one
+ * specific person — the core workflow for someone sewing for themselves. All values in mm;
+ * the UI converts to/from the user's display unit.
+ *
+ * Persisted to localStorage (one profile per "person", e.g. "Me", "Mum") rather than the
+ * Measurement Manager's formula tables: these are plain body measurements a sewist takes
+ * with a tape measure, and the block wizard needs them instantly with no async store.
+ */
+
+export type BodyMeasurementKey =
+  | 'bust'
+  | 'highBust'
+  | 'waist'
+  | 'hip'
+  | 'waistToHip'
+  | 'skirtLength'
+  | 'napeToWaist'
+  | 'shoulder'
+  | 'neck'
+  | 'upperArm'
+  | 'wrist'
+  | 'armLength'
+
+export type BodyMeasurements = Record<BodyMeasurementKey, number>
+
+export interface BodyMeasurementInfo {
+  key: BodyMeasurementKey
+  label: string
+  /** One-line "how to measure" hint, written for someone holding a tape measure. */
+  howTo: string
+  /** Plausible range in mm, used for gentle warnings (not hard validation). */
+  minMm: number
+  maxMm: number
+  group: 'Around the body' | 'Lengths' | 'Arms & shoulders'
+}
+
+export const BODY_MEASUREMENTS: BodyMeasurementInfo[] = [
+  { key: 'bust', label: 'Bust', howTo: 'Around the fullest part of the bust, tape level across the back.', minMm: 600, maxMm: 1700, group: 'Around the body' },
+  { key: 'highBust', label: 'High bust', howTo: 'Around the chest under the arms, above the bust, tape high across the back.', minMm: 600, maxMm: 1600, group: 'Around the body' },
+  { key: 'waist', label: 'Waist', howTo: 'Around your natural waist — the narrowest part, where you bend sideways.', minMm: 450, maxMm: 1600, group: 'Around the body' },
+  { key: 'hip', label: 'Hip', howTo: 'Around the fullest part of the hips and seat, feet together.', minMm: 650, maxMm: 1800, group: 'Around the body' },
+  { key: 'neck', label: 'Neck', howTo: 'Around the base of the neck, over the collarbone notch.', minMm: 280, maxMm: 550, group: 'Around the body' },
+  { key: 'waistToHip', label: 'Waist to hip', howTo: 'At the side, from the waist down to the fullest part of the hip.', minMm: 120, maxMm: 320, group: 'Lengths' },
+  { key: 'skirtLength', label: 'Skirt length', howTo: 'At the side, from the waist down to where you want the hem.', minMm: 250, maxMm: 1200, group: 'Lengths' },
+  { key: 'napeToWaist', label: 'Back waist length', howTo: 'Down the spine, from the bone at the base of the neck to the waist.', minMm: 320, maxMm: 520, group: 'Lengths' },
+  { key: 'shoulder', label: 'Shoulder', howTo: 'From the base of the neck to the shoulder bone, along the top of one shoulder.', minMm: 90, maxMm: 180, group: 'Arms & shoulders' },
+  { key: 'upperArm', label: 'Upper arm', howTo: 'Around the fullest part of the upper arm, arm relaxed.', minMm: 200, maxMm: 500, group: 'Arms & shoulders' },
+  { key: 'wrist', label: 'Wrist', howTo: 'Around the wrist bone.', minMm: 120, maxMm: 250, group: 'Arms & shoulders' },
+  { key: 'armLength', label: 'Arm length', howTo: 'From the shoulder bone, over a slightly bent elbow, to the wrist bone.', minMm: 450, maxMm: 720, group: 'Arms & shoulders' },
+]
+
+export const BODY_MEASUREMENT_INFO: Record<BodyMeasurementKey, BodyMeasurementInfo> = Object.fromEntries(
+  BODY_MEASUREMENTS.map((m) => [m.key, m])
+) as Record<BodyMeasurementKey, BodyMeasurementInfo>
+
+/** Standard-size starting points (EU 36–46 / UK 8–18), so nobody faces a blank form. */
+export const STANDARD_SIZES: { id: string; label: string; m: BodyMeasurements }[] = [
+  { id: '36', label: 'EU 36 · UK 8', m: { bust: 840, highBust: 790, waist: 660, hip: 900, waistToHip: 200, skirtLength: 600, napeToWaist: 400, shoulder: 118, neck: 350, upperArm: 260, wrist: 150, armLength: 580 } },
+  { id: '38', label: 'EU 38 · UK 10', m: { bust: 880, highBust: 830, waist: 700, hip: 940, waistToHip: 203, skirtLength: 600, napeToWaist: 405, shoulder: 120, neck: 360, upperArm: 272, wrist: 155, armLength: 585 } },
+  { id: '40', label: 'EU 40 · UK 12', m: { bust: 920, highBust: 870, waist: 740, hip: 980, waistToHip: 206, skirtLength: 600, napeToWaist: 410, shoulder: 122, neck: 370, upperArm: 284, wrist: 160, armLength: 590 } },
+  { id: '42', label: 'EU 42 · UK 14', m: { bust: 960, highBust: 910, waist: 780, hip: 1020, waistToHip: 209, skirtLength: 600, napeToWaist: 415, shoulder: 124, neck: 380, upperArm: 296, wrist: 165, armLength: 595 } },
+  { id: '44', label: 'EU 44 · UK 16', m: { bust: 1000, highBust: 950, waist: 820, hip: 1060, waistToHip: 212, skirtLength: 600, napeToWaist: 420, shoulder: 126, neck: 390, upperArm: 308, wrist: 170, armLength: 600 } },
+  { id: '46', label: 'EU 46 · UK 18', m: { bust: 1060, highBust: 1010, waist: 880, hip: 1120, waistToHip: 215, skirtLength: 600, napeToWaist: 425, shoulder: 128, neck: 400, upperArm: 324, wrist: 175, armLength: 600 } },
+]
+
+export const DEFAULT_BODY_MEASUREMENTS: BodyMeasurements = { ...STANDARD_SIZES[2].m }
+
+/** Bust minus high bust that standard patterns (and these blocks) assume: a B cup. */
+export const STANDARD_CUP_DIFF_MM = 50
+
+/** Profiles saved before high bust was asked for: assume the standard (B-cup) difference. */
+function withHighBust(m: BodyMeasurements, saved: Partial<BodyMeasurements>): BodyMeasurements {
+  return saved.highBust ? m : { ...m, highBust: m.bust - STANDARD_CUP_DIFF_MM }
+}
+
+/**
+ * Cup size in sewing terms (bust minus high bust, 1 inch per cup: A = 1", B = 2", C = 3", ...).
+ * Pattern blocks are drafted for B; a bigger difference gets a full bust adjustment.
+ */
+export function cupFromMeasurements(m: Pick<BodyMeasurements, 'bust' | 'highBust'>): { cup: string; diffMm: number } {
+  const diffMm = m.bust - m.highBust
+  const steps = Math.round(diffMm / 25.4)
+  const cups = ['AA', 'A', 'B', 'C', 'D', 'DD', 'E', 'F', 'G', 'H']
+  return { cup: cups[Math.max(0, Math.min(cups.length - 1, steps))], diffMm }
+}
+
+/**
+ * Sets one measurement. High bust follows the bust while it is still at the standard
+ * difference (never measured), so a bigger bust alone doesn't read as a bigger cup.
+ */
+export function withMeasurement(m: BodyMeasurements, key: BodyMeasurementKey, mm: number): BodyMeasurements {
+  if (key === 'bust' && Math.abs(m.bust - m.highBust - STANDARD_CUP_DIFF_MM) < 0.5) {
+    return { ...m, bust: mm, highBust: mm - STANDARD_CUP_DIFF_MM }
+  }
+  return { ...m, [key]: mm }
+}
+
+export interface MeasurementWarning {
+  key: BodyMeasurementKey
+  message: string
+}
+
+/** Gentle plausibility checks — catches typos (e.g. cm typed into an mm field), never blocks. */
+export function checkBodyMeasurements(m: BodyMeasurements): MeasurementWarning[] {
+  const out: MeasurementWarning[] = []
+  for (const info of BODY_MEASUREMENTS) {
+    const v = m[info.key]
+    if (!Number.isFinite(v) || v <= 0) {
+      out.push({ key: info.key, message: `${info.label} is missing.` })
+    } else if (v < info.minMm || v > info.maxMm) {
+      out.push({ key: info.key, message: `${info.label} looks unusual — double-check the unit.` })
+    }
+  }
+  if (m.waist > m.hip + 150) out.push({ key: 'waist', message: 'Waist is much larger than hip — is that right?' })
+  if (m.highBust > m.bust + 20) out.push({ key: 'highBust', message: 'High bust is usually smaller than the full bust — check both.' })
+  return out
+}
+
+// --- Persistence -----------------------------------------------------------------------
+
+export interface BodyProfile {
+  id: string
+  name: string
+  measurements: BodyMeasurements
+  updatedAt: string
+}
+
+const STORAGE_KEY = 'patternsoft-body-profiles:v1'
+/** Fired on window after profiles are saved, so views showing them can refresh. */
+export const BODY_PROFILES_CHANGED_EVENT = 'patternsoft-body-profiles-changed'
+
+export function loadBodyProfiles(): BodyProfile[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as BodyProfile[]
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((p) => p && typeof p.id === 'string' && p.measurements)
+      .map((p) => ({ ...p, measurements: withHighBust({ ...DEFAULT_BODY_MEASUREMENTS, ...p.measurements }, p.measurements) }))
+  } catch {
+    return []
+  }
+}
+
+export function saveBodyProfiles(profiles: BodyProfile[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles))
+    window.dispatchEvent(new Event(BODY_PROFILES_CHANGED_EVENT))
+  } catch {
+    // storage full / unavailable — measurements still work for this session
+  }
+}
+
+export function upsertBodyProfile(profile: BodyProfile): BodyProfile[] {
+  const list = loadBodyProfiles()
+  const idx = list.findIndex((p) => p.id === profile.id)
+  const next = idx >= 0 ? list.map((p, i) => (i === idx ? profile : p)) : [...list, profile]
+  saveBodyProfiles(next)
+  return next
+}
+
+export function createBodyProfileId(): string {
+  return `body-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+}

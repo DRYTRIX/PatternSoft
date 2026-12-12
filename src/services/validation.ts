@@ -3,6 +3,7 @@
  * invalid grade rules, self-intersections, duplicate piece names, zero-length segments,
  * seam allowance collapse/invert.
  */
+import { seamMatches, sleeveCapFit } from './fit/seamFit'
 import type { GradingTable, PatternPiece } from '../types/visual'
 import {
   checkBoundarySelfIntersection,
@@ -28,6 +29,8 @@ export interface ValidationIssue {
   targetId?: string
   /** Optional: segment index for jump-to */
   segmentIndex?: number
+  /** Optional: one plain-language sentence on how to fix it. */
+  hint?: string
 }
 
 export interface ValidationResult {
@@ -62,7 +65,8 @@ function duplicateNotches(piece: PatternPiece): ValidationIssue[] {
       issues.push({
         code: 'duplicate_notches',
         severity: 'warning',
-        message: `Duplicate notches at same position (${ids.length} notches)`,
+        message: `"${piece.name}" has ${ids.length} notches on the same spot`,
+        hint: 'Click one of them and delete it — only one is needed.',
         pieceId: piece.id,
       })
     }
@@ -130,7 +134,8 @@ export function validateForProduction(
     issues.push({
       code: 'no_pieces',
       severity: 'error',
-      message: 'No pattern pieces.',
+      message: 'This pattern has no pieces yet.',
+      hint: 'Use Rectangle, Line or Add point to draw one, or start from your measurements.',
     })
     return { valid: issues.every((i) => i.severity !== 'error'), issues }
   }
@@ -147,7 +152,8 @@ export function validateForProduction(
       issues.push({
         code: 'duplicate_piece_names',
         severity: 'warning',
-        message: `Duplicate piece name (${ids.length} pieces).`,
+        message: `${ids.length} pieces share the same name`,
+        hint: 'Give each piece its own name so you can tell them apart once cut.',
       })
     }
   }
@@ -158,7 +164,8 @@ export function validateForProduction(
         issues.push({
           code: 'open_boundary',
           severity: 'error',
-          message: `Piece "${p.name}" has an open boundary (must be closed for production).`,
+          message: `"${p.name}" isn't closed`,
+          hint: 'Its outline needs to end where it started. With Line or Add point, click the first point again.',
           pieceId: p.id,
         })
       }
@@ -170,7 +177,8 @@ export function validateForProduction(
       issues.push({
         code: 'self_intersection',
         severity: 'error',
-        message: `Piece "${piece.name}" boundary self-intersects.`,
+        message: `"${piece.name}" crosses over itself`,
+        hint: 'Two edges of the outline cross. Drag a point back so the outline is a single loop.',
         pieceId: piece.id,
       })
     }
@@ -184,7 +192,8 @@ export function validateForProduction(
         issues.push({
           code: 'zero_length_segment',
           severity: 'error',
-          message: `Piece "${piece.name}" has a zero-length segment or duplicate points (segment ${segIdx + 1}).`,
+          message: `"${piece.name}" has two points on top of each other`,
+          hint: 'Select the point and use "Remove point", or drag it apart.',
           pieceId: piece.id,
           segmentIndex: segIdx,
           targetId: startPoint?.id,
@@ -203,21 +212,24 @@ export function validateForProduction(
           issues.push({
             code: 'seam_allowance_collapse',
             severity: 'error',
-            message: `Piece "${piece.name}" seam allowance offset is degenerate (too few points).`,
+            message: `"${piece.name}": seam allowance can't be drawn`,
+            hint: 'The piece is too small for its seam allowance. Make the allowance smaller.',
             pieceId: piece.id,
           })
         } else if (checkPolylineSelfIntersection(saPoly.pts, saPoly.closed)) {
           issues.push({
             code: 'seam_allowance_collapse',
             severity: 'error',
-            message: `Piece "${piece.name}" seam allowance outline self-intersects.`,
+            message: `"${piece.name}": seam allowance folds over itself`,
+            hint: 'Usually a sharp inward corner or tight curve. Smooth the curve or use a smaller allowance there.',
             pieceId: piece.id,
           })
         } else if (saPoly.closed && getPolygonAreaSigned(saPoly.pts) <= SEAM_ALLOWANCE_AREA_EPSILON_MM2) {
           issues.push({
             code: 'seam_allowance_collapse',
             severity: 'error',
-            message: `Piece "${piece.name}" seam allowance offset has collapsed or inverted.`,
+            message: `"${piece.name}": seam allowance is inside out`,
+            hint: 'The piece is too small for its seam allowance. Make the allowance smaller.',
             pieceId: piece.id,
           })
         }
@@ -228,7 +240,8 @@ export function validateForProduction(
       issues.push({
         code: 'missing_grainline',
         severity: 'warning',
-        message: `Piece "${piece.name}" has no grainline.`,
+        message: `"${piece.name}" has no grainline`,
+        hint: 'Add one with the Grainline tool, so you know which way to lay it on the fabric.',
         pieceId: piece.id,
       })
     }
@@ -245,13 +258,84 @@ export function validateForProduction(
         issues.push({
           code: 'self_intersection_after_grading',
           severity: 'error',
-          message: `Piece "${piece.name}" self-intersects after grading to size "${sizeName}".`,
+          message: `"${piece.name}" crosses over itself in size ${sizeName}`,
+          hint: 'A size step moves points too far. Check the size changes for this piece.',
           pieceId: piece.id,
         })
       }
     }
   }
 
+  issues.push(...checkSleeveCaps(pieces, grading))
+  issues.push(...checkSeamLengths(pieces, grading))
+
   const hasError = issues.some((i) => i.severity === 'error')
   return { valid: !hasError, issues }
+}
+
+/** Sleeve cap vs armhole, in every size: warns when the sleeve can't be set in nicely. */
+/** Seams that sew together (side seams, waist seam…) whose two sides differ in length. */
+function checkSeamLengths(pieces: PatternPiece[], grading: GradingTable): ValidationIssue[] {
+  const sizes = grading.sizes?.length ? grading.sizes : [grading.baseSize]
+  const bad = new Map<string, { sizes: string[]; diffMm: number; a: string; b: string }>()
+  for (const size of sizes) {
+    const sized = size === grading.baseSize ? pieces : pieces.map((p) => applyGradingToPiece(p, grading, size))
+    for (const m of seamMatches(sized)) {
+      if (m.status !== 'off') continue
+      const g = bad.get(m.seam) ?? { sizes: [], diffMm: m.diffMm, a: m.aPieces.join(' + '), b: m.bPieces.join(' + ') }
+      g.sizes.push(size)
+      bad.set(m.seam, g)
+    }
+  }
+  const out: ValidationIssue[] = []
+  for (const [seam, g] of bad) {
+    const longer = g.diffMm > 0 ? g.b : g.a
+    const shorter = g.diffMm > 0 ? g.a : g.b
+    const which = sizes.length > 1 ? ` (size ${g.sizes.join(', ')})` : ''
+    out.push({
+      code: 'seam_length_mismatch',
+      severity: 'warning',
+      message: `${seam}: ${longer} is ${Math.round(Math.abs(g.diffMm))} mm longer than ${shorter}${which}`,
+      hint: 'These edges are sewn together. Lengthen or shorten one side so they meet at the ends, darts closed.',
+      pieceId: pieces.find((p) => (p.name?.trim() || 'Piece') === longer.split(' + ')[0])?.id,
+    })
+  }
+  return out
+}
+
+function checkSleeveCaps(pieces: PatternPiece[], grading: GradingTable): ValidationIssue[] {
+  const out: ValidationIssue[] = []
+  const sizes = grading.sizes?.length ? grading.sizes : [grading.baseSize]
+  const bad: { size: string; easeMm: number; status: string }[] = []
+  let sleeve: PatternPiece | null = null
+  for (const size of sizes) {
+    const sized = size === grading.baseSize ? pieces : pieces.map((p) => applyGradingToPiece(p, grading, size))
+    const fit = sleeveCapFit(sized)
+    if (!fit) return out
+    sleeve = sleeve ?? pieces.find((p) => p.id === fit.sleeve.id) ?? null
+    if (fit.status === 'short' || fit.status === 'too-much') bad.push({ size, easeMm: fit.easeMm, status: fit.status })
+  }
+  if (!bad.length) return out
+  const short = bad.filter((b) => b.status === 'short')
+  const which = (list: typeof bad) => (sizes.length > 1 ? ` (size ${list.map((b) => b.size).join(', ')})` : '')
+  if (short.length) {
+    out.push({
+      code: 'sleeve_cap_short',
+      severity: 'warning',
+      message: `The sleeve cap is ${Math.round(-short[0].easeMm)} mm shorter than the armhole${which(short)}`,
+      hint: 'The sleeve won’t reach around the armhole. Make the cap taller, or raise the underarm on the bodice. 1–4 cm longer than the armhole is usual.',
+      pieceId: sleeve?.id,
+    })
+  }
+  const much = bad.filter((b) => b.status === 'too-much')
+  if (much.length) {
+    out.push({
+      code: 'sleeve_cap_too_full',
+      severity: 'warning',
+      message: `The sleeve cap is ${Math.round(much[0].easeMm)} mm longer than the armhole${which(much)}`,
+      hint: 'That is a lot to ease in: it will pucker. Lower the cap a little, or gather it on purpose for a puff sleeve. 1–4 cm is usual.',
+      pieceId: sleeve?.id,
+    })
+  }
+  return out
 }

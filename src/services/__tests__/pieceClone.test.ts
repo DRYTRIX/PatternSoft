@@ -53,3 +53,22 @@ describe('clonePieceWithNewIds', () => {
     expect(original.name).toBe('Test')
   })
 })
+
+describe('clonePieceWithNewIds: named edges', () => {
+  it('remaps named edges to the new point ids', () => {
+    const piece = {
+      id: 'p',
+      name: 'Sleeve',
+      closed: true,
+      notches: [],
+      points: [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'b', x: 10, y: 0 },
+        { id: 'c', x: 10, y: 10 },
+      ],
+      namedEdges: [{ kind: 'sleeve-cap' as const, fromPointId: 'a', toPointId: 'c' }],
+    }
+    const clone = clonePieceWithNewIds(piece)
+    expect(clone.namedEdges).toEqual([{ kind: 'sleeve-cap', fromPointId: clone.points[0].id, toPointId: clone.points[2].id }])
+  })
+})

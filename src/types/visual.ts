@@ -70,6 +70,20 @@ export interface SeamAllowance {
   cornerMode?: 'miter' | 'round' | 'bevel'
 }
 
+export type NamedEdgeKind = 'armhole' | 'sleeve-cap' | 'seam'
+
+export interface NamedEdge {
+  kind: NamedEdgeKind
+  fromPointId: string
+  toPointId: string
+  /** For kind 'seam': the seam's name ("Side seam"); edges with the same name are sewn together. */
+  seam?: string
+  /** For kind 'seam': which side of the seam this edge is on. Side a is sewn to side b. */
+  side?: 'a' | 'b'
+  /** Side b may be a little longer and eased in (a back shoulder), rather than matching exactly. */
+  eased?: boolean
+}
+
 export interface PatternPiece {
   id: string
   name: string
@@ -99,6 +113,16 @@ export interface PatternPiece {
   labelSize?: string
   /** Cut count for export (e.g. 2 = "Cut 2"). */
   cutCount?: number
+  /** Cut with one edge on the fabric fold (labels read "Cut 1 on fold"). */
+  cutOnFold?: boolean
+  /**
+   * Named stretches of the outline (e.g. the armhole), from one point to another going forward
+   * along the outline. Point ids survive adding points in between, so lengths stay checkable
+   * after edits — used to check that seams sewn together still fit (sleeve cap vs armhole).
+   */
+  namedEdges?: NamedEdge[]
+  /** Set when the piece was drafted from measurements: which block piece it is, so more sizes can be drafted. */
+  draftRef?: { blockId: string; index: number }
   group?: string
   layerId?: string
   appearance?: {
@@ -183,6 +207,19 @@ export interface GradingTable {
    * conventionally stays constant across sizes.
    */
   seamAllowanceBindings?: Record<string, string[]>
+  /**
+   * For patterns drafted from measurements: the block, its options and the body measurements
+   * behind each size. "Add sizes" re-drafts the block per size and stores the differences as
+   * `deltas`, so hand adjustments to the base size carry over to every size.
+   */
+  draftSource?: DraftSource
+}
+
+export interface DraftSource {
+  blockId: string
+  options: { seamMm: number; hemMm: number; skirtLengthMm?: number }
+  /** Body measurements (mm) per size name. */
+  measurementsBySize: Record<string, Record<string, number>>
 }
 
 /** Canvas background image (picture or PDF rendered to image). Position and size in mm. */

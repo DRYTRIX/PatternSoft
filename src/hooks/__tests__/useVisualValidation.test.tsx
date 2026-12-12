@@ -66,6 +66,12 @@ function PublishLiveState({ children }: { children: React.ReactNode }) {
       moveSelectionBy: () => {},
       rotateSelection: () => {},
       focusPiece: () => {},
+      addPiece: () => {},
+      duplicatePiece: () => {},
+      requestRemovePiece: () => {},
+      updatePieces: () => {},
+      hiddenPieceIds: new Set<string>(),
+      togglePieceVisible: () => {},
     })
     return () => setActions(null)
   }, [])

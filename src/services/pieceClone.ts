@@ -33,6 +33,13 @@ export function clonePieceWithNewIds(piece: PatternPiece, overrides?: Partial<Pi
       pointId: idMap.get(d.pointId) ?? d.pointId,
     }))
   }
+  if (cloned.namedEdges) {
+    cloned.namedEdges = cloned.namedEdges
+      .map((e) => ({ ...e, fromPointId: idMap.get(e.fromPointId) ?? '', toPointId: idMap.get(e.toPointId) ?? '' }))
+      // A copy is usually a variation to try, not another half of the same seam: don't count
+      // it twice in "does it sew together".
+      .filter((e) => e.fromPointId && e.toPointId && e.kind !== 'seam')
+  }
   cloned.id = createPieceId()
   if (overrides?.name != null) cloned.name = overrides.name
   return cloned
