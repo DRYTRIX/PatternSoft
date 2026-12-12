@@ -61,6 +61,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
+  const [upp, setUpp] = useState(1)
 
   const [name, setName] = useState(openedPattern?.name ?? 'Formula draft')
   const [closed, setClosed] = useState(true)
@@ -309,8 +310,8 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
 
       <div className="flex gap-4 flex-1 min-h-0">
         <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden">
-          <PatternCanvas viewBox={viewBox} snap={false} showRulers={true}>
-            <path d={pieceToPathD(piece)} fill="none" stroke="var(--color-ink)" strokeWidth={1.5} />
+          <PatternCanvas viewBox={viewBox} snap={false} showRulers={true} onUnitsPerPxChange={setUpp}>
+            <path d={pieceToPathD(piece)} fill="none" stroke="var(--color-drawing)" strokeWidth={1.5} />
             {piece.points.map((p) => {
               const isSelected = p.id === selectedPtId
               const isDependency = !isSelected && selectedLinks?.dependsOn.includes(p.id)
@@ -322,7 +323,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
                   : isDependent
                     ? 'var(--color-warning)'
                     : 'var(--color-text-muted)'
-              const r = isSelected ? 6 : isDependency || isDependent ? 5 : 3.5
+              const r = (isSelected ? 6 : isDependency || isDependent ? 5 : 3.5) * upp
               return (
                 <circle
                   key={p.id}

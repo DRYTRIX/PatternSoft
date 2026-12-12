@@ -3,13 +3,13 @@
  * Centralizes hit-test radii, padding, and segment/curve sampling for consistency.
  */
 
-/** Radius (in pattern units) for point handle hit-test and display. */
-export const HANDLE_R = 8
+/** Point handle radius in screen pixels (multiply by the canvas's mm-per-pixel). */
+export const HANDLE_R = 6
 
-/** Radius for curve handle (in/out) hit-test. */
-export const HANDLE_HIT_R = 10
+/** Curve handle (in/out) radius and hit-test in screen pixels. */
+export const HANDLE_HIT_R = 8
 
-/** Distance within which a point snaps to another point when snap-to-points is on. */
+/** Screen pixels within which a point snaps to another point when snap-to-points is on. */
 export const SNAP_POINT_R = 12
 
 /** Padding (mm) around the pattern bounds for the canvas viewBox. */
@@ -21,7 +21,7 @@ export const SEGMENT_HIT_TOLERANCE_PX = 10
 /** Number of steps used to sample a cubic Bezier for segment hit-test. */
 export const CURVE_HIT_TEST_STEPS = 24
 
-/** Notch hit-test tolerance in pattern units. */
+/** Notch hit-test tolerance in screen pixels. */
 export const NOTCH_HIT_TOLERANCE = 10
 
 /** Canvas zoom limits and sensitivity (used by PatternCanvas). */

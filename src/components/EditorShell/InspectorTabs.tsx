@@ -1,34 +1,34 @@
 import { useState } from 'react'
 import { PropertiesPanelContent } from '../Panels/PropertiesPanelContent'
-import { LayersPanelContent } from '../Panels/LayersPanelContent'
 import { ValidationPanel } from '../ValidationPanel'
+import { SeamFitSummary } from '../SeamFitSummary'
+import { useSettings } from '../../context/SettingsContext'
 import { useVisualValidation } from '../../hooks/useVisualValidation'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
+import { useVisualActions } from '../../context/VisualActionsContext'
 
 const TABS = [
-  { id: 'properties', label: 'Properties' },
-  { id: 'piece', label: 'Piece' },
-  { id: 'pieces', label: 'Pieces' },
-  { id: 'validation', label: 'Validation' },
+  { id: 'properties', label: 'Piece' },
+  { id: 'validation', label: 'Check' },
+  { id: 'piece', label: 'Advanced' },
 ] as const
+type TabId = (typeof TABS)[number]['id']
 
 export function InspectorTabs() {
-  const [activeTab, setActiveTab] =
-    useState<(typeof TABS)[number]['id']>('properties')
+  const [activeTab, setActiveTab] = useState<TabId>('properties')
   const validationResult = useVisualValidation()
   const { setPieceSlot } = useInspectorSlots()
+  const { actions } = useVisualActions()
+  const { settings } = useSettings()
+  const issueCount = validationResult?.issues.length ?? 0
 
   return (
     <div
-      className="flex flex-col shrink-0 overflow-hidden bg-[var(--color-panel)] border-l border-[var(--color-border-subtle)]"
-      style={{
-        width: 'var(--panel-width)',
-        minWidth: 'var(--panel-width)',
-        maxWidth: 'var(--panel-width-max)',
-      }}
+      className="editor-inspector-panel flex flex-col shrink-0 overflow-hidden bg-[var(--color-panel)] border-l border-[var(--color-border-subtle)]"
     >
       <div
         className="flex shrink-0 border-b border-[var(--color-border-subtle)]"
+        style={{ padding: '0 var(--space-2)' }}
         role="tablist"
         aria-label="Inspector tabs"
       >
@@ -41,30 +41,59 @@ export function InspectorTabs() {
             aria-pressed={activeTab === tab.id}
             aria-controls={`inspector-panel-${tab.id}`}
             id={`inspector-tab-${tab.id}`}
-            className="mode-tab flex-1"
+            className="mode-tab inline-flex items-center"
+            style={{ gap: 6 }}
+            title={
+              tab.id === 'piece'
+                ? 'Layers, grading tables, annotations and other expert settings'
+                : tab.id === 'validation'
+                  ? 'Problems that would stop the pattern printing or sewing correctly'
+                  : undefined
+            }
             onClick={() => setActiveTab(tab.id)}
           >
             {tab.label}
+            {tab.id === 'validation' && issueCount > 0 && (
+              <span
+                className="inline-grid place-items-center text-xs font-semibold"
+                style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--color-warning)', color: 'white' }}
+                aria-label={`${issueCount} issues`}
+              >
+                {issueCount}
+              </span>
+            )}
           </button>
         ))}
       </div>
-      <div
-        className="flex-1 overflow-auto min-h-0"
-        style={{ padding: 'var(--panel-padding)' }}
-      >
+      <div className="flex-1 overflow-auto min-h-0" style={{ padding: 'var(--space-3)' }}>
         {/*
           Tab panels stay mounted (hidden via the `hidden` attribute, not removed from the
           tree) rather than conditionally rendered: the "piece" panel's ref is a portal
           target VisualView renders into (InspectorSlotsContext), and that target must stay
           stable across tab switches instead of unmounting/remounting.
         */}
-        <div
-          id="inspector-panel-properties"
-          role="tabpanel"
-          aria-labelledby="inspector-tab-properties"
-          hidden={activeTab !== 'properties'}
-        >
-          <PropertiesPanelContent />
+        <div id="inspector-panel-properties" role="tabpanel" aria-labelledby="inspector-tab-properties" hidden={activeTab !== 'properties'}>
+          <PropertiesPanelContent onShowCheck={() => setActiveTab('validation')} />
+        </div>
+        <div id="inspector-panel-validation" role="tabpanel" aria-labelledby="inspector-tab-validation" hidden={activeTab !== 'validation'}>
+          <ValidationPanel
+            result={validationResult}
+            onJumpToIssue={
+              actions?.focusPiece
+                ? (issue) => {
+                    if (issue.pieceId) {
+                      actions.focusPiece(issue.pieceId, {
+                        segmentIndex: issue.segmentIndex,
+                        pointId: issue.targetId ?? undefined,
+                      })
+                    }
+                  }
+                : undefined
+            }
+          />
+          {actions?.pieces && actions.grading && (
+            <SeamFitSummary pieces={actions.pieces} grading={actions.grading} units={settings.units} />
+          )}
         </div>
         <div
           id="inspector-panel-piece"
@@ -73,22 +102,6 @@ export function InspectorTabs() {
           hidden={activeTab !== 'piece'}
           ref={setPieceSlot}
         />
-        <div
-          id="inspector-panel-pieces"
-          role="tabpanel"
-          aria-labelledby="inspector-tab-pieces"
-          hidden={activeTab !== 'pieces'}
-        >
-          <LayersPanelContent />
-        </div>
-        <div
-          id="inspector-panel-validation"
-          role="tabpanel"
-          aria-labelledby="inspector-tab-validation"
-          hidden={activeTab !== 'validation'}
-        >
-          <ValidationPanel result={validationResult} />
-        </div>
       </div>
     </div>
   )

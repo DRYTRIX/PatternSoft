@@ -23,8 +23,12 @@ export function useUndoRedo<TPiece, TGrading>(
   const undoStack = useRef<Snapshot[]>([])
   const redoStack = useRef<Snapshot[]>([])
 
+  // Reset only when a different document is opened. The same document handed back with fresh
+  // data (e.g. the saved record after Save) must not wipe the undo history or the edits.
+  const lastResetKey = useRef(resetKey)
   useEffect(() => {
-    if (resetKey === undefined) return
+    if (resetKey === undefined || resetKey === lastResetKey.current) return
+    lastResetKey.current = resetKey
     setPieceState(initialPiece)
     setGradingState(initialGrading)
     undoStack.current = []

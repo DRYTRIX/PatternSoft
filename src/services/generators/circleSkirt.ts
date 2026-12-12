@@ -1,5 +1,6 @@
-import type { PatternPiece, PathPoint } from '../../types/visual'
-import { createPieceId, createPointId } from '../../types/visual'
+import type { PatternPiece } from '../../types/visual'
+import { createPieceId } from '../../types/visual'
+import { annularSector } from './arcs'
 
 /** Fullness: quarter = 0.25, half = 0.5, three-quarter = 0.75, full = 1 */
 export type CircleSkirtFullness = 'quarter' | 'half' | 'three-quarter' | 'full'
@@ -9,13 +10,6 @@ const FULLNESS_MAP: Record<CircleSkirtFullness, number> = {
   half: 0.5,
   'three-quarter': 0.75,
   full: 1,
-}
-
-/**
- * Cubic Bezier control distance for approximating a circular arc of angle θ (radians).
- */
-function arcControlDistance(r: number, angleRad: number): number {
-  return r * (4 / 3) * Math.tan(angleRad / 4)
 }
 
 export interface CircleSkirtOptions {
@@ -31,88 +25,29 @@ export interface CircleSkirtOptions {
   name?: string
 }
 
+/** Waist radius so the waist arc of the whole skirt equals the waist measurement. */
+export function circleSkirtWaistRadius(waistMm: number, fullness: CircleSkirtFullness): number {
+  return waistMm / (2 * Math.PI * FULLNESS_MAP[fullness])
+}
+
 /**
- * Circle skirt formula: inner radius = waist / (2 * π * fullness), outer = inner + length.
- * Generates one panel (e.g. one quarter for quarter-circle).
+ * Circle skirt panel. Inner radius = waist / (2π × fullness), outer = inner + length.
+ * Up to a half circle the skirt is one panel (cut 1, seam at the back); fuller skirts don't fit
+ * on fabric in one piece, so they're two equal panels joined at the side seams (cut 2).
  */
 export function generateCircleSkirt(opts: CircleSkirtOptions): PatternPiece {
   const waist = Math.max(10, opts.waistMm)
   const length = Math.max(10, opts.lengthMm)
   const fullness = FULLNESS_MAP[opts.fullness]
-  const sweepRad = 2 * Math.PI * fullness
-
-  const innerRadius = waist / (2 * Math.PI * fullness)
-  const outerRadius = innerRadius + length
-
-  const cos0 = 1
-  const sin0 = 0
-  const cosS = Math.cos(sweepRad)
-  const sinS = Math.sin(sweepRad)
-
-  const innerStart = { x: innerRadius * cos0, y: innerRadius * sin0 }
-  const innerEnd = { x: innerRadius * cosS, y: innerRadius * sinS }
-  const outerEnd = { x: outerRadius * cosS, y: outerRadius * sinS }
-  const outerStart = { x: outerRadius * cos0, y: outerRadius * sin0 }
-
-  const dInner = arcControlDistance(innerRadius, sweepRad)
-  const dOuter = arcControlDistance(outerRadius, sweepRad)
-
-  const tangentInnerStart = { x: -sin0, y: cos0 }
-  const tangentInnerEnd = { x: -sinS, y: cosS }
-  const tangentOuterEnd = { x: -sinS, y: cosS }
-  const tangentOuterStart = { x: -sin0, y: cos0 }
-
-  const ctrlInnerOut = {
-    x: innerStart.x + tangentInnerStart.x * dInner,
-    y: innerStart.y + tangentInnerStart.y * dInner,
-  }
-  const ctrlInnerIn = {
-    x: innerEnd.x - tangentInnerEnd.x * dInner,
-    y: innerEnd.y - tangentInnerEnd.y * dInner,
-  }
-  const ctrlOuterOut = {
-    x: outerEnd.x + tangentOuterEnd.x * dOuter,
-    y: outerEnd.y + tangentOuterEnd.y * dOuter,
-  }
-  const ctrlOuterIn = {
-    x: outerStart.x - tangentOuterStart.x * dOuter,
-    y: outerStart.y - tangentOuterStart.y * dOuter,
-  }
-
-  const innerStartPt: PathPoint = {
-    id: createPointId(),
-    x: innerStart.x,
-    y: innerStart.y,
-    curve: { out: ctrlInnerOut, in: { x: innerStart.x, y: innerStart.y } },
-  }
-  const innerEndPt: PathPoint = {
-    id: createPointId(),
-    x: innerEnd.x,
-    y: innerEnd.y,
-    curve: { out: { x: innerEnd.x, y: innerEnd.y }, in: ctrlInnerIn },
-  }
-  const outerEndPt: PathPoint = {
-    id: createPointId(),
-    x: outerEnd.x,
-    y: outerEnd.y,
-    curve: { out: ctrlOuterOut, in: { x: outerEnd.x, y: outerEnd.y } },
-  }
-  const outerStartPt: PathPoint = {
-    id: createPointId(),
-    x: outerStart.x,
-    y: outerStart.y,
-    curve: { out: { x: outerStart.x, y: outerStart.y }, in: ctrlOuterIn },
-  }
-
-  const name =
-    opts.name ??
-    `Circle skirt (${opts.fullness})`
-
+  const innerRadius = circleSkirtWaistRadius(waist, opts.fullness)
+  const panels = fullness > 0.5 ? 2 : 1
+  const sweepRad = (2 * Math.PI * fullness) / panels
   return {
     id: createPieceId(),
-    name,
-    points: [innerStartPt, innerEndPt, outerEndPt, outerStartPt],
+    name: opts.name ?? `Circle skirt (${opts.fullness})`,
+    points: annularSector(innerRadius, innerRadius + length, sweepRad),
     closed: true,
+    cutCount: panels,
     seamAllowanceMm: opts.seamAllowanceMm ?? 0,
     grainLine: null,
     grainLineLocked: false,

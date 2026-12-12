@@ -5,6 +5,8 @@ export interface CommandItem {
   label: string
   shortcut?: string
   keywords?: string[]
+  /** One muted line under the name: what the command does. */
+  hint?: string
   run: () => void
 }
 

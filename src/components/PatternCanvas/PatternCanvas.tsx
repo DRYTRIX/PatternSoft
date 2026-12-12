@@ -59,6 +59,11 @@ interface PatternCanvasProps {
   onPointerLeave?: (e: React.PointerEvent<SVGSVGElement>) => void
   /** If provided and calls preventDefault(), canvas pan/zoom keys are skipped (e.g. for point nudge). */
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void
+  /**
+   * Called with how many viewBox units (mm) one screen pixel covers, whenever that changes by
+   * more than a few percent. Use it to keep handles and on-screen labels a constant size.
+   */
+  onUnitsPerPxChange?: (unitsPerPx: number) => void
   /** Optional background image (behind grid). Position and size in viewBox units (mm). */
   backgroundImage?: {
     dataUrl: string
@@ -67,6 +72,21 @@ interface PatternCanvasProps {
     width: number
     height: number
   } | null
+}
+
+type Inset = { l: number; t: number; r: number; b: number }
+
+/** The part of the canvas not under the rulers (left/top) or the zoom bar (bottom). */
+function canvasInset(showRulers: boolean): Inset {
+  return { l: showRulers ? 40 : 0, t: showRulers ? 26 : 0, r: 8, b: 44 }
+}
+
+/** Scale and offset that fit a `width`×`height` viewBox into that visible part, centred. */
+function baseFitFor(cw: number, ch: number, width: number, height: number, inset: Inset) {
+  const aw = Math.max(1, cw - inset.l - inset.r)
+  const ah = Math.max(1, ch - inset.t - inset.b)
+  const fit = Math.min(aw / width, ah / height)
+  return { fit, ox: inset.l + (aw - width * fit) / 2, oy: inset.t + (ah - height * fit) / 2 }
 }
 
 export function PatternCanvas({
@@ -86,16 +106,19 @@ export function PatternCanvas({
   onPointerLeave,
   onKeyDown,
   backgroundImage = null,
+  onUnitsPerPxChange,
 }: PatternCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [containerSize, setContainerSize] = useState({ w: 0, h: 0 })
+  const lastUppRef = useRef(0)
   const [rulerData, setRulerData] = useState<RulerData | null>(null)
   const panStart = useRef({ x: 0, y: 0 })
   const isPanning = useRef(false)
   const lastStatusUpdateRef = useRef(0)
+  const lastStatusRef = useRef<Parameters<typeof setVisualStatus>[0] | null>(null)
   const { setVisualStatus } = useStatusBarActions()
 
   const zoomAboutLocalPoint = useCallback(
@@ -172,7 +195,7 @@ export function PatternCanvas({
       if (now - lastStatusUpdateRef.current < 50) return
       lastStatusUpdateRef.current = now
 
-      const svg = svgRef.current
+  const svg = svgRef.current
       const ctm = svg?.getScreenCTM()
       if (!svg || !ctm) return
       const pt = svg.createSVGPoint()
@@ -183,17 +206,27 @@ export function PatternCanvas({
       const y = svgPt.y
       const displayX = snap ? Math.round(x / gridSize) * gridSize : x
       const displayY = snap ? Math.round(y / gridSize) * gridSize : y
-      setVisualStatus({
+      const status = {
         x: Math.round(displayX * 100) / 100,
         y: Math.round(displayY * 100) / 100,
         zoom: Math.round(zoom * 100),
         snap,
         ...(toolName != null && { toolName }),
         ...(activeMeasurement != null && { activeMeasurement }),
-      })
+      }
+      lastStatusRef.current = status
+      setVisualStatus(status)
     },
     [activeMeasurement, gridSize, setVisualStatus, snap, toolName, zoom]
   )
+  // The tool can change without the pointer moving (shortcut, Esc): keep the status bar current.
+  useEffect(() => {
+    const last = lastStatusRef.current
+    if (!last) return
+    const next = { ...last, toolName, zoom: Math.round(zoom * 100), snap }
+    lastStatusRef.current = next
+    setVisualStatus(next)
+  }, [toolName, zoom, snap, setVisualStatus])
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
     if (e.button === 1) isPanning.current = false
@@ -266,7 +299,19 @@ export function PatternCanvas({
   )
 
   const { minX, minY, width, height } = viewBox
-  const vb = `${minX} ${minY} ${width} ${height}`
+  const inset = canvasInset(showRulers)
+  const baseFit = (cw: number, ch: number) => baseFitFor(cw, ch, width, height, inset)
+  // Pan/zoom live in the viewBox (not a CSS transform), so `vector-effect: non-scaling-stroke`
+  // keeps lines a constant on-screen width. The mapping equals translate(pan) scale(zoom) of
+  // the base viewBox fitted with xMidYMid meet.
+  const vb = (() => {
+    const cw = containerSize.w
+    const ch = containerSize.h
+    if (!cw || !ch || !(width > 0) || !(height > 0)) return `${minX} ${minY} ${width} ${height}`
+    const { fit, ox, oy } = baseFit(cw, ch)
+    const k = zoom * fit
+    return `${minX - (pan.x + zoom * ox) / k} ${minY - (pan.y + zoom * oy) / k} ${cw / k} ${ch / k}`
+  })()
 
   const gridLines = []
   const startX = Math.floor(minX / gridSize) * gridSize
@@ -327,27 +372,42 @@ export function PatternCanvas({
     const pxPerUnitY =
       Math.abs(toLocal(minX, minY + 1).y - toLocal(minX, minY).y) || 1
 
-    const pickStep = (pxPerUnit: number) => {
+    // Steps are chosen in the *display* unit so ticks land on round values a tape measure
+    // shows (1, 2, 4 in; 5, 10 cm) rather than round mm converted (3.94 in).
+    const unitMm = units === 'in' ? 25.4 : units === 'cm' ? 10 : 1
+    const pickStep = (pxPerMm: number) => {
       const targetPx = 90
-      const raw = targetPx / pxPerUnit
-      const pow = Math.pow(10, Math.floor(Math.log10(raw)))
-      const candidates = [1, 2, 5, 10].map((m) => m * pow)
+      const pxPerDisplay = pxPerMm * unitMm
+      const raw = targetPx / pxPerDisplay
+      const candidates =
+        units === 'in'
+          ? [0.125, 0.25, 0.5, 1, 2, 4, 6, 12, 24, 48]
+          : (() => {
+              const pow = Math.pow(10, Math.floor(Math.log10(raw)))
+              return [1, 2, 5, 10].map((m) => m * pow)
+            })()
       let best = candidates[0]
       let bestErr = Infinity
-      for (const s of candidates) {
-        const err = Math.abs(s * pxPerUnit - targetPx)
+      for (const c of candidates) {
+        const err = Math.abs(c * pxPerDisplay - targetPx)
         if (err < bestErr) {
           bestErr = err
-          best = s
+          best = c
         }
       }
-      return best
+      return best * unitMm
+    }
+    const minorDivisions = (majorMm: number) => {
+      const major = majorMm / unitMm
+      if (units === 'in') return major >= 1 ? 4 : 2
+      const lead = Math.round(major / Math.pow(10, Math.floor(Math.log10(major))))
+      return lead === 2 ? 4 : 5
     }
 
     const majorX = pickStep(pxPerUnitX)
     const majorY = pickStep(pxPerUnitY)
-    const minorX = majorX / 5
-    const minorY = majorY / 5
+    const minorX = majorX / minorDivisions(majorX)
+    const minorY = majorY / minorDivisions(majorY)
 
     const topH = 26
     const leftW = 40
@@ -516,6 +576,18 @@ export function PatternCanvas({
     )
   }, [containerSize.h, containerSize.w, rulerData, showRulers, units])
 
+  useEffect(() => {
+    if (!onUnitsPerPxChange || !containerSize.w || !containerSize.h) return
+    const { fit } = baseFitFor(containerSize.w, containerSize.h, viewBox.width, viewBox.height, canvasInset(showRulers))
+    if (!(fit > 0)) return
+    const upp = 1 / (fit * zoom)
+    const last = lastUppRef.current
+    if (!last || Math.abs(upp - last) / last > 0.04) {
+      lastUppRef.current = upp
+      onUnitsPerPxChange(upp)
+    }
+  }, [containerSize.w, containerSize.h, viewBox.width, viewBox.height, zoom, onUnitsPerPxChange, showRulers])
+
   const zoomOverlay = useMemo(() => {
     const centerX = containerSize.w / 2
     const centerY = containerSize.h / 2
@@ -569,8 +641,11 @@ export function PatternCanvas({
 
       const w = Math.max(1, right - left)
       const h = Math.max(1, bottom - top)
-      const availW = Math.max(1, hostRect.width - padPx * 2)
-      const availH = Math.max(1, hostRect.height - padPx * 2)
+      const inset = canvasInset(showRulers)
+      const availW = Math.max(1, hostRect.width - inset.l - inset.r - padPx * 2)
+      const availH = Math.max(1, hostRect.height - inset.t - inset.b - padPx * 2)
+      const targetX = inset.l + (hostRect.width - inset.l - inset.r) / 2
+      const targetY = inset.t + (hostRect.height - inset.t - inset.b) / 2
       const k = Math.min(availW / w, availH / h)
 
       const cx = left + w / 2
@@ -587,8 +662,8 @@ export function PatternCanvas({
           y: cy - (cy - p.y) * scale,
         }
         return {
-          x: panAfterZoom.x + (hostRect.width / 2 - cx),
-          y: panAfterZoom.y + (hostRect.height / 2 - cy),
+          x: panAfterZoom.x + (targetX - cx),
+          y: panAfterZoom.y + (targetY - cy),
         }
       })
       setZoom(nextZoom)
@@ -635,10 +710,11 @@ export function PatternCanvas({
             zoomAboutLocalPoint(centerX, centerY, 1)
             setPan({ x: 0, y: 0 })
           }}
-          title="Reset zoom"
-          aria-label="Reset zoom"
+          title="Zoom is shown here — click to go back to 100%"
+          aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to 100%`}
+          style={{ minWidth: '3.6em', fontVariantNumeric: 'tabular-nums' }}
         >
-          100%
+          {Math.round(zoom * 100)}%
         </button>
         <button
           type="button"
@@ -652,6 +728,7 @@ export function PatternCanvas({
       </div>
     )
   }, [
+    showRulers,
     containerSize.h,
     containerSize.w,
     fitAllBounds,
@@ -682,16 +759,12 @@ export function PatternCanvas({
     >
       <div
         className="absolute inset-0 w-full h-full"
-        style={{
-          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-          transformOrigin: '0 0',
-        }}
       >
         <svg
           ref={svgRef}
           viewBox={vb}
-          className="block w-full h-full"
-          preserveAspectRatio="xMidYMid meet"
+          className="block w-full h-full pattern-canvas-svg"
+          preserveAspectRatio="xMinYMin meet"
           shapeRendering="geometricPrecision"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

@@ -159,10 +159,25 @@ function PieceTimeline({ graph }: { graph: PieceGraph }) {
   )
 }
 
-export function TimelinePanel() {
+export function TimelinePanel({ embedded = false }: { embedded?: boolean } = {}) {
   const { activeDocument } = useAppLayout()
   const { liveGraphs } = useInspectorSlots()
   const graphs = liveGraphs?.filter((g) => g.nodes.length > 0)
+
+  const body = (
+    <div className="flex-1 overflow-y-auto" style={{ padding: 'var(--space-2) 0' }}>
+      {!graphs || graphs.length === 0 ? (
+        <p className="text-small" style={{ color: 'var(--color-text-muted)', padding: '0 var(--space-3)' }}>
+          {activeDocument?.type === 'visual'
+            ? 'Draw a point to start this piece’s feature timeline.'
+            : 'Open a pattern to see its feature timeline.'}
+        </p>
+      ) : (
+        graphs.map((g) => <PieceTimeline key={g.id} graph={g} />)
+      )}
+    </div>
+  )
+  if (embedded) return body
 
   return (
     <div

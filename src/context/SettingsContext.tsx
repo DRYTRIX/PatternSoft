@@ -31,10 +31,23 @@ export interface AppSettings {
 
 const STORAGE_KEY = 'patternsoft-settings:v1'
 
+/** Countries that sew in inches and print on US Letter. */
+function prefersImperial(): boolean {
+  try {
+    const lang = (typeof navigator !== 'undefined' && (navigator.languages?.[0] || navigator.language)) || ''
+    return /-(US|LR|MM)$/i.test(lang)
+  } catch {
+    return false
+  }
+}
+
+const IMPERIAL = prefersImperial()
+
 const DEFAULT_SETTINGS: AppSettings = {
   version: 1,
   theme: 'system',
-  units: 'mm',
+  // Home sewists think in cm or inches (tape measures, pattern books), not mm.
+  units: IMPERIAL ? 'in' : 'cm',
   repositorySort: 'updated',
   expertMode: false,
   workspaceDir: null,
@@ -47,7 +60,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   },
   highContrast: false,
   export: {
-    paperSize: 'A4',
+    paperSize: IMPERIAL ? 'Letter' : 'A4',
     scalePercent: 100,
   },
 }

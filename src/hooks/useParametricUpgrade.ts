@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { VisualProject } from '../types/visual'
 import { addSnapshot, createSnapshot } from '../services/snapshotHistory'
+import { getPattern } from '../services/repository'
 import {
   hasBeenAskedToUpgrade,
   isParametricUpgraded,
@@ -26,6 +27,9 @@ export interface UseParametricUpgradeResult {
  * destructive) and flips `upgraded`, which callers use to start including the parametric mirror in
  * their save payload.
  */
+/** Version History label for the copy kept before the one-time format update. */
+export const UPGRADE_BACKUP_LABEL = 'Automatic backup before a format update'
+
 export function useParametricUpgrade(
   patternId: string | undefined,
   visual: unknown
@@ -55,13 +59,11 @@ export function useParametricUpgrade(
     async (backupProject: VisualProject) => {
       if (patternId) {
         try {
-          await addSnapshot(
-            createSnapshot(
-              patternId,
-              backupProject,
-              'Before parametric upgrade'
-            )
-          )
+          // Only a pattern that was saved before has anything to protect: a freshly drafted one
+          // (it has an id but isn't in My patterns yet) would just get a confusing extra version.
+          if (await getPattern(patternId)) {
+            await addSnapshot(createSnapshot(patternId, backupProject, UPGRADE_BACKUP_LABEL))
+          }
         } catch {
           // Best-effort backup; still proceed — the upgrade itself never touches pieces/grading,
           // it only adds a derived `parametric` mirror alongside them, so there's nothing to undo.

@@ -1,9 +1,11 @@
-import type { ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import {
   useVisualEditor,
+  VISUAL_TOOL_HINTS,
   VISUAL_TOOL_LABELS,
   type VisualTool,
 } from '../../context/VisualEditorContext'
+import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import {
   IconSelect,
   IconAddPoint,
@@ -41,7 +43,7 @@ const TOOL_ICONS: Record<VisualTool, () => ReactElement> = {
   dart: IconDart,
 }
 
-const TOOL_SHORTCUTS: Partial<Record<VisualTool, string>> = {
+export const TOOL_SHORTCUTS: Partial<Record<VisualTool, string>> = {
   select: 'V',
   addPoint: 'A',
   curve: 'C',
@@ -55,72 +57,133 @@ const TOOL_SHORTCUTS: Partial<Record<VisualTool, string>> = {
   constrainedPoint: 'D',
 }
 
-/** Tool groups, matching the "Draft Bench" mockup's ribbon — same 15 tools as the old vertical
- *  ToolRail (VISUAL_TOOLS_ORDER), just clustered by function instead of one long list. */
+/** Grouped the way a sewist works: draw the shape, mark it up, check it. Precision drafting
+ *  aids (rarely needed when starting from a drafted block) live under "More". */
 const TOOL_GROUPS: { label: string; tools: VisualTool[] }[] = [
   { label: 'Select', tools: ['select'] },
-  { label: 'Draw', tools: ['addPoint', 'curve', 'rectangle', 'line'] },
-  { label: 'Detail', tools: ['grainline', 'notch', 'offset'] },
-  { label: 'Measure', tools: ['measure', 'annotate'] },
-  {
-    label: 'Constrained',
-    tools: ['constrainedPoint', 'perpendicular', 'bisect', 'compass', 'dart'],
-  },
+  { label: 'Draw', tools: ['addPoint', 'curve', 'line', 'rectangle'] },
+  { label: 'Mark', tools: ['grainline', 'notch', 'dart', 'offset'] },
+  { label: 'Check', tools: ['measure', 'annotate'] },
 ]
+const MORE_TOOLS: VisualTool[] = ['constrainedPoint', 'perpendicular', 'bisect', 'compass']
+
+function tooltip(tool: VisualTool): string {
+  const key = TOOL_SHORTCUTS[tool]
+  return `${VISUAL_TOOL_LABELS[tool]}${key ? ` (${key})` : ''} — ${VISUAL_TOOL_HINTS[tool]}`
+}
 
 /**
- * Ribbon — horizontal, grouped tool strip for the editor shell (replaces the old vertical
- * ToolRail). Same tool set and the same VisualEditorContext wiring; only the layout changed.
+ * Ribbon — horizontal, grouped tool strip for the editor shell. Labels collapse to icons on
+ * narrow windows (see .ribbon CSS); every tool keeps a descriptive tooltip.
  */
 export function Ribbon() {
   const editor = useVisualEditor()
+  const { canvasViewMode } = useInspectorSlots()
+  const moreRef = useRef<HTMLDetailsElement>(null)
+  // The ribbon scrolls sideways, which clips anything hanging below it: the menu is positioned
+  // against the window instead, under the button.
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null)
+
   if (!editor) return null
+  // Layout mode arranges whole pieces — drawing tools don't apply there.
+  if (canvasViewMode === 'layout') return null
 
   const { activeTool, setActiveTool } = editor
+  const moreActive = MORE_TOOLS.includes(activeTool)
 
   return (
     <div
-      className="flex items-center shrink-0 overflow-x-auto border-b border-[var(--color-border-subtle)] bg-[var(--color-panel)]"
-      style={{
-        padding: 'var(--space-2) var(--space-3)',
-        gap: 'var(--space-4)',
-      }}
+      className="ribbon flex items-center shrink-0 border-b border-[var(--color-border-subtle)] bg-[var(--color-panel)]"
+      style={{ padding: 'var(--space-1) var(--space-3)', gap: 'var(--space-3)' }}
       role="toolbar"
-      aria-label="Draft tools"
+      aria-label="Pattern tools"
     >
-      {TOOL_GROUPS.map((group, i) => (
+      {TOOL_GROUPS.map((group) => (
         <div
           key={group.label}
-          className="flex items-center shrink-0"
-          style={{
-            gap: 'var(--space-1)',
-            paddingRight: 'var(--space-4)',
-            borderRight:
-              i < TOOL_GROUPS.length - 1
-                ? '1px solid var(--color-border)'
-                : undefined,
-          }}
+          className="ribbon-group flex items-center shrink-0"
           role="group"
           aria-label={group.label}
         >
-          {group.tools.map((tool) => {
+          <div className="flex items-center" style={{ gap: 2 }}>
+            {group.tools.map((tool) => {
+              const Icon = TOOL_ICONS[tool]
+              return (
+                <ToolButton
+                  key={tool}
+                  icon={<Icon />}
+                  label={VISUAL_TOOL_LABELS[tool]}
+                  title={tooltip(tool)}
+                  pressed={activeTool === tool}
+                  onClick={() => setActiveTool(tool)}
+                  variant="horizontal"
+                />
+              )
+            })}
+          </div>
+        </div>
+      ))}
+      <details
+        ref={moreRef}
+        className="relative shrink-0"
+        onToggle={(e) => {
+          const d = e.currentTarget
+          if (!d.open) return setMenuPos(null)
+          const r = d.querySelector('summary')!.getBoundingClientRect()
+          setMenuPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 308)), top: r.bottom + 4 })
+        }}
+      >
+        <summary
+          className="btn-tool btn-tool-horizontal list-none focus-outline"
+          aria-pressed={moreActive}
+          title="More drafting tools"
+        >
+          <span className="ribbon-more-label">{moreActive ? VISUAL_TOOL_LABELS[activeTool] : 'More'}</span>
+          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+            <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          </svg>
+        </summary>
+        <div
+          className="z-50 panel-chrome dropdown-menu"
+          role="menu"
+          style={{ position: 'fixed', width: 300, left: menuPos?.left ?? 0, top: menuPos?.top ?? 0, visibility: menuPos ? 'visible' : 'hidden' }}
+        >
+          {MORE_TOOLS.map((tool) => {
             const Icon = TOOL_ICONS[tool]
-            const shortcut = TOOL_SHORTCUTS[tool]
-            const isActive = activeTool === tool
             return (
-              <ToolButton
+              <button
                 key={tool}
-                icon={Icon ? <Icon /> : null}
-                label={VISUAL_TOOL_LABELS[tool]}
-                shortcut={shortcut}
-                pressed={isActive}
-                onClick={() => setActiveTool(tool)}
-                variant="horizontal"
-              />
+                type="button"
+                role="menuitemradio"
+                aria-checked={activeTool === tool}
+                className="menu-item flex items-start"
+                style={{ display: 'flex', gap: 'var(--space-2)', padding: '8px 10px', textAlign: 'left', width: '100%' }}
+                onClick={() => {
+                  setActiveTool(tool)
+                  if (moreRef.current) moreRef.current.open = false
+                }}
+              >
+                <span className="btn-tool-icon shrink-0" aria-hidden style={{ marginTop: 2, color: activeTool === tool ? 'var(--color-accent)' : undefined }}>
+                  <Icon />
+                </span>
+                <span>
+                  <span className="block font-medium">
+                    {VISUAL_TOOL_LABELS[tool]}
+                    {TOOL_SHORTCUTS[tool] && (
+                      <kbd className="kbd" style={{ marginLeft: 6 }}>
+                        {TOOL_SHORTCUTS[tool]}
+                      </kbd>
+                    )}
+                  </span>
+                  <span className="block text-xs" style={{ color: 'var(--color-text-muted)', whiteSpace: 'normal' }}>
+                    {VISUAL_TOOL_HINTS[tool]}
+                  </span>
+                </span>
+              </button>
             )
           })}
         </div>
-      ))}
+      </details>
     </div>
   )
 }

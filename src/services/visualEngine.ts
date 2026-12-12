@@ -259,8 +259,21 @@ function offsetPolylineWithTangentHints(
     const curr = pts[i]
     const next = pts[(i + 1) % n]
 
-    const ePrev = unit(getTangentIn(i) ?? sub(curr, prev))
-    const eNext = unit(getTangentOut(i) ?? sub(next, curr))
+    // Edge directions at this vertex: the curve tangent when it has one, else the direction to
+    // the nearest distinct neighbouring sample (handles sitting on the point give no tangent).
+    const dirTo = (step: 1 | -1): XY | null => {
+      for (let k = 1; k < n; k++) {
+        const q = pts[(i + step * k + n * k) % n]
+        const d = step < 0 ? sub(curr, q) : sub(q, curr)
+        const u = unit(d)
+        if (u) return u
+      }
+      return null
+    }
+    const hIn = getTangentIn(i)
+    const hOut = getTangentOut(i)
+    const ePrev = (hIn && unit(hIn)) || dirTo(-1)
+    const eNext = (hOut && unit(hOut)) || dirTo(1)
     if (!ePrev || !eNext) {
       result.push(curr)
       continue
@@ -293,6 +306,19 @@ type CornerMode = 'miter' | 'round' | 'bevel'
 /**
  * Like offsetPolylineWithTangentHints but with per-vertex offset (in/out) and corner mode.
  */
+/**
+ * Offset point at a join whose two edges have normals n1 / n2 and offsets oIn / oOut, used
+ * when the offset lines don't intersect (edges collinear): the average offset along the
+ * averaged normal, or a plain offset on a hairpin turn. Never the sum of both offsets.
+ */
+function joinFallback(curr: XY, n1: XY, n2: XY, oIn: number, oOut: number): XY {
+  const m = unit(add(n1, n2))
+  if (!m) return add(curr, mul(n1, oIn))
+  const o = (oIn + oOut) / 2
+  const cos = Math.max(0.25, m.x * n1.x + m.y * n1.y)
+  return add(curr, mul(m, o / cos))
+}
+
 function offsetPolylineWithTangentHintsPerSegment(
   pts: XY[],
   closed: boolean,
@@ -326,7 +352,7 @@ function offsetPolylineWithTangentHintsPerSegment(
       } else if (i === n - 1 && n1) {
         result.push(add(curr, mul(n1, oIn)))
       } else if (n1 && n2) {
-        result.push(add(curr, add(mul(n1, oIn), mul(n2, oOut))))
+        result.push(joinFallback(curr, n1, n2, oIn, oOut))
       } else {
         result.push(curr)
       }
@@ -335,13 +361,24 @@ function offsetPolylineWithTangentHintsPerSegment(
   }
 
   for (let i = 0; i < n; i++) {
-    const prev = pts[(i - 1 + n) % n]
     const curr = pts[i]
-    const next = pts[(i + 1) % n]
     const oIn = getOffsetIn(i) * outwardSign
     const oOut = getOffsetOut(i) * outwardSign
-    const ePrev = unit(getTangentIn(i) ?? sub(curr, prev))
-    const eNext = unit(getTangentOut(i) ?? sub(next, curr))
+    // Edge directions at this vertex: the curve tangent when it has one, else the direction to
+    // the nearest distinct neighbouring sample (handles sitting on the point give no tangent).
+    const dirTo = (step: 1 | -1): XY | null => {
+      for (let k = 1; k < n; k++) {
+        const q = pts[(i + step * k + n * k) % n]
+        const d = step < 0 ? sub(curr, q) : sub(q, curr)
+        const u = unit(d)
+        if (u) return u
+      }
+      return null
+    }
+    const hIn = getTangentIn(i)
+    const hOut = getTangentOut(i)
+    const ePrev = (hIn && unit(hIn)) || dirTo(-1)
+    const eNext = (hOut && unit(hOut)) || dirTo(1)
     if (!ePrev || !eNext) {
       result.push(curr)
       continue
@@ -391,15 +428,15 @@ function offsetPolylineWithTangentHintsPerSegment(
       continue
     }
 
-    const a1 = add(prev, mul(n1, oIn))
-    const a2 = add(curr, mul(n1, oIn))
-    const b1 = add(curr, mul(n2, oOut))
-    const b2 = add(next, mul(n2, oOut))
-    const ix = lineIntersection(a1, a2, b1, b2)
-    if (ix) {
+    // Offset lines through p1 / p2 along the edge directions at this vertex (robust even when a
+    // neighbouring sample coincides with the vertex).
+    const ix = lineIntersection(p1, add(p1, ePrev), p2, add(p2, eNext))
+    // Miter limit: nearly parallel edges can put the intersection far away (a spike).
+    const limit = 4 * Math.max(Math.abs(oIn), Math.abs(oOut), 1e-6)
+    if (ix && Math.hypot(ix.x - curr.x, ix.y - curr.y) <= limit) {
       result.push(ix)
     } else {
-      result.push(add(curr, add(mul(n1, oIn), mul(n2, oOut))))
+      result.push(joinFallback(curr, n1, n2, oIn, oOut))
     }
   }
   return result
@@ -486,7 +523,64 @@ export function getSeamAllowanceOffsetPolyline(
     effective.cornerMode
   )
   if (off.length < 2) return null
-  return { pts: off, closed: piece.closed }
+  return { pts: trimLocalLoops(off, piece.closed, maxOffset), closed: piece.closed }
+}
+
+/**
+ * Offsetting an inward curve tighter than the allowance (a back neckline near the shoulder, a
+ * deep armhole) makes the offset line cross itself in a small "swallowtail". The cutting line
+ * is the outer envelope, so cut each such loop at its crossing. Only short loops (less than
+ * a few allowances of travel) are trimmed: a real self-overlap of the piece is left for the
+ * pattern check to report.
+ */
+export function trimLocalLoops(pts: XY[], closed: boolean, offsetMm: number): XY[] {
+  const maxTravel = Math.max(10, offsetMm * 6)
+  // A swallowtail from sampling a tight curve is a sliver; a collapsing allowance (two walls of
+  // a narrow notch crossing) encloses real area and is left for the pattern check to report.
+  const maxArea = Math.max(1, offsetMm * offsetMm * 0.1)
+  const loopArea = (p: XY[], i: number, j: number, hit: XY) => {
+    const ring = [hit, ...p.slice(i + 1, j + 1)]
+    let a = 0
+    for (let k = 0; k < ring.length; k++) {
+      const u = ring[k]
+      const v = ring[(k + 1) % ring.length]
+      a += u.x * v.y - v.x * u.y
+    }
+    return Math.abs(a) / 2
+  }
+  const out = pts.slice()
+  const segX = (a: XY, b: XY, c: XY, d: XY): XY | null => {
+    const r = { x: b.x - a.x, y: b.y - a.y }
+    const q = { x: d.x - c.x, y: d.y - c.y }
+    const den = r.x * q.y - r.y * q.x
+    if (Math.abs(den) < 1e-12) return null
+    const t = ((c.x - a.x) * q.y - (c.y - a.y) * q.x) / den
+    const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den
+    if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) return null
+    return { x: a.x + r.x * t, y: a.y + r.y * t }
+  }
+  let changed = true
+  let guard = 0
+  while (changed && guard++ < 50) {
+    changed = false
+    const n = out.length
+    outer: for (let i = 0; i < n - 1; i++) {
+      let travel = 0
+      for (let j = i + 2; j < n - 1 + (closed ? 1 : 0); j++) {
+        travel += Math.hypot(out[j].x - out[j - 1].x, out[j].y - out[j - 1].y)
+        if (travel > maxTravel) break
+        if (closed && i === 0 && j === n - 1) break
+        const hit = segX(out[i], out[i + 1], out[j], out[(j + 1) % n])
+        if (hit && loopArea(out, i, j, hit) < maxArea) {
+          // Replace the loop (points i+1..j) with the crossing point.
+          out.splice(i + 1, j - i, hit)
+          changed = true
+          break outer
+        }
+      }
+    }
+  }
+  return out
 }
 
 /**
@@ -516,16 +610,31 @@ export function applyGradingToPiece(
 ): PatternPiece {
   if (sizeName === grading.baseSize) return piece
   const deltas: PointGradingDeltas | undefined = grading.deltas[sizeName]
-  const graded: PatternPiece = {
-    ...piece,
-    points: piece.points.map((pt) => {
-      const rule = computeBoundRulesDeltaMm(grading, pt.id, sizeName)
-      const manual = deltas?.[pt.id] ?? null
-      const dx = rule.dx + (manual?.dx ?? 0)
-      const dy = rule.dy + (manual?.dy ?? 0)
-      if (!dx && !dy) return pt
-      return { ...pt, x: pt.x + dx, y: pt.y + dy }
-    }),
+  const deltaFor = (id: string) => {
+    const rule = computeBoundRulesDeltaMm(grading, id, sizeName)
+    const manual = deltas?.[id] ?? null
+    return { dx: rule.dx + (manual?.dx ?? 0), dy: rule.dy + (manual?.dy ?? 0) }
+  }
+  // A graded point carries its curve handles with it; leaving them behind would kink every curve.
+  const movePoint = <T extends PathPoint>(pt: T): T => {
+    const { dx, dy } = deltaFor(pt.id)
+    if (!dx && !dy) return pt
+    const moved = { ...pt, x: pt.x + dx, y: pt.y + dy }
+    if (pt.curve) {
+      moved.curve = {
+        in: { x: pt.curve.in.x + dx, y: pt.curve.in.y + dy },
+        out: { x: pt.curve.out.x + dx, y: pt.curve.out.y + dy },
+      }
+    }
+    return moved
+  }
+  const graded: PatternPiece = { ...piece, points: piece.points.map(movePoint) }
+  if (piece.internalPaths) graded.internalPaths = piece.internalPaths.map((path) => path.map(movePoint))
+  if (piece.pieceAnnotations) {
+    graded.pieceAnnotations = piece.pieceAnnotations.map((a) => {
+      const { dx, dy } = deltaFor(a.id)
+      return dx || dy ? { ...a, x: a.x + dx, y: a.y + dy } : a
+    })
   }
 
   const saDelta = computeSeamAllowanceDeltaMm(grading, piece.id, sizeName)
@@ -1039,7 +1148,17 @@ export function mirrorPiece(piece: PatternPiece, axis: 'h' | 'v'): PatternPiece 
       return { ...pt, x: p.x, y: p.y, curve }
     }),
     grainLine: piece.grainLine ? { from: flip(piece.grainLine.from), to: flip(piece.grainLine.to) } : piece.grainLine,
+    // Mirroring reverses the outline's winding, so "inward" swaps sides for notches and darts.
     notches: (piece.notches ?? []).map((n) => ({ ...n, side: n.side === 'left' ? 'right' : 'left' })),
+    darts: piece.darts?.map((d) => ({ ...d, side: d.side === 'left' ? 'right' : 'left' })),
+    internalPaths: piece.internalPaths?.map((path) =>
+      path.map((pt) => {
+        const p = flip({ x: pt.x, y: pt.y })
+        const curve = pt.curve ? { in: flip(pt.curve.in), out: flip(pt.curve.out) } : undefined
+        return { ...pt, x: p.x, y: p.y, curve }
+      })
+    ),
+    pieceAnnotations: piece.pieceAnnotations?.map((a) => ({ ...a, ...flip({ x: a.x, y: a.y }) })),
   }
 }
 
@@ -1178,4 +1297,117 @@ export function pieceToSvgString(piece: PatternPiece): string {
   <path d="${d}" fill="none" stroke="#000" stroke-width="1.5"/>
   ${saD ? `<path d="${saD}" fill="none" stroke="#DC2626" stroke-width="1" stroke-dasharray="6 4"/>` : ''}
 </svg>`
+}
+
+/**
+ * A good spot for a piece's label: the point deepest inside the outline (roughly the "pole of
+ * inaccessibility"), so labels on curved or hollow pieces (flounces, facings) don't land in the
+ * hole or on an edge. Falls back to the bounding-box centre.
+ */
+export function interiorLabelPoint(
+  piece: PatternPiece,
+  /** Lines inside the piece the label should also keep away from (dart legs, the grainline). */
+  avoid: Array<[XY, XY]> = []
+): { x: number; y: number } {
+  const b = getBounds(piece)
+  const center = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }
+  if (!piece.closed || piece.points.length < 3) return center
+  const poly = flattenPoints(piece.points, true)
+  if (poly.length < 3) return center
+  const inside = (x: number, y: number) => {
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i]
+      const d = poly[j]
+      if (a.y > y !== d.y > y && x < ((d.x - a.x) * (y - a.y)) / (d.y - a.y) + a.x) c = !c
+    }
+    return c
+  }
+  const segDist = (x: number, y: number, a: XY, d: XY) => {
+    const dx = d.x - a.x
+    const dy = d.y - a.y
+    const l2 = dx * dx + dy * dy || 1
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2))
+    return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy))
+  }
+  const edgeDist = (x: number, y: number) => {
+    let m = Infinity
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) m = Math.min(m, segDist(x, y, poly[j], poly[i]))
+    for (const [a, d] of avoid) m = Math.min(m, segDist(x, y, a, d))
+    return m
+  }
+  if (inside(center.x, center.y) && edgeDist(center.x, center.y) > Math.min(b.maxX - b.minX, b.maxY - b.minY) * 0.2) return center
+  let best = center
+  let bestD = inside(center.x, center.y) ? edgeDist(center.x, center.y) : -1
+  const N = 16
+  for (let i = 1; i < N; i++) {
+    for (let j = 1; j < N; j++) {
+      const x = b.minX + ((b.maxX - b.minX) * i) / N
+      const y = b.minY + ((b.maxY - b.minY) * j) / N
+      if (!inside(x, y)) continue
+      // Prefer spots near the middle when depths are similar.
+      const d = edgeDist(x, y) - 0.05 * Math.hypot(x - center.x, y - center.y)
+      if (d > bestD) [best, bestD] = [{ x, y }, d]
+    }
+  }
+  return best
+}
+
+/** Whether (x, y) lies inside a closed piece's outline, or within `tolMm` of its edge. */
+export function pieceHitTest(piece: PatternPiece, x: number, y: number, tolMm = 0): boolean {
+  if (piece.points.length < 2) return false
+  const poly = flattenPoints(piece.points, piece.closed)
+  if (piece.closed && poly.length >= 3) {
+    let c = false
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i]
+      const d = poly[j]
+      if (a.y > y !== d.y > y && x < ((d.x - a.x) * (y - a.y)) / (d.y - a.y) + a.x) c = !c
+    }
+    if (c) return true
+  }
+  if (tolMm <= 0) return false
+  const segs = piece.closed ? poly.length : poly.length - 1
+  for (let i = 0; i < segs; i++) {
+    const a = poly[i]
+    const b = poly[(i + 1) % poly.length]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const l2 = dx * dx + dy * dy || 1
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2))
+    if (Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)) <= tolMm) return true
+  }
+  return false
+}
+
+/**
+ * Makes edge `segIdx` (from point a to point b) `scale` times as long, along its own shape: b and
+ * both handles of this edge are scaled about a, and b's other handle moves with b. The edge
+ * keeps its shape, so a curved edge's length along the curve scales exactly.
+ */
+export function scaleEdgeFromStart(points: PathPoint[], closed: boolean, segIdx: number, scale: number): PathPoint[] {
+  const n = points.length
+  const segs = closed ? n : n - 1
+  if (segIdx < 0 || segIdx >= segs || !Number.isFinite(scale) || scale <= 0) return points
+  const a = points[segIdx]
+  const bi = (segIdx + 1) % n
+  const b = points[bi]
+  const about = (q: XY): XY => ({ x: a.x + (q.x - a.x) * scale, y: a.y + (q.y - a.y) * scale })
+  const nb = about(b)
+  const dx = nb.x - b.x
+  const dy = nb.y - b.y
+  return points.map((pt, k) => {
+    if (k === bi) {
+      const curve = pt.curve ? { in: about(pt.curve.in), out: { x: pt.curve.out.x + dx, y: pt.curve.out.y + dy } } : undefined
+      return { ...pt, x: nb.x, y: nb.y, ...(curve ? { curve } : {}) }
+    }
+    if (k === segIdx && (pt.curve || pt.arc)) {
+      return {
+        ...pt,
+        ...(pt.curve ? { curve: { in: pt.curve.in, out: about(pt.curve.out) } } : {}),
+        ...(pt.arc ? { arc: { ...pt.arc, radius: pt.arc.radius * scale } } : {}),
+      }
+    }
+    return pt
+  })
 }

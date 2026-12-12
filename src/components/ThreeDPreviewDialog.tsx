@@ -70,7 +70,8 @@ function pieceToSim(piece: PatternPiece, zOffset: number): PieceSim | null {
   const n = pts.length
   const coords: number[] = []
   for (const p of pts) {
-    coords.push(p.x, -p.y) // invert Y for a more conventional 3D up-axis
+    // Pieces lie flat (y up); pattern y runs toward the camera so they read the right way up.
+    coords.push(p.x, p.y)
   }
   const triangulated = earcut(coords)
   if (!triangulated?.length) return null
@@ -293,11 +294,18 @@ export function ThreeDPreviewDialog({
     previousActiveRef.current = document.activeElement as HTMLElement | null
   }, [open])
 
+  // Latest onClose in a ref, so the key listener is registered once per open (re-registering
+  // on every render dropped Escape presses — see DialogShell).
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose()
+        onCloseRef.current()
         previousActiveRef.current?.focus()
       }
     }
@@ -313,7 +321,7 @@ export function ThreeDPreviewDialog({
       window.removeEventListener('keydown', onKeyDown)
       previousActiveRef.current?.focus()
     }
-  }, [onClose, open])
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -376,6 +384,26 @@ export function ThreeDPreviewDialog({
       const mesh = new THREE.Mesh(geom, mat)
       scene.add(mesh)
       meshes.push({ geom, posAttr, mesh })
+    }
+
+    // Frame the pieces: look at their middle from far enough away to see them all.
+    const box = new THREE.Box3()
+    for (const m of meshes) {
+      m.geom.computeBoundingBox()
+      if (m.geom.boundingBox) box.union(m.geom.boundingBox)
+    }
+    if (!box.isEmpty()) {
+      const centre = box.getCenter(new THREE.Vector3())
+      const size = box.getSize(new THREE.Vector3())
+      const radius = Math.max(size.x, size.y, size.z, 100) * 0.6
+      const dist = radius / Math.tan((camera.fov * Math.PI) / 360) + radius * 0.3
+      controls.target.copy(centre)
+      camera.position.set(centre.x, centre.y + dist * 0.65, centre.z + dist * 0.8)
+      camera.near = Math.max(1, dist / 100)
+      camera.far = dist * 20
+      camera.updateProjectionMatrix()
+      grid.position.set(centre.x, box.min.y - 1, centre.z)
+      controls.update()
     }
 
     let anim = 0

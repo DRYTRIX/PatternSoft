@@ -40,6 +40,15 @@ export function createDefaultPiece(): PatternPiece {
     { id: createPointId(), x: 200, y: 150 },
     { id: createPointId(), x: 100, y: 150 },
   ]
+  // Ready to sew from: a 1 cm allowance and a grainline, so the first check is clean.
+  p.seamAllowanceMm = 10
+  p.seamAllowance = { defaultMm: 10, perSegment: {} }
+  p.grainLine = { from: { x: 150, y: 70 }, to: { x: 150, y: 130 } }
   return p
+}
+
+/** A new drawing starts as one size; sizes can be added from the toolbar. */
+export function createBlankGrading(): GradingTable {
+  return createEmptyGrading(['One'], 'One')
 }
 

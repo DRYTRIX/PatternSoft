@@ -452,6 +452,25 @@ function sanitizePieceName(s: string): string {
 }
 
 /**
+ * A closed path that ends back on its start point (`… L x0 y0 Z` or a final curve into the
+ * start) has its start twice: merge the two, keeping the last point's incoming handle, so the
+ * outline has no zero-length edge.
+ */
+export function mergeClosingDuplicate(points: PathPoint[], closed: boolean): PathPoint[] {
+  if (!closed || points.length < 3) return points
+  const first = points[0]
+  const last = points[points.length - 1]
+  if (Math.hypot(last.x - first.x, last.y - first.y) > 0.01) return points
+  const inH = last.curve?.in
+  const outH = first.curve?.out
+  const merged: PathPoint =
+    inH || outH
+      ? { ...first, curve: { in: inH ?? { x: first.x, y: first.y }, out: outH ?? { x: first.x, y: first.y } } }
+      : first
+  return [merged, ...points.slice(1, -1)]
+}
+
+/**
  * Convert an SVG string to multiple PatternPieces (one piece per <path>).
  * Uses path `id` from the SVG as piece name when present.
  */
@@ -466,7 +485,7 @@ export function svgStringToPieces(svgString: string): { pieces: PatternPiece[]; 
     return {
       id: createPieceId(),
       name,
-      points: parsed.points,
+      points: mergeClosingDuplicate(parsed.points, parsed.closed),
       closed: parsed.closed,
       seamAllowanceMm: 0,
       grainLine: null,

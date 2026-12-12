@@ -13,6 +13,11 @@ export interface OpenDocument {
   type: DocumentType
   name: string
   pattern?: PatternRecord | null
+  /**
+   * Set when the tab was left with changes that aren't saved yet: `pattern` then holds the
+   * working copy (not what's stored), so coming back to the tab picks up where you were.
+   */
+  dirty?: boolean
 }
 
 interface AppLayoutState {
@@ -48,7 +53,7 @@ const SETTINGS_DOC_ID = 'settings'
 const defaultDoc: OpenDocument = {
   id: REPO_DOC_ID,
   type: 'repository',
-  name: 'Repository',
+  name: 'Home',
 }
 
 const AppLayoutContext = createContext<AppLayoutContextValue | null>(null)
@@ -81,7 +86,7 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
       activeId: REPO_DOC_ID,
       theme,
       timelinePanelOpen: true,
-      inspectorPanelOpen: false,
+      inspectorPanelOpen: true,
       newDocumentModalOpen: false,
       kioskMode: false,
     }
@@ -158,8 +163,10 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
 
   const newDocument = useCallback((type: Exclude<DocumentType, 'repository' | 'settings' | 'measurementManager'>) => {
     setState((s) => {
-      const untitledCount = s.documents.filter((d) => d.name.startsWith('Untitled')).length
-      const name = untitledCount === 0 ? 'Untitled' : `Untitled ${untitledCount + 1}`
+      // Tools get a plain name ("Make a shape"); drawings are numbered drafts.
+      const base = type === 'generator' ? 'Make a shape' : 'Untitled'
+      const count = s.documents.filter((d) => d.name.startsWith(base)).length
+      const name = count === 0 ? base : `${base} ${count + 1}`
       const doc: OpenDocument = { id: createId('untitled'), type, name, pattern: null }
       return { ...s, documents: [...s.documents, doc], activeId: doc.id }
     })

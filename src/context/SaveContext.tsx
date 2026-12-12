@@ -44,9 +44,10 @@ export function SaveProvider({ children }: { children: ReactNode }) {
     const id = activeDocument?.id ?? null
     if (id !== prevActiveIdRef.current) {
       prevActiveIdRef.current = id
-      setDirty(false)
+      // A tab left with unsaved changes comes back still unsaved (see OpenDocument.dirty).
+      setDirty(Boolean(activeDocument?.dirty))
     }
-  }, [activeDocument?.id])
+  }, [activeDocument?.id, activeDocument?.dirty])
 
   const registerSaveHandler = useCallback((handler: SaveHandler | null) => {
     handlerRef.current = handler
@@ -67,7 +68,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
       if (record) {
         const docExists = activeDocument?.id === record.id
         if (docExists) {
-          updateDocument(record.id, { name: record.name, pattern: record, type: record.type })
+          updateDocument(record.id, { name: record.name, pattern: record, type: record.type, dirty: false })
         } else {
           const newDoc = { id: record.id, type: record.type, name: record.name, pattern: record }
           if (activeDocument?.id) replaceDocument(activeDocument.id, newDoc)
@@ -87,7 +88,7 @@ export function SaveProvider({ children }: { children: ReactNode }) {
               await writeProjectFile(historyPath, projectJson)
             }
           } catch {
-            setMessage('Saved to repository; failed to write project file.', 3000)
+            setMessage('Saved to your patterns, but the project file could not be written.', 3000)
             return (result as SaveResult | void) ?? undefined
           }
         }

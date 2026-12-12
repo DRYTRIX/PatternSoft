@@ -1,9 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { VisualProject } from '../../types/visual'
 import { listSnapshotsForPattern } from '../../services/snapshotHistory'
 import { hasBeenAskedToUpgrade } from '../../services/parametricUpgrade'
-import { useParametricUpgrade } from '../useParametricUpgrade'
+import { useParametricUpgrade, UPGRADE_BACKUP_LABEL } from '../useParametricUpgrade'
+
+// 'p1' is a saved pattern; anything else was never saved.
+vi.mock('../../services/repository', () => ({
+  getPattern: async (id: string) => (id === 'p1' ? { id } : null),
+}))
 
 beforeEach(() => {
   localStorage.clear()
@@ -73,9 +78,18 @@ describe('useParametricUpgrade', () => {
     await waitFor(async () => {
       const snapshots = await listSnapshotsForPattern('p1')
       expect(snapshots).toHaveLength(1)
-      expect(snapshots[0].label).toBe('Before parametric upgrade')
+      expect(snapshots[0].label).toBe(UPGRADE_BACKUP_LABEL)
       expect(snapshots[0].project.metadata.name).toBe('Test pattern')
     })
+  })
+
+  it('keeps no backup for a pattern that was never saved', async () => {
+    const { result } = renderHook(() => useParametricUpgrade('fresh', undefined))
+    await act(async () => {
+      await result.current.confirmUpgrade(BACKUP_PROJECT)
+    })
+    expect(result.current.upgraded).toBe(true)
+    expect(await listSnapshotsForPattern('fresh')).toHaveLength(0)
   })
 
   it('still flips upgraded even if the backup write fails', async () => {

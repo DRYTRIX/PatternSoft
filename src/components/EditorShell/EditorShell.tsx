@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useAppLayout } from '../../context/AppLayoutContext'
 import { Ribbon } from './Ribbon'
-import { TimelinePanel } from './TimelinePanel'
+import { PiecesPanel } from './PiecesPanel'
 import { InspectorTabs } from './InspectorTabs'
 
 export interface EditorShellProps {
@@ -35,7 +35,7 @@ export function EditorShell({
     <div className="editor-shell-root flex flex-1 flex-col min-h-0">
       <Ribbon />
       <div className="flex flex-1 min-h-0 min-w-0">
-        {showTimeline && <TimelinePanel />}
+        {showTimeline && <PiecesPanel />}
         <div
           className="editor-shell-main flex-1 overflow-hidden min-w-0 min-h-0 flex flex-col"
           style={{

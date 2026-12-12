@@ -18,6 +18,15 @@ export interface VisualActions {
   rotateSelection: (angleDeg: number) => void
   /** Focus a piece by id (e.g. jump to validation issue); optionally select segment or point. */
   focusPiece: (pieceId: string, options?: FocusPieceOptions) => void
+  /** Piece-level operations (all undoable). */
+  addPiece: () => void
+  duplicatePiece: (pieceId: string, opts?: { mirror?: boolean }) => void
+  /** Asks for confirmation, then removes the piece. */
+  requestRemovePiece: (pieceId: string) => void
+  /** Replace several pieces at once (one undo step). */
+  updatePieces: (updater: (pieces: PatternPiece[]) => PatternPiece[]) => void
+  hiddenPieceIds: ReadonlySet<string>
+  togglePieceVisible: (pieceId: string) => void
 }
 
 const VisualActionsContext = createContext<{

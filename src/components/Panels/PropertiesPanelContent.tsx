@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAppLayout } from '../../context/AppLayoutContext'
 import { useStatusBarActions } from '../../context/StatusBarContext'
 import { useVisualSelection } from '../../context/VisualSelectionContext'
@@ -9,647 +9,745 @@ import {
   getSegmentLengthMm,
   angleAtPointDeg,
   getSegmentRadiusMm,
+  getBounds,
   getEffectiveSeamAllowance,
   setSegmentLengthMm,
   setAngleAtVertexDeg,
-  getPieceAreaMm,
   joinSegments,
   setSegmentAsArc,
   setSegmentAsLine,
 } from '../../services/visualEngine'
-import { formatLengthMm } from '../../utils/units'
-import { formatPieceLabel } from '../../utils/pieceLabel'
-import type { NotchType } from '../../types/visual'
-import { ValidationPanel } from '../ValidationPanel'
-import { EmptyState } from '../EmptyState'
+import type { NotchType, PatternPiece } from '../../types/visual'
 import { useVisualValidation } from '../../hooks/useVisualValidation'
+import { LengthInput } from '../../ui/LengthInput'
+import { lengthenLines, lengthenPiece } from '../../services/fitAdjustments'
+import { translatePiece } from '../../services/blocks/draftKit'
 
-export function PropertiesPanelContent() {
-  const { activeDocument, updateDocument } = useAppLayout()
-  const { setMessage } = useStatusBarActions()
-  const { selection } = useVisualSelection()
-  const { actions: visualActions } = useVisualActions()
-  const { settings } = useSettings()
-
-  const pattern = activeDocument?.pattern ?? null
-  const canEditNotes = Boolean(pattern?.id)
-  const isVisual = activeDocument?.type === 'visual'
-
-  const initialNotes = useMemo(() => pattern?.notes ?? '', [pattern?.id, pattern?.notes])
-  const initialTags = useMemo(() => (pattern?.tags ?? []).join(', '), [pattern?.id, pattern?.tags])
-  const [notesDraft, setNotesDraft] = useState(initialNotes)
-  const [tagsDraft, setTagsDraft] = useState(initialTags)
-  const [saving, setSaving] = useState(false)
-  const [moveDx, setMoveDx] = useState('')
-  const [moveDy, setMoveDy] = useState('')
-  const [rotateAngle, setRotateAngle] = useState('')
-
-  useEffect(() => {
-    setNotesDraft(initialNotes)
-    setTagsDraft(initialTags)
-  }, [initialNotes, initialTags])
-
-  const segmentLength = useMemo(() => {
-    if (!isVisual || selection.selectedSegmentIndex == null || !selection.piece) return null
-    return getSegmentLengthMm(selection.piece, selection.selectedSegmentIndex)
-  }, [isVisual, selection.piece, selection.selectedSegmentIndex])
-
-  const segmentRadius = useMemo(() => {
-    if (!isVisual || selection.selectedSegmentIndex == null || !selection.piece) return null
-    return getSegmentRadiusMm(selection.piece, selection.selectedSegmentIndex)
-  }, [isVisual, selection.piece, selection.selectedSegmentIndex])
-
-  const pointAngle = useMemo(() => {
-    if (!isVisual || selection.selectedPointIds.length !== 1 || !selection.piece) return null
-    const idx = selection.piece.points.findIndex((p) => p.id === selection.selectedPointIds[0])
-    if (idx < 0) return null
-    return angleAtPointDeg(selection.piece.points, selection.piece.closed ?? false, idx)
-  }, [isVisual, selection.piece, selection.selectedPointIds])
-
-  const selectedPoint = useMemo(() => {
-    if (!isVisual || selection.selectedPointIds.length !== 1 || !selection.piece) return null
-    return selection.piece.points.find((p) => p.id === selection.selectedPointIds[0]) ?? null
-  }, [isVisual, selection.piece, selection.selectedPointIds])
-
-  const selectedPointIndex = useMemo(() => {
-    if (!selection.piece || selection.selectedPointIds.length !== 1) return null
-    const idx = selection.piece.points.findIndex((p) => p.id === selection.selectedPointIds[0])
-    return idx >= 0 ? idx : null
-  }, [selection.piece, selection.selectedPointIds])
-
-  const seamAllowanceStatus = useMemo(() => {
-    if (!isVisual || !selection.piece) return null
-    return getEffectiveSeamAllowance(selection.piece)
-  }, [isVisual, selection.piece])
-
-  const pieceArea = useMemo(() => {
-    if (!isVisual || !selection.piece || !selection.piece.closed) return null
-    return getPieceAreaMm(selection.piece)
-  }, [isVisual, selection.piece])
-
-  const validationResult = useVisualValidation()
-
-  const hasSelection =
-    isVisual &&
-    (segmentLength != null ||
-      segmentRadius != null ||
-      pointAngle != null ||
-      selectedPoint != null ||
-      pieceArea != null ||
-      (selection.selectedPointIds?.length ?? 0) > 0 ||
-      (selection.selectedNotchIds?.length ?? 0) > 0)
-
-  if (!canEditNotes && !hasSelection) {
-    return (
-      <EmptyState
-        compact
-        title="Select an object to view properties, grading, or curve handles."
-      />
-    )
-  }
-
-  const parseTags = (input: string): string[] => {
-    const raw = (input ?? '')
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean)
-    const seen = new Set<string>()
-    const out: string[] = []
-    for (const t of raw) {
-      const key = t.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push(t)
-    }
-    return out
-  }
-
-  const currentTags = pattern?.tags ?? []
-  const nextTags = parseTags(tagsDraft ?? '')
-  const tagsChanged = currentTags.join('\u0000') !== nextTags.join('\u0000')
-  const notesChanged = (notesDraft ?? '') !== (pattern?.notes ?? '')
-  const changed = notesChanged || tagsChanged
-
+function Card({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3">
-      {isVisual && (
-        <ValidationPanel
-          result={validationResult}
-          showValidateButton={false}
-          onJumpToIssue={
-            visualActions?.focusPiece
-              ? (issue) => {
-                  if (issue.pieceId) {
-                    visualActions.focusPiece(issue.pieceId, {
-                      segmentIndex: issue.segmentIndex,
-                      pointId: issue.targetId ?? undefined,
-                    })
-                  }
-                }
-              : undefined
-          }
-        />
-      )}
-      {hasSelection && selection.piece && (
-        <div className="panel-chrome p-3 space-y-3">
-          <h3 className="text-panel-title">Selection</h3>
-          {segmentLength != null && (
-            <div className="space-y-1">
-              <p className="text-small">
-                <span style={{ color: 'var(--color-text-muted)' }}>Segment length: </span>
-                <span className="font-mono">{formatLengthMm(segmentLength, settings.units)}</span>
-              </p>
-              {visualActions && selection.selectedSegmentIndex != null && (
-                <label className="flex items-center gap-2 text-small">
-                  <span style={{ color: 'var(--color-text-muted)' }}>Set length:</span>
-                  <input
-                    type="number"
-                    className="input-base w-20 px-2 py-1 text-small font-mono"
-                    min={0}
-                    step={1}
-                    value={segmentLength.toFixed(1)}
-                    onChange={(e) => {
-                      const v = Number(e.target.value)
-                      if (!Number.isFinite(v) || v < 0) return
-                      visualActions.setPiece((p) =>
-                        setSegmentLengthMm(p, selection.selectedSegmentIndex!, v)
-                      )
-                    }}
-                    aria-label="Segment length"
-                  />
-                </label>
-              )}
-            </div>
-          )}
-          {segmentRadius != null && (
-            <p className="text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Radius: </span>
-              <span className="font-mono">{formatLengthMm(segmentRadius, settings.units)}</span>
-            </p>
-          )}
-          {visualActions && selection.piece && selection.selectedSegmentIndex != null && (() => {
-            const segIdx = selection.selectedSegmentIndex
-            const pts = selection.piece.points
-            const n = pts.length
-            const segCount = selection.piece.closed ? n : n - 1
-            if (segIdx < 0 || segIdx >= segCount) return null
-            const start = pts[segIdx]
-            const isLine = !start.arc && !start.curve?.out
-            const isArc = !!start.arc
-            return (
-              <div className="flex flex-wrap gap-2 text-small">
-                {isArc || (start.curve?.out && pts[(segIdx + 1) % n]?.curve?.in) ? (
-                  <button
-                    type="button"
-                    className="btn-secondary text-small px-2 py-1"
-                    onClick={() => {
-                      visualActions.setPiece((p) => setSegmentAsLine(p, segIdx))
-                      setMessage?.('Segment converted to line.', 1500)
-                    }}
-                  >
-                    Convert to line
-                  </button>
-                ) : null}
-                {isLine && segmentLength != null && segmentLength > 0 ? (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      className="input-base w-16 px-2 py-1 text-small font-mono"
-                      min={segmentLength / 2 + 0.1}
-                      step={1}
-                      placeholder="Radius"
-                      aria-label="Arc radius (mm)"
-                      onKeyDown={(e) => {
-                        if (e.key !== 'Enter') return
-                        const v = Number((e.target as HTMLInputElement).value)
-                        if (!Number.isFinite(v) || v < segmentLength! / 2) return
-                        visualActions.setPiece((p) => setSegmentAsArc(p, segIdx, v, 'ccw'))
-                        setMessage?.('Segment converted to arc.', 1500)
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn-secondary text-small px-2 py-1"
-                      onClick={(e) => {
-                        const input = (e.currentTarget.parentElement?.querySelector('input[type="number"]') as HTMLInputElement | undefined)
-                        const v = input ? Number(input.value) : NaN
-                        const r = Number.isFinite(v) && v >= (segmentLength ?? 0) / 2 ? v : (segmentLength ?? 10) * 0.6
-                        visualActions.setPiece((p) => setSegmentAsArc(p, segIdx, r, 'ccw'))
-                        setMessage?.('Segment converted to arc.', 1500)
-                      }}
-                    >
-                      Convert to arc
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            )
-          })()}
-          {visualActions && selection.piece && selectedPointIndex != null && selection.piece.points.length >= 3 && (() => {
-            const prevIdx = selectedPointIndex === 0 ? (selection.piece.closed ? selection.piece.points.length - 1 : -1) : selectedPointIndex - 1
-            const nextIdx = selectedPointIndex === selection.piece.points.length - 1 ? (selection.piece.closed ? 0 : -1) : selectedPointIndex + 1
-            if (prevIdx < 0 || nextIdx < 0) return null
-            const prev = selection.piece.points[prevIdx]
-            const curr = selection.piece.points[selectedPointIndex]
-            const next = selection.piece.points[nextIdx]
-            const prevIsLine = !prev.curve?.out && !curr.curve?.in && !prev.arc
-            const nextIsLine = !curr.curve?.out && !next.curve?.in && !curr.arc
-            if (!prevIsLine || !nextIsLine) return null
-            return (
-              <button
-                type="button"
-                className="btn-secondary text-small px-2 py-1"
-                onClick={() => {
-                  visualActions.setPiece((p) => joinSegments(p, selectedPointIndex))
-                  setMessage?.('Segments joined.', 1500)
-                }}
-              >
-                Join segments
-              </button>
-            )
-          })()}
-          {selectedPoint && (
-            <div className="space-y-1">
-              <p className="text-small">
-                <span style={{ color: 'var(--color-text-muted)' }}>Point: </span>
-                <span className="font-mono">
-                  x = {formatLengthMm(selectedPoint.x, settings.units)}, y = {formatLengthMm(selectedPoint.y, settings.units)}
-                </span>
-              </p>
-            </div>
-          )}
-          {pointAngle != null && selectedPointIndex != null && (
-            <div className="space-y-1">
-              <p className="text-small">
-                <span style={{ color: 'var(--color-text-muted)' }}>Angle at point: </span>
-                <span className="font-mono">{pointAngle.toFixed(1)}°</span>
-              </p>
-              {visualActions && (
-                <label className="flex items-center gap-2 text-small">
-                  <span style={{ color: 'var(--color-text-muted)' }}>Set angle:</span>
-                  <input
-                    type="number"
-                    className="input-base w-16 px-2 py-1 text-small font-mono"
-                    min={0}
-                    max={360}
-                    step={1}
-                    value={pointAngle.toFixed(1)}
-                    onChange={(e) => {
-                      const v = Number(e.target.value)
-                      if (!Number.isFinite(v)) return
-                      visualActions.setPiece((p) =>
-                        setAngleAtVertexDeg(p, selectedPointIndex, v)
-                      )
-                    }}
-                    aria-label="Angle at point"
-                  />
-                </label>
-              )}
-            </div>
-          )}
-          {isVisual &&
-            visualActions?.moveSelectionBy &&
-            selection.piece &&
-            selection.selectedPointIds.length >= 1 && (
-              <div className="space-y-2 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                <p className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>Transform</p>
-                <div className="flex flex-wrap items-center gap-2 text-small">
-                  <span style={{ color: 'var(--color-text-muted)' }}>Move by (mm):</span>
-                  <input
-                    type="number"
-                    className="input-base w-16 px-2 py-1 text-small font-mono"
-                    placeholder="dx"
-                    value={moveDx}
-                    onChange={(e) => setMoveDx(e.target.value)}
-                    aria-label="Move X (mm)"
-                  />
-                  <input
-                    type="number"
-                    className="input-base w-16 px-2 py-1 text-small font-mono"
-                    placeholder="dy"
-                    value={moveDy}
-                    onChange={(e) => setMoveDy(e.target.value)}
-                    aria-label="Move Y (mm)"
-                  />
-                  <button
-                    type="button"
-                    className="btn-secondary text-small px-2 py-1"
-                    onClick={() => {
-                      const dx = Number(moveDx)
-                      const dy = Number(moveDy)
-                      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return
-                      visualActions.moveSelectionBy(dx, dy)
-                      setMessage?.('Selection moved.', 1500)
-                    }}
-                  >
-                    Apply
-                  </button>
-                </div>
-                {visualActions.rotateSelection && selection.selectedPointIds.length >= 2 && (
-                  <div className="flex flex-wrap items-center gap-2 text-small">
-                    <span style={{ color: 'var(--color-text-muted)' }}>Rotate by (°):</span>
-                    <input
-                      type="number"
-                      className="input-base w-16 px-2 py-1 text-small font-mono"
-                      placeholder="angle"
-                      value={rotateAngle}
-                      onChange={(e) => setRotateAngle(e.target.value)}
-                      aria-label="Rotate angle (degrees)"
-                    />
-                    <button
-                      type="button"
-                      className="btn-secondary text-small px-2 py-1"
-                      onClick={() => {
-                        const angle = Number(rotateAngle)
-                        if (!Number.isFinite(angle)) return
-                        visualActions.rotateSelection(angle)
-                        setMessage?.('Selection rotated.', 1500)
-                      }}
-                    >
-                      Apply
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          {pieceArea != null && (
-            <p className="text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Piece area: </span>
-              <span className="font-mono">{pieceArea.toFixed(1)} mm²</span>
-            </p>
-          )}
-          {visualActions && selection.piece && (
-            <div className="space-y-2 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <p className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>Piece label (export)</p>
-              <label className="flex items-center gap-2 text-small">
-                <span style={{ color: 'var(--color-text-muted)' }}>Label size:</span>
-                <input
-                  type="text"
-                  className="input-base w-20 px-2 py-1 text-small font-mono"
-                  placeholder="e.g. M"
-                  value={selection.piece.labelSize ?? ''}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    visualActions.setPiece((p) => ({ ...p, labelSize: v || undefined }))
-                  }}
-                  aria-label="Label size"
-                />
-              </label>
-              <label className="flex items-center gap-2 text-small">
-                <span style={{ color: 'var(--color-text-muted)' }}>Cut count:</span>
-                <input
-                  type="number"
-                  className="input-base w-16 px-2 py-1 text-small font-mono"
-                  min={0}
-                  step={1}
-                  value={selection.piece.cutCount ?? ''}
-                  onChange={(e) => {
-                    const raw = e.target.value
-                    if (raw === '') {
-                      visualActions.setPiece((p) => ({ ...p, cutCount: undefined }))
-                      return
-                    }
-                    const v = Number(raw)
-                    if (Number.isFinite(v) && v >= 0) visualActions.setPiece((p) => ({ ...p, cutCount: v }))
-                  }}
-                  placeholder="—"
-                  aria-label="Cut count"
-                />
-              </label>
-              {(selection.piece.labelSize != null || (selection.piece.cutCount != null && selection.piece.cutCount > 0)) && (
-                <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  Export label: {formatPieceLabel(selection.piece)}
-                </p>
-              )}
-            </div>
-          )}
-          {visualActions &&
-            selection.piece &&
-            selection.selectedNotchIds?.length === 1 && (() => {
-              const notchId = selection.selectedNotchIds![0]
-              const notch = selection.piece.notches?.find((n) => n.id === notchId)
-              if (!notch) return null
-              const type: NotchType = notch.type ?? 'v'
-              const depthMm = notch.depthMm ?? 5
-              return (
-                <div className="space-y-2 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                  <p className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>Notch</p>
-                  <label className="flex items-center gap-2 text-small">
-                    <span style={{ color: 'var(--color-text-muted)' }}>Type:</span>
-                    <select
-                      className="input-base px-2 py-1 text-small font-mono"
-                      value={type}
-                      onChange={(e) => {
-                        const v = e.target.value as NotchType
-                        visualActions.setPiece((p) => ({
-                          ...p,
-                          notches: (p.notches ?? []).map((n) =>
-                            n.id === notchId ? { ...n, type: v } : n
-                          ),
-                        }))
-                      }}
-                      aria-label="Notch type"
-                    >
-                      <option value="v">V</option>
-                      <option value="u">U</option>
-                      <option value="diamond">Diamond</option>
-                    </select>
-                  </label>
-                  <label className="flex items-center gap-2 text-small">
-                    <span style={{ color: 'var(--color-text-muted)' }}>Depth (mm):</span>
-                    <input
-                      type="number"
-                      className="input-base w-16 px-2 py-1 text-small font-mono"
-                      min={0.5}
-                      step={1}
-                      value={depthMm}
-                      onChange={(e) => {
-                        const v = Number(e.target.value)
-                        if (!Number.isFinite(v) || v < 0) return
-                        visualActions.setPiece((p) => ({
-                          ...p,
-                          notches: (p.notches ?? []).map((n) =>
-                            n.id === notchId ? { ...n, depthMm: v } : n
-                          ),
-                        }))
-                      }}
-                      aria-label="Notch depth (mm)"
-                    />
-                  </label>
-                </div>
-              )
-            })()}
-          {seamAllowanceStatus != null && (
-            <p className="text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Seam allowance: </span>
-              <span className="font-mono">{formatLengthMm(seamAllowanceStatus.defaultMm, settings.units)}</span>
-              {seamAllowanceStatus.cornerMode && (
-                <span className="ml-1" style={{ color: 'var(--color-text-muted)' }}>
-                  ({seamAllowanceStatus.cornerMode})
-                </span>
-              )}
-            </p>
-          )}
-          {selection.piece.layerId && (
-            <p className="text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Layer: </span>
-              <span className="font-mono">{selection.piece.layerId}</span>
-            </p>
-          )}
-          {visualActions && seamAllowanceStatus != null && (
-            <label className="flex items-center gap-2 text-small">
-              <span style={{ color: 'var(--color-text-muted)' }}>Offset (SA):</span>
-              <input
-                type="number"
-                className="input-base w-16 px-2 py-1 text-small font-mono"
-                min={0}
-                step={1}
-                value={seamAllowanceStatus.defaultMm.toFixed(1)}
-                onChange={(e) => {
-                  const v = Number(e.target.value)
-                  if (!Number.isFinite(v) || v < 0) return
-                  visualActions.setPiece((p) => {
-                    if (p.seamAllowance) {
-                      return { ...p, seamAllowance: { ...p.seamAllowance, defaultMm: v } }
-                    }
-                    return { ...p, seamAllowanceMm: v }
-                  })
-                }}
-                aria-label="Seam allowance"
-              />
-            </label>
-          )}
-          {visualActions &&
-            seamAllowanceStatus != null &&
-            selection.selectedSegmentIndex != null &&
-            selection.piece && (
-              <div className="space-y-1 pt-1 border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                  Seam allowance (this segment)
-                </p>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <input
-                    type="number"
-                    className="input-base w-16 px-2 py-1 text-small font-mono"
-                    min={0}
-                    step={1}
-                    value={(
-                      seamAllowanceStatus.perSegment[selection.selectedSegmentIndex] ??
-                      seamAllowanceStatus.defaultMm
-                    ).toFixed(1)}
-                    onChange={(e) => {
-                      const v = Number(e.target.value)
-                      if (!Number.isFinite(v) || v < 0) return
-                      const segIdx = selection.selectedSegmentIndex!
-                      visualActions.setPiece((p) => {
-                        const base = p.seamAllowance ?? {
-                          defaultMm: typeof p.seamAllowanceMm === 'number' ? p.seamAllowanceMm : 0,
-                          perSegment: {},
-                        }
-                        const perSegment = { ...(base.perSegment ?? {}), [segIdx]: v }
-                        return { ...p, seamAllowance: { ...base, perSegment } }
-                      })
-                    }}
-                    aria-label="Segment seam allowance (mm)"
-                  />
-                  <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
-                  <button
-                    type="button"
-                    className="btn-secondary px-2 py-1 text-small"
-                    onClick={() => {
-                      const segIdx = selection.selectedSegmentIndex!
-                      visualActions.setPiece((p) => {
-                        if (!p.seamAllowance?.perSegment) return p
-                        const perSegment = { ...p.seamAllowance.perSegment }
-                        delete perSegment[segIdx]
-                        const next =
-                          Object.keys(perSegment).length === 0
-                            ? { defaultMm: p.seamAllowance!.defaultMm, cornerMode: p.seamAllowance!.cornerMode }
-                            : { ...p.seamAllowance, perSegment }
-                        return { ...p, seamAllowance: next }
-                      })
-                    }}
-                  >
-                    Use default
-                  </button>
-                </div>
-              </div>
-            )}
-        </div>
-      )}
-      {canEditNotes && (
-        <>
-      <div>
-        <h3 className="text-panel-title">Pattern metadata</h3>
-        <p className="text-small mt-1" style={{ color: 'var(--color-text-muted)' }}>
-          Saved with this pattern in the repository.
-        </p>
+    <section className="panel-chrome flex flex-col" style={{ padding: 'var(--space-3)', gap: 'var(--space-3)' }}>
+      <div className="flex items-center justify-between" style={{ gap: 'var(--space-2)' }}>
+        <h3 className="section-label">{title}</h3>
+        {aside}
       </div>
+      {children}
+    </section>
+  )
+}
 
-      <label className="block">
-        <span className="block text-small font-medium mb-1">Tags</span>
-        <input
-          className="input-base w-full px-3 py-2 text-small"
-          value={tagsDraft}
-          onChange={(e) => setTagsDraft(e.target.value)}
-          placeholder="e.g. blouse, woven, test"
-          aria-label="Pattern tags"
-        />
-        <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-          Comma-separated. Used by search.
-        </p>
+function Row({ label, children, htmlFor }: { label: string; children: ReactNode; htmlFor?: string }) {
+  return (
+    <div className="flex items-center justify-between" style={{ gap: 'var(--space-2)', minHeight: 30 }}>
+      <label htmlFor={htmlFor} className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+        {label}
       </label>
-
-      <textarea
-        className="input-base w-full px-3 py-2 text-small"
-        rows={8}
-        value={notesDraft}
-        onChange={(e) => setNotesDraft(e.target.value)}
-        placeholder="Add notes for this pattern…"
-        aria-label="Pattern notes"
-      />
-
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className="btn-primary px-3 py-2 text-small"
-          disabled={!changed || saving}
-          onClick={async () => {
-            if (!pattern?.id || saving) return
-            setSaving(true)
-            try {
-              const nextNotes = notesDraft ?? ''
-              const nextTags2 = parseTags(tagsDraft ?? '')
-              await updatePattern(pattern.id, { notes: nextNotes, tags: nextTags2 })
-              if (activeDocument?.id) {
-                updateDocument(activeDocument.id, { pattern: { ...pattern, notes: nextNotes, tags: nextTags2 } })
-              }
-              setMessage('Saved.', 2000)
-            } catch (e) {
-              const msg = e instanceof Error ? e.message : 'Failed to save'
-              setMessage(msg, 3500)
-            } finally {
-              setSaving(false)
-            }
-          }}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary px-3 py-2 text-small"
-          disabled={!changed || saving}
-          onClick={() => {
-            setNotesDraft(pattern?.notes ?? '')
-            setTagsDraft((pattern?.tags ?? []).join(', '))
-          }}
-        >
-          Revert
-        </button>
+      <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
+        {children}
       </div>
-        </>
-      )}
     </div>
   )
 }
 
+function Hint({ children }: { children: ReactNode }) {
+  return (
+    <p className="text-xs" style={{ color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
+      {children}
+    </p>
+  )
+}
+
+/** Text field that commits on blur/Enter (one undo step), not per keystroke. */
+function CommitText({
+  value,
+  onCommit,
+  ariaLabel,
+  placeholder,
+  width = '100%',
+}: {
+  value: string
+  onCommit: (v: string) => void
+  ariaLabel: string
+  placeholder?: string
+  width?: number | string
+}) {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  return (
+    <input
+      className="input-base text-small"
+      style={{ padding: '4px 8px', width }}
+      value={text}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        if (text !== value) onCommit(text)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (e.key === 'Escape') {
+          setText(value)
+          e.stopPropagation()
+        }
+      }}
+    />
+  )
+}
+
+function SmallButton({ children, onClick, title, danger }: { children: ReactNode; onClick: () => void; title?: string; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="btn-secondary text-small"
+      style={{ padding: '3px 10px', borderRadius: 'var(--input-radius)', color: danger ? 'var(--color-error)' : undefined }}
+      onClick={onClick}
+      title={title}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** "Lengthen or shorten": cut-and-spread at a named line, optionally on every piece that has it. */
+function LengthCard({
+  piece,
+  units,
+  actions,
+  onDone,
+}: {
+  piece: PatternPiece
+  units: 'mm' | 'cm' | 'in'
+  actions: NonNullable<ReturnType<typeof useVisualActions>['actions']>
+  onDone: (message: string) => void
+}) {
+  const lines = useMemo(() => lengthenLines(piece), [piece])
+  const [lineKey, setLineKey] = useState(lines[0]?.key ?? 'middle')
+  const [amount, setAmount] = useState(0)
+  const [allPieces, setAllPieces] = useState(true)
+  const line = lines.find((l) => l.key === lineKey) ?? lines[0]
+  const named = line && line.key !== 'middle'
+  const others = named
+    ? actions.pieces.filter((p) => p.id !== piece.id && lengthenLines(p).some((l) => l.label === line.label))
+    : []
+  useEffect(() => {
+    if (!lines.some((l) => l.key === lineKey)) setLineKey(lines[0]?.key ?? 'middle')
+  }, [lines, lineKey])
+  if (!line) return null
+
+  const apply = () => {
+    if (!amount) return
+    const targets = new Set([piece.id, ...(allPieces ? others.map((p) => p.id) : [])])
+    actions.updatePieces((prev) => {
+      const grown = prev.filter((p) => targets.has(p.id)).map((p) => getBounds(p))
+      return prev.map((p) => {
+        if (targets.has(p.id)) {
+          const l = p.id === piece.id ? line : lengthenLines(p).find((x) => x.label === line.label)
+          return l ? lengthenPiece(p, l.y, amount) : p
+        }
+        // Keep pieces laid out below a lengthened piece clear of its new hem.
+        if (amount > 0) {
+          const pb = getBounds(p)
+          const sitsBelow = grown.some((g) => pb.minY >= g.maxY - 1 && pb.minX < g.maxX && pb.maxX > g.minX)
+          if (sitsBelow) return translatePiece(p, 0, amount)
+        }
+        return p
+      })
+    })
+    const what = amount > 0 ? 'Lengthened' : 'Shortened'
+    onDone(`${what} ${targets.size === 1 ? (piece.name || 'piece') : `${targets.size} pieces`} at the ${line.label.toLowerCase()}.`)
+    setAmount(0)
+  }
+
+  return (
+    <Card title="Lengthen or shorten">
+      <Row label="By" htmlFor="pp-len">
+        <LengthInput id="pp-len" valueMm={amount} units={units} allowNegative ariaLabel="Lengthen by" onCommit={setAmount} />
+      </Row>
+      <Row label="At" htmlFor="pp-len-line">
+        <select
+          id="pp-len-line"
+          className="input-base text-small"
+          style={{ padding: '4px 8px', maxWidth: 160 }}
+          value={line.key}
+          onChange={(e) => setLineKey(e.target.value)}
+        >
+          {lines.map((l) => (
+            <option key={l.key} value={l.key}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {others.length > 0 && (
+        <label className="flex items-center text-small" style={{ gap: 6 }}>
+          <input type="checkbox" checked={allPieces} onChange={(e) => setAllPieces(e.target.checked)} />
+          Also {others.map((p) => p.name || 'piece').join(', ')}
+        </label>
+      )}
+      <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
+        <SmallButton onClick={apply} title="Cut across the line and spread (or overlap) the pattern">
+          {amount < 0 ? 'Shorten' : 'Lengthen'}
+        </SmallButton>
+        <Hint>Negative shortens.</Hint>
+      </div>
+    </Card>
+  )
+}
+
+export interface PropertiesPanelContentProps {
+  /** Switch the inspector to its "Check" tab. */
+  onShowCheck?: () => void
+}
+
+/**
+ * The inspector's main tab: properties of the active piece and whatever is selected on it, in
+ * the user's units, phrased for sewing (cut count, fold, seam allowance per edge).
+ */
+export function PropertiesPanelContent({ onShowCheck }: PropertiesPanelContentProps = {}) {
+  const { activeDocument, updateDocument } = useAppLayout()
+  const { setMessage } = useStatusBarActions()
+  const { selection } = useVisualSelection()
+  const { actions } = useVisualActions()
+  const { settings } = useSettings()
+  const units = settings.units
+
+  const pattern = activeDocument?.pattern ?? null
+  const isVisual = activeDocument?.type === 'visual'
+  const piece: PatternPiece | null = (selection.piece ?? actions?.piece ?? null) as PatternPiece | null
+  const validation = useVisualValidation()
+
+  const [notesDraft, setNotesDraft] = useState(pattern?.notes ?? '')
+  const [tagsDraft, setTagsDraft] = useState((pattern?.tags ?? []).join(', '))
+  const [savingNotes, setSavingNotes] = useState(false)
+  const [moveDx, setMoveDx] = useState(0)
+  const [moveDy, setMoveDy] = useState(0)
+  const [rotateAngle, setRotateAngle] = useState('')
+  useEffect(() => {
+    setNotesDraft(pattern?.notes ?? '')
+    setTagsDraft((pattern?.tags ?? []).join(', '))
+  }, [pattern?.id, pattern?.notes, pattern?.tags])
+
+  const segIdx = selection.selectedSegmentIndex
+  const segmentLength = useMemo(
+    () => (isVisual && segIdx != null && piece ? getSegmentLengthMm(piece, segIdx) : null),
+    [isVisual, piece, segIdx]
+  )
+  const segmentRadius = useMemo(
+    () => (isVisual && segIdx != null && piece ? getSegmentRadiusMm(piece, segIdx) : null),
+    [isVisual, piece, segIdx]
+  )
+  const selectedPointIndex = useMemo(() => {
+    if (!piece || selection.selectedPointIds.length !== 1) return null
+    const idx = piece.points.findIndex((p) => p.id === selection.selectedPointIds[0])
+    return idx >= 0 ? idx : null
+  }, [piece, selection.selectedPointIds])
+  const selectedPoint = selectedPointIndex != null && piece ? piece.points[selectedPointIndex] : null
+  const pointAngle = useMemo(
+    () => (piece && selectedPointIndex != null ? angleAtPointDeg(piece.points, piece.closed ?? false, selectedPointIndex) : null),
+    [piece, selectedPointIndex]
+  )
+  const sa = piece ? getEffectiveSeamAllowance(piece) : null
+
+  if (!isVisual) {
+    return (
+      <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+        Open a pattern to see its properties.
+      </p>
+    )
+  }
+
+  const setPiece = actions?.setPiece
+  const issues = validation?.issues.length ?? 0
+
+  const parseTags = (input: string): string[] => {
+    const seen = new Set<string>()
+    return input
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => {
+        const k = t.toLowerCase()
+        if (!t || seen.has(k)) return false
+        seen.add(k)
+        return true
+      })
+  }
+  const notesChanged =
+    (notesDraft ?? '') !== (pattern?.notes ?? '') ||
+    parseTags(tagsDraft).join('\u0000') !== (pattern?.tags ?? []).join('\u0000')
+
+  return (
+    <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
+      {/* Pattern health, one line */}
+      <button
+        type="button"
+        onClick={onShowCheck}
+        className="flex items-center text-left text-small focus-outline"
+        style={{
+          gap: 'var(--space-2)',
+          padding: '8px 10px',
+          borderRadius: 'var(--input-radius)',
+          border: '1px solid var(--color-border-subtle)',
+          background: issues === 0 ? 'color-mix(in srgb, var(--color-success) 8%, transparent)' : 'color-mix(in srgb, var(--color-warning) 10%, transparent)',
+          color: 'var(--color-text)',
+        }}
+      >
+        <span
+          aria-hidden
+          className="inline-grid place-items-center shrink-0"
+          style={{
+            width: 18,
+            height: 18,
+            borderRadius: 999,
+            background: issues === 0 ? 'var(--color-success)' : 'var(--color-warning)',
+            color: 'white',
+            fontSize: 11,
+            fontWeight: 700,
+          }}
+        >
+          {issues === 0 ? '✓' : '!'}
+        </span>
+        <span className="flex-1">
+          {issues === 0
+            ? 'Pattern looks good'
+            : `${issues} thing${issues === 1 ? '' : 's'} to check`}
+        </span>
+        {issues > 0 && <span style={{ color: 'var(--color-text-muted)' }}>Review →</span>}
+      </button>
+
+      {piece && setPiece && (
+        <Card
+          title="Piece"
+          aside={
+            <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+              {piece.points.length} points
+            </span>
+          }
+        >
+          <CommitText
+            value={piece.name ?? ''}
+            ariaLabel="Piece name"
+            placeholder="e.g. Front bodice"
+            onCommit={(name) => setPiece((p) => ({ ...p, name: name.trim() || p.name }))}
+          />
+          <Row label="Cut" htmlFor="pp-cut">
+            <input
+              id="pp-cut"
+              type="number"
+              min={1}
+              max={20}
+              className="input-base text-small"
+              style={{ width: 56, padding: '4px 8px', fontFamily: "'IBM Plex Mono', monospace" }}
+              value={piece.cutCount ?? 1}
+              onChange={(e) => {
+                const v = Math.round(Number(e.target.value))
+                if (Number.isFinite(v) && v >= 1) setPiece((p) => ({ ...p, cutCount: v }))
+              }}
+            />
+            <label className="flex items-center text-small" style={{ gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={!!piece.cutOnFold}
+                onChange={(e) => setPiece((p) => ({ ...p, cutOnFold: e.target.checked || undefined }))}
+              />
+              on fold
+            </label>
+          </Row>
+          {sa && (
+            <Row label="Seam allowance" htmlFor="pp-sa">
+              <LengthInput
+                id="pp-sa"
+                valueMm={sa.defaultMm}
+                units={units}
+                ariaLabel="Seam allowance"
+                onCommit={(v) =>
+                  setPiece((p) =>
+                    p.seamAllowance
+                      ? { ...p, seamAllowanceMm: v, seamAllowance: { ...p.seamAllowance, defaultMm: v } }
+                      : { ...p, seamAllowanceMm: v }
+                  )
+                }
+              />
+            </Row>
+          )}
+          {sa && Object.keys(sa.perSegment).length > 0 && (
+            <Hint>
+              {Object.keys(sa.perSegment).length} edge{Object.keys(sa.perSegment).length === 1 ? ' has' : 's have'} a different
+              allowance (hem or fold). Click an edge to change it.
+            </Hint>
+          )}
+          <Row label="Size label">
+            <CommitText
+              value={piece.labelSize ?? ''}
+              ariaLabel="Size label"
+              placeholder="—"
+              width={80}
+              onCommit={(v) => setPiece((p) => ({ ...p, labelSize: v.trim() || undefined }))}
+            />
+          </Row>
+          {actions && (
+            <div className="flex flex-wrap" style={{ gap: 'var(--space-2)' }}>
+              <SmallButton onClick={() => actions.duplicatePiece(piece.id)} title="Add an identical copy">
+                Duplicate
+              </SmallButton>
+              <SmallButton onClick={() => actions.duplicatePiece(piece.id, { mirror: true })} title="Add a mirror-image copy (left/right pairs)">
+                Mirror copy
+              </SmallButton>
+              <SmallButton danger onClick={() => actions.requestRemovePiece(piece.id)}>
+                Delete
+              </SmallButton>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {piece && actions && piece.closed && piece.points.length >= 3 && (
+        <LengthCard piece={piece} units={units} actions={actions} onDone={(m) => setMessage(m, 2500)} />
+      )}
+
+      {piece && setPiece && segIdx != null && segmentLength != null && (
+        <Card title="Selected edge">
+          <Row label="Length" htmlFor="pp-seglen">
+            <LengthInput
+              id="pp-seglen"
+              valueMm={segmentLength}
+              units={units}
+              ariaLabel="Edge length"
+              minMm={0.1}
+              onCommit={(v) => setPiece((p) => setSegmentLengthMm(p, segIdx, v))}
+            />
+          </Row>
+          {segmentRadius != null && (
+            <Row label="Radius">
+              <span className="text-small" style={{ fontFamily: "'IBM Plex Mono', monospace" }}>
+                {(units === 'mm' ? segmentRadius : units === 'cm' ? segmentRadius / 10 : segmentRadius / 25.4).toFixed(units === 'mm' ? 0 : 1)} {units}
+              </span>
+            </Row>
+          )}
+          {sa && (
+            <>
+              <Row label="Seam allowance here" htmlFor="pp-segsa">
+                <LengthInput
+                  id="pp-segsa"
+                  valueMm={sa.perSegment[segIdx] ?? sa.defaultMm}
+                  units={units}
+                  ariaLabel="Seam allowance on this edge"
+                  onCommit={(v) =>
+                    setPiece((p) => {
+                      const base = p.seamAllowance ?? {
+                        defaultMm: typeof p.seamAllowanceMm === 'number' ? p.seamAllowanceMm : 0,
+                        perSegment: {},
+                      }
+                      return { ...p, seamAllowance: { ...base, perSegment: { ...(base.perSegment ?? {}), [segIdx]: v } } }
+                    })
+                  }
+                />
+              </Row>
+              <div className="flex flex-wrap" style={{ gap: 'var(--space-2)' }}>
+                <SmallButton
+                  title="This edge goes on the fabric fold: no seam allowance, piece is cut on the fold"
+                  onClick={() => {
+                    setPiece((p) => {
+                      const base = p.seamAllowance ?? {
+                        defaultMm: typeof p.seamAllowanceMm === 'number' ? p.seamAllowanceMm : 0,
+                        perSegment: {},
+                      }
+                      return {
+                        ...p,
+                        cutOnFold: true,
+                        seamAllowance: { ...base, perSegment: { ...(base.perSegment ?? {}), [segIdx]: 0 } },
+                      }
+                    })
+                    setMessage('Edge set as fold line — no seam allowance, cut on fold.', 2200)
+                  }}
+                >
+                  Place on fold
+                </SmallButton>
+                {sa.perSegment[segIdx] != null && (
+                  <SmallButton
+                    onClick={() =>
+                      setPiece((p) => {
+                        if (!p.seamAllowance?.perSegment) return p
+                        const perSegment = { ...p.seamAllowance.perSegment }
+                        delete perSegment[segIdx]
+                        return { ...p, seamAllowance: { ...p.seamAllowance, perSegment } }
+                      })
+                    }
+                  >
+                    Same as piece
+                  </SmallButton>
+                )}
+              </div>
+            </>
+          )}
+          {(() => {
+            const pts = piece.points
+            const n = pts.length
+            const segCount = piece.closed ? n : n - 1
+            if (segIdx < 0 || segIdx >= segCount) return null
+            const start = pts[segIdx]
+            const isArc = !!start.arc
+            const isCurve = !!(start.curve?.out && pts[(segIdx + 1) % n]?.curve?.in)
+            return (
+              <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
+                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                  {isArc ? 'Arc' : isCurve ? 'Curve' : 'Straight'}
+                </span>
+                {(isArc || isCurve) && (
+                  <SmallButton onClick={() => setPiece((p) => setSegmentAsLine(p, segIdx))}>Make straight</SmallButton>
+                )}
+                {!isArc && !isCurve && segmentLength > 0 && (
+                  <SmallButton
+                    title="Turn this edge into a circular arc"
+                    onClick={() => setPiece((p) => setSegmentAsArc(p, segIdx, segmentLength * 0.75, 'ccw'))}
+                  >
+                    Make arc
+                  </SmallButton>
+                )}
+              </div>
+            )
+          })()}
+        </Card>
+      )}
+
+      {piece && setPiece && selectedPoint && selectedPointIndex != null && (
+        <Card title="Selected point">
+          <Row label="Across (x)">
+            <LengthInput
+              valueMm={selectedPoint.x}
+              units={units}
+              allowNegative
+              ariaLabel="Point x"
+              onCommit={(v) =>
+                setPiece((p) => ({
+                  ...p,
+                  points: p.points.map((pt, i) => {
+                    if (i !== selectedPointIndex) return pt
+                    const dx = v - pt.x
+                    return {
+                      ...pt,
+                      x: v,
+                      curve: pt.curve
+                        ? { in: { ...pt.curve.in, x: pt.curve.in.x + dx }, out: { ...pt.curve.out, x: pt.curve.out.x + dx } }
+                        : undefined,
+                    }
+                  }),
+                }))
+              }
+            />
+          </Row>
+          <Row label="Down (y)">
+            <LengthInput
+              valueMm={selectedPoint.y}
+              units={units}
+              allowNegative
+              ariaLabel="Point y"
+              onCommit={(v) =>
+                setPiece((p) => ({
+                  ...p,
+                  points: p.points.map((pt, i) => {
+                    if (i !== selectedPointIndex) return pt
+                    const dy = v - pt.y
+                    return {
+                      ...pt,
+                      y: v,
+                      curve: pt.curve
+                        ? { in: { ...pt.curve.in, y: pt.curve.in.y + dy }, out: { ...pt.curve.out, y: pt.curve.out.y + dy } }
+                        : undefined,
+                    }
+                  }),
+                }))
+              }
+            />
+          </Row>
+          {pointAngle != null && (
+            <Row label="Corner angle" htmlFor="pp-angle">
+              <input
+                id="pp-angle"
+                type="number"
+                className="input-base text-small"
+                style={{ width: 80, padding: '4px 8px', fontFamily: "'IBM Plex Mono', monospace" }}
+                min={1}
+                max={359}
+                step={1}
+                defaultValue={pointAngle.toFixed(1)}
+                key={`${selectedPoint.id}-${pointAngle.toFixed(1)}`}
+                onBlur={(e) => {
+                  const v = Number(e.target.value)
+                  if (Number.isFinite(v) && Math.abs(v - pointAngle) > 0.05) setPiece((p) => setAngleAtVertexDeg(p, selectedPointIndex, v))
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+              <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>°</span>
+            </Row>
+          )}
+          {(() => {
+            const n = piece.points.length
+            if (n < 3) return null
+            const prevIdx = selectedPointIndex === 0 ? (piece.closed ? n - 1 : -1) : selectedPointIndex - 1
+            const nextIdx = selectedPointIndex === n - 1 ? (piece.closed ? 0 : -1) : selectedPointIndex + 1
+            if (prevIdx < 0 || nextIdx < 0) return null
+            const prev = piece.points[prevIdx]
+            const curr = piece.points[selectedPointIndex]
+            const next = piece.points[nextIdx]
+            const straightBoth = !prev.curve?.out && !curr.curve?.in && !prev.arc && !curr.curve?.out && !next.curve?.in && !curr.arc
+            if (!straightBoth) return null
+            return (
+              <SmallButton
+                title="Remove this point, joining the two edges into one straight edge"
+                onClick={() => {
+                  setPiece((p) => joinSegments(p, selectedPointIndex))
+                  setMessage('Point removed — edges joined.', 1500)
+                }}
+              >
+                Remove point (join edges)
+              </SmallButton>
+            )
+          })()}
+        </Card>
+      )}
+
+      {actions && piece && selection.selectedPointIds.length >= 1 && (
+        <Card title={selection.selectedPointIds.length > 1 ? `Move ${selection.selectedPointIds.length} points` : 'Move point'}>
+          <Row label="Right / left">
+            <LengthInput valueMm={moveDx} units={units} allowNegative ariaLabel="Move across" onCommit={setMoveDx} />
+          </Row>
+          <Row label="Down / up">
+            <LengthInput valueMm={moveDy} units={units} allowNegative ariaLabel="Move down" onCommit={setMoveDy} />
+          </Row>
+          <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
+            <SmallButton
+              onClick={() => {
+                if (!moveDx && !moveDy) return
+                actions.moveSelectionBy(moveDx, moveDy)
+                setMessage('Moved.', 1200)
+              }}
+            >
+              Move
+            </SmallButton>
+            <Hint>Negative values move left / up.</Hint>
+          </div>
+          {selection.selectedPointIds.length >= 2 && (
+            <Row label="Rotate by" htmlFor="pp-rot">
+              <input
+                id="pp-rot"
+                type="number"
+                className="input-base text-small"
+                style={{ width: 70, padding: '4px 8px', fontFamily: "'IBM Plex Mono', monospace" }}
+                placeholder="0"
+                value={rotateAngle}
+                onChange={(e) => setRotateAngle(e.target.value)}
+              />
+              <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>°</span>
+              <SmallButton
+                onClick={() => {
+                  const a = Number(rotateAngle)
+                  if (!Number.isFinite(a) || a === 0) return
+                  actions.rotateSelection(a)
+                  setMessage('Rotated.', 1200)
+                }}
+              >
+                Rotate
+              </SmallButton>
+            </Row>
+          )}
+        </Card>
+      )}
+
+      {piece && setPiece && selection.selectedNotchIds?.length === 1 && (() => {
+        const notchId = selection.selectedNotchIds![0]
+        const notch = piece.notches?.find((n) => n.id === notchId)
+        if (!notch) return null
+        const type: NotchType = notch.type ?? 'v'
+        const updateNotch = (patch: Partial<typeof notch>) =>
+          setPiece((p) => ({ ...p, notches: (p.notches ?? []).map((n) => (n.id === notchId ? { ...n, ...patch } : n)) }))
+        return (
+          <Card title="Notch">
+            <Row label="Shape" htmlFor="pp-notch-type">
+              <select
+                id="pp-notch-type"
+                className="input-base text-small"
+                style={{ padding: '4px 8px' }}
+                value={type}
+                onChange={(e) => updateNotch({ type: e.target.value as NotchType })}
+              >
+                <option value="v">V (snip)</option>
+                <option value="u">U (slot)</option>
+                <option value="diamond">Diamond</option>
+              </select>
+            </Row>
+            <Row label="Depth">
+              <LengthInput valueMm={notch.depthMm ?? 5} units={units} ariaLabel="Notch depth" minMm={1} onCommit={(v) => updateNotch({ depthMm: v })} />
+            </Row>
+            <SmallButton
+              danger
+              onClick={() => setPiece((p) => ({ ...p, notches: (p.notches ?? []).filter((n) => n.id !== notchId) }))}
+            >
+              Delete notch
+            </SmallButton>
+          </Card>
+        )
+      })()}
+
+      {!selection.piece && !actions?.piece && (
+        <Hint>Click a piece on the canvas to see and change its properties.</Hint>
+      )}
+
+      {pattern?.id && (
+        <Card title="Notes">
+          <textarea
+            className="input-base w-full text-small"
+            style={{ padding: '6px 8px' }}
+            rows={4}
+            value={notesDraft}
+            onChange={(e) => setNotesDraft(e.target.value)}
+            placeholder="Fabric, fit changes, what to do differently next time…"
+            aria-label="Pattern notes"
+          />
+          <input
+            className="input-base w-full text-small"
+            style={{ padding: '4px 8px' }}
+            value={tagsDraft}
+            onChange={(e) => setTagsDraft(e.target.value)}
+            placeholder="Tags, comma-separated"
+            aria-label="Pattern tags"
+          />
+          {notesChanged && (
+            <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
+              <button
+                type="button"
+                className="btn-primary text-small"
+                style={{ padding: '4px 12px', borderRadius: 'var(--input-radius)' }}
+                disabled={savingNotes}
+                onClick={async () => {
+                  if (!pattern?.id) return
+                  setSavingNotes(true)
+                  try {
+                    const notes = notesDraft ?? ''
+                    const tags = parseTags(tagsDraft)
+                    await updatePattern(pattern.id, { notes, tags })
+                    if (activeDocument?.id) updateDocument(activeDocument.id, { pattern: { ...pattern, notes, tags } })
+                    setMessage('Notes saved.', 1800)
+                  } catch (e) {
+                    setMessage(e instanceof Error ? e.message : 'Failed to save notes', 3500)
+                  } finally {
+                    setSavingNotes(false)
+                  }
+                }}
+              >
+                {savingNotes ? 'Saving…' : 'Save notes'}
+              </button>
+              <SmallButton
+                onClick={() => {
+                  setNotesDraft(pattern?.notes ?? '')
+                  setTagsDraft((pattern?.tags ?? []).join(', '))
+                }}
+              >
+                Discard
+              </SmallButton>
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  )
+}
