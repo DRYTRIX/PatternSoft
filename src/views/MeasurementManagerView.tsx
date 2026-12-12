@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   addMeasurementSet,
   createMeasurementSetId,
@@ -29,16 +29,22 @@ export function MeasurementManagerView() {
   const [namedRows, setNamedRows] = useState<Array<{ key: string; value: string }>>([])
   const [derivedRows, setDerivedRows] = useState<Array<{ name: string; formula: string }>>([])
 
+  // Loads can overlap (the first load is still running when a set is created and the list is
+  // re-read). Only the newest one may update the list, or a late, stale result wipes out the new set.
+  const refreshSeq = useRef(0)
   const refresh = async () => {
+    const seq = ++refreshSeq.current
     setLoading(true)
     setLoadError(null)
     try {
       const rows = await listMeasurementSets()
+      if (seq !== refreshSeq.current) return
       setSets(rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
     } catch (e) {
+      if (seq !== refreshSeq.current) return
       setLoadError(e instanceof Error ? e.message : 'Failed to load measurement sets')
     } finally {
-      setLoading(false)
+      if (seq === refreshSeq.current) setLoading(false)
     }
   }
 

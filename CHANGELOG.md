@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Tech pack thumbnails were misplaced, and emoji or ½ in names broke PDF export.
 - 3D preview showed pieces upside down, framed poorly, and ignored Escape.
 - Piece labels on the preview and cutting layout no longer cross grainlines or darts.
+- Measurement Manager: a set created while the list was still loading could vanish from the list.
 
 ### Added
 
