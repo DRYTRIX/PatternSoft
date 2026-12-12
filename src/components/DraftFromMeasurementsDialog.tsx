@@ -1,0 +1,594 @@
+import { useEffect, useMemo, useState } from 'react'
+import { DialogShell } from './DialogShell'
+import { PatternPreview } from './PatternPreview'
+import { CupNote } from './CupNote'
+import { Button } from '../ui/Button'
+import { useSettings } from '../context/SettingsContext'
+import { useAppLayout } from '../context/AppLayoutContext'
+import { useStatusBarActions } from '../context/StatusBarContext'
+import type { PatternRecord } from '../services/repository'
+import {
+  BLOCKS,
+  BODY_MEASUREMENT_INFO,
+  DEFAULT_BODY_MEASUREMENTS,
+  STANDARD_SIZES,
+  checkBodyMeasurements,
+  createBodyProfileId,
+  createDraftedPattern,
+  getBlock,
+  loadBodyProfiles,
+  upsertBodyProfile,
+  withMeasurement,
+  type BlockId,
+  type BodyMeasurementKey,
+  type BodyMeasurements,
+  type BodyProfile,
+} from '../services/blocks'
+import { formatLengthForInput, parseLengthToMm } from '../utils/lengthInput'
+
+export interface DraftFromMeasurementsDialogProps {
+  open: boolean
+  onClose: () => void
+  initialBlock?: BlockId
+  /** Open with this saved person's measurements loaded. */
+  initialProfileId?: string
+}
+
+const DEFAULT_SEAM_MM: Record<'mm' | 'cm' | 'in', number> = {
+  mm: 15,
+  cm: 15,
+  in: 15.875,
+}
+
+/** Measurement field that keeps the user's raw text while typing ("28 1/"), committing mm on blur. */
+function LengthField({
+  id,
+  label,
+  hint,
+  valueMm,
+  units,
+  warning,
+  onCommit,
+}: {
+  id: string
+  label: string
+  hint?: string
+  valueMm: number
+  units: 'mm' | 'cm' | 'in'
+  warning?: string
+  onCommit: (mm: number) => void
+}) {
+  const [text, setText] = useState(() => formatLengthForInput(valueMm, units))
+  const [focused, setFocused] = useState(false)
+  useEffect(() => {
+    if (!focused) setText(formatLengthForInput(valueMm, units))
+  }, [valueMm, units, focused])
+  const parsed = parseLengthToMm(text, units)
+  const invalid = text.trim() !== '' && parsed == null
+  return (
+    <div className="flex flex-col" style={{ gap: 2 }}>
+      <label
+        htmlFor={id}
+        className="text-small font-medium"
+        style={{ color: 'var(--color-text)' }}
+      >
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          inputMode="decimal"
+          className="input-base w-full text-small"
+          style={{
+            padding: '6px 36px 6px 10px',
+            fontFamily: "'IBM Plex Mono', monospace",
+            borderColor:
+              invalid || warning ? 'var(--color-warning)' : undefined,
+          }}
+          value={text}
+          aria-invalid={invalid || undefined}
+          aria-describedby={`${id}-hint`}
+          onFocus={() => setFocused(true)}
+          onChange={(e) => {
+            setText(e.target.value)
+            const mm = parseLengthToMm(e.target.value, units)
+            if (mm != null && mm > 0) onCommit(mm)
+          }}
+          onBlur={() => {
+            setFocused(false)
+            if (parsed != null && parsed > 0)
+              setText(formatLengthForInput(parsed, units))
+          }}
+        />
+        <span
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-xs pointer-events-none"
+          style={{ color: 'var(--color-text-muted)' }}
+          aria-hidden
+        >
+          {units}
+        </span>
+      </div>
+      <span
+        id={`${id}-hint`}
+        className="text-xs"
+        style={{
+          color:
+            invalid || warning
+              ? 'var(--color-warning)'
+              : 'var(--color-text-muted)',
+          lineHeight: 1.35,
+        }}
+      >
+        {invalid
+          ? units === 'in'
+            ? 'Type a number, e.g. 28 1/2'
+            : 'Type a number'
+          : (warning ?? hint)}
+      </span>
+    </div>
+  )
+}
+
+export function DraftFromMeasurementsDialog({
+  open,
+  onClose,
+  initialBlock,
+  initialProfileId,
+}: DraftFromMeasurementsDialogProps) {
+  const { settings } = useSettings()
+  const units = settings.units
+  const { openDocument } = useAppLayout()
+  const { setMessage } = useStatusBarActions()
+
+  const [blockId, setBlockId] = useState<BlockId>(initialBlock ?? 'skirt-aline')
+  const [profiles, setProfiles] = useState<BodyProfile[]>(() =>
+    loadBodyProfiles()
+  )
+  const [profileId, setProfileId] = useState<string>(
+    () => loadBodyProfiles()[0]?.id ?? 'new'
+  )
+  const [profileName, setProfileName] = useState<string>(
+    () => loadBodyProfiles()[0]?.name ?? 'Me'
+  )
+  const [m, setM] = useState<BodyMeasurements>(
+    () =>
+      loadBodyProfiles()[0]?.measurements ?? { ...DEFAULT_BODY_MEASUREMENTS }
+  )
+  const [seamMm, setSeamMm] = useState<number>(DEFAULT_SEAM_MM[units])
+  const [remember, setRemember] = useState(true)
+  const [patternName, setPatternName] = useState('')
+  const [nameTouched, setNameTouched] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const list = loadBodyProfiles()
+    setProfiles(list)
+    if (initialBlock) setBlockId(initialBlock)
+    const preset = initialProfileId
+      ? list.find((p) => p.id === initialProfileId)
+      : undefined
+    if (preset) {
+      setProfileId(preset.id)
+      setProfileName(preset.name)
+      setM(preset.measurements)
+    } else if (list.length && profileId === 'new' && !nameTouched) {
+      setProfileId(list[0].id)
+      setProfileName(list[0].name)
+      setM(list[0].measurements)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialBlock, initialProfileId])
+
+  const block = getBlock(blockId)
+  const warnings = useMemo(() => {
+    const all = checkBodyMeasurements(m)
+    const map: Partial<Record<BodyMeasurementKey, string>> = {}
+    for (const w of all) if (block.uses.includes(w.key)) map[w.key] = w.message
+    return map
+  }, [m, block])
+
+  const pieces = useMemo(() => {
+    try {
+      return block.draft(m, { seamMm, hemMm: Math.max(seamMm, 30) })
+    } catch {
+      return []
+    }
+  }, [block, m, seamMm])
+
+  const thumbs = useMemo(
+    () =>
+      Object.fromEntries(
+        BLOCKS.map((b) => [
+          b.id,
+          b.draft(DEFAULT_BODY_MEASUREMENTS, { seamMm: 0, hemMm: 0 }),
+        ])
+      ),
+    []
+  )
+
+  const defaultName = `${block.name} — ${profileName.trim() || 'my size'}`
+  const effectiveName =
+    nameTouched && patternName.trim() ? patternName.trim() : defaultName
+
+  const groups = useMemo(() => {
+    const order: Array<'Around the body' | 'Lengths' | 'Arms & shoulders'> = [
+      'Around the body',
+      'Lengths',
+      'Arms & shoulders',
+    ]
+    return order
+      .map((g) => ({
+        group: g,
+        keys: block.uses.filter(
+          (k, i, a) =>
+            a.indexOf(k) === i && BODY_MEASUREMENT_INFO[k].group === g
+        ),
+      }))
+      .filter((g) => g.keys.length)
+  }, [block])
+
+  if (!open) return null
+
+  const loadSize = (id: string) => {
+    if (id.startsWith('size:')) {
+      const size = STANDARD_SIZES.find((s) => `size:${s.id}` === id)
+      // A standard size only fills in the numbers — it's a starting point to adjust.
+      if (size) setM({ ...size.m })
+      return
+    }
+    const p = profiles.find((x) => x.id === id)
+    if (p) {
+      setProfileId(p.id)
+      setProfileName(p.name)
+      setM({ ...DEFAULT_BODY_MEASUREMENTS, ...p.measurements })
+    }
+  }
+
+  const create = () => {
+    if (!pieces.length) return
+    if (remember) {
+      const id = profileId === 'new' ? createBodyProfileId() : profileId
+      const next = upsertBodyProfile({
+        id,
+        name: profileName.trim() || 'Me',
+        measurements: m,
+        updatedAt: new Date().toISOString(),
+      })
+      setProfiles(next)
+      setProfileId(id)
+    }
+    const sizeName = (profileName.trim() || 'Mine').slice(0, 24)
+    const drafted = createDraftedPattern(block.id, sizeName, m, {
+      seamMm,
+      hemMm: Math.max(seamMm, 30),
+    })
+    const grading = drafted.grading
+    const now = new Date().toISOString()
+    const docId = `block-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const record: PatternRecord = {
+      id: docId,
+      type: 'visual',
+      name: effectiveName,
+      description: `${block.name} drafted from ${profileName.trim() || 'personal'} measurements.`,
+      notes: '',
+      tags: ['visual', 'block', block.id],
+      sizes: grading.sizes,
+      thumbnailPath: null,
+      projectPath: null,
+      createdAt: now,
+      updatedAt: now,
+      visual: { pieces: drafted.pieces, grading },
+    }
+    openDocument({
+      id: docId,
+      type: 'visual',
+      name: effectiveName,
+      pattern: record,
+    })
+    setMessage(
+      `${block.name} drafted — save it to keep it in My patterns.`,
+      3500
+    )
+    onClose()
+  }
+
+  const hasWarnings = Object.keys(warnings).length > 0
+
+  return (
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      maxWidth="max-w-6xl"
+      ariaLabel="Draft a pattern from your measurements"
+      header={
+        <div>
+          <h3 className="text-panel-title">Draft from your measurements</h3>
+          <p
+            className="text-small"
+            style={{ color: 'var(--color-text-muted)', marginTop: 2 }}
+          >
+            Pick a garment, enter your measurements, and get a pattern drafted
+            to fit you — with seam allowance, darts, notches and grainlines
+            already marked.
+          </p>
+        </div>
+      }
+    >
+      <div
+        className="grid min-h-0"
+        style={{
+          gridTemplateColumns: '220px 300px minmax(0,1fr)',
+          gap: 'var(--space-5)',
+          height: 'min(64vh, 620px)',
+        }}
+      >
+        {/* 1 — garment */}
+        <div
+          className="flex flex-col min-h-0"
+          style={{ gap: 'var(--space-2)' }}
+        >
+          <span className="section-label">1 · Garment</span>
+          <div
+            className="flex flex-col overflow-auto min-h-0"
+            style={{ gap: 'var(--space-2)' }}
+            role="radiogroup"
+            aria-label="Garment"
+          >
+            {BLOCKS.map((b) => {
+              const active = b.id === blockId
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setBlockId(b.id)}
+                  className="flex items-center text-left focus-outline transition-colors"
+                  style={{
+                    gap: 'var(--space-3)',
+                    padding: 'var(--space-2)',
+                    borderRadius: 'var(--input-radius)',
+                    border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
+                    background: active
+                      ? 'var(--color-accent-subtle)'
+                      : 'var(--color-panel)',
+                  }}
+                >
+                  <PatternPreview
+                    pieces={thumbs[b.id]}
+                    detailed={false}
+                    style={{ width: 52, height: 44, flexShrink: 0 }}
+                    label={`${b.name} thumbnail`}
+                  />
+                  <span className="min-w-0">
+                    <span
+                      className="block text-small font-medium"
+                      style={{ color: 'var(--color-text)' }}
+                    >
+                      {b.name}
+                    </span>
+                    <span
+                      className="block text-xs"
+                      style={{ color: 'var(--color-text-muted)' }}
+                    >
+                      {b.pieces.join(' · ')}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* 2 — measurements */}
+        <div
+          className="flex flex-col min-h-0"
+          style={{ gap: 'var(--space-3)' }}
+        >
+          <span className="section-label">2 · Your measurements</span>
+          <div className="flex items-end" style={{ gap: 'var(--space-2)' }}>
+            <label className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
+              <span
+                className="text-xs"
+                style={{ color: 'var(--color-text-muted)' }}
+              >
+                Who is it for?
+              </span>
+              <input
+                className="input-base text-small"
+                style={{ padding: '6px 10px' }}
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                aria-label="Name for these measurements"
+              />
+            </label>
+            <label className="flex flex-col" style={{ gap: 2 }}>
+              <span
+                className="text-xs"
+                style={{ color: 'var(--color-text-muted)' }}
+              >
+                Start from
+              </span>
+              <select
+                className="input-base text-small"
+                style={{ padding: '6px 8px', maxWidth: 140 }}
+                value=""
+                onChange={(e) => loadSize(e.target.value)}
+                aria-label="Load saved measurements or a standard size"
+              >
+                <option value="" disabled>
+                  Choose…
+                </option>
+                {profiles.length > 0 && (
+                  <optgroup label="Saved">
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Standard size">
+                  {STANDARD_SIZES.map((s) => (
+                    <option key={s.id} value={`size:${s.id}`}>
+                      {s.label}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </label>
+          </div>
+          <div
+            className="flex flex-col overflow-auto min-h-0 pr-1"
+            style={{ gap: 'var(--space-4)' }}
+          >
+            {groups.map(({ group, keys }) => (
+              <fieldset
+                key={group}
+                className="flex flex-col"
+                style={{ gap: 'var(--space-3)' }}
+              >
+                <legend
+                  className="text-xs font-medium"
+                  style={{
+                    color: 'var(--color-text-muted)',
+                    marginBottom: 'var(--space-2)',
+                  }}
+                >
+                  {group}
+                </legend>
+                {keys.map((k) => (
+                  <div key={k}>
+                    <LengthField
+                      id={`bm-${k}`}
+                      label={BODY_MEASUREMENT_INFO[k].label}
+                      hint={BODY_MEASUREMENT_INFO[k].howTo}
+                      valueMm={m[k]}
+                      units={units}
+                      warning={warnings[k]}
+                      onCommit={(mm) =>
+                        setM((prev) => withMeasurement(prev, k, mm))
+                      }
+                    />
+                    {k === 'highBust' && <CupNote m={m} />}
+                  </div>
+                ))}
+              </fieldset>
+            ))}
+            <fieldset
+              className="flex flex-col"
+              style={{ gap: 'var(--space-3)' }}
+            >
+              <legend
+                className="text-xs font-medium"
+                style={{
+                  color: 'var(--color-text-muted)',
+                  marginBottom: 'var(--space-2)',
+                }}
+              >
+                Sewing
+              </legend>
+              <LengthField
+                id="bm-seam"
+                label="Seam allowance"
+                hint={
+                  units === 'in'
+                    ? '5/8 in is standard for dressmaking.'
+                    : '1.5 cm is standard for dressmaking.'
+                }
+                valueMm={seamMm}
+                units={units}
+                onCommit={(mm) => setSeamMm(Math.min(50, mm))}
+              />
+            </fieldset>
+          </div>
+        </div>
+
+        {/* 3 — preview */}
+        <div
+          className="flex flex-col min-h-0 min-w-0"
+          style={{ gap: 'var(--space-2)' }}
+        >
+          <div className="flex items-baseline justify-between">
+            <span className="section-label">3 · Preview</span>
+            <span
+              className="text-xs"
+              style={{ color: 'var(--color-text-muted)' }}
+            >
+              Updates as you type
+            </span>
+          </div>
+          <div
+            className="flex-1 min-h-0 relative"
+            style={{
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border-subtle)',
+              borderRadius: 'var(--panel-radius)',
+              backgroundImage:
+                'linear-gradient(var(--color-grid) 1px, transparent 1px), linear-gradient(90deg, var(--color-grid) 1px, transparent 1px)',
+              backgroundSize: '20px 20px',
+            }}
+          >
+            <PatternPreview
+              pieces={pieces}
+              className="absolute inset-0 w-full h-full"
+              label={`${block.name} preview`}
+            />
+          </div>
+          <p
+            className="text-small"
+            style={{ color: 'var(--color-text-muted)' }}
+          >
+            {block.description}
+          </p>
+          <div
+            className="flex flex-wrap items-center"
+            style={{ gap: 'var(--space-3)', marginTop: 'var(--space-1)' }}
+          >
+            <label
+              className="flex flex-col flex-1"
+              style={{ gap: 2, minWidth: 200 }}
+            >
+              <span
+                className="text-xs"
+                style={{ color: 'var(--color-text-muted)' }}
+              >
+                Pattern name
+              </span>
+              <input
+                className="input-base text-small"
+                style={{ padding: '6px 10px' }}
+                value={nameTouched ? patternName : defaultName}
+                onChange={(e) => {
+                  setNameTouched(true)
+                  setPatternName(e.target.value)
+                }}
+              />
+            </label>
+            <label
+              className="flex items-center text-small self-end"
+              style={{ gap: 6, paddingBottom: 8 }}
+            >
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              Remember measurements
+            </label>
+            <div className="self-end">
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={create}
+                disabled={!pieces.length}
+              >
+                {hasWarnings ? 'Draft anyway' : 'Draft my pattern'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </DialogShell>
+  )
+}

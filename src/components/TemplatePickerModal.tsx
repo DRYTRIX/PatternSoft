@@ -1,12 +1,150 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { TemplateManifestEntry } from '../services/templateLibrary'
+import type { PatternPiece } from '../types/visual'
 import { DialogShell } from './DialogShell'
+import { PatternPreview } from './PatternPreview'
 import { getTemplateManifest, loadTemplateSvg } from '../services/templateLibrary'
+import { svgStringToPieces } from '../services/svgImport'
+import { getBoundsForPieces } from '../services/visualEngine'
 import { useSettings } from '../context/SettingsContext'
+import { formatLengthMm } from '../utils/units'
+import { BLOCKS, DEFAULT_BODY_MEASUREMENTS, STANDARD_SIZES, getBlock, type BlockId } from '../services/blocks'
 
-type PickerChoice =
+const garmentPiecesCache = new Map<BlockId, PatternPiece[]>()
+function garmentPieces(id: BlockId): PatternPiece[] {
+  let p = garmentPiecesCache.get(id)
+  if (!p) {
+    p = getBlock(id).draft(DEFAULT_BODY_MEASUREMENTS, { seamMm: 15, hemMm: 30 })
+    garmentPiecesCache.set(id, p)
+  }
+  return p
+}
+const SIZE_RANGE = `EU ${STANDARD_SIZES[0].id}–${STANDARD_SIZES[STANDARD_SIZES.length - 1].id}`
+
+export type PickerChoice =
   | { kind: 'blank' }
   | { kind: 'template'; template: TemplateManifestEntry; size?: string }
+  | { kind: 'garment'; blockId: BlockId }
+
+/** Simple SVG templates superseded by a garment drafted in every size. */
+const SUPERSEDED_TEMPLATES = new Set(['skirt-a-line', 'skirt-pencil', 'bodice-block', 'dart-bodice-front'])
+const GARMENTS = 'Garments in every size'
+
+type Selection = { kind: 'garment'; id: BlockId } | { kind: 'template'; id: string }
+
+const CATEGORY_HINTS: Record<string, string> = {
+  Blocks: 'Basic fitted shapes to design from',
+  Garments: 'Whole garments, ready to adjust',
+  Details: 'Collars, cuffs, pockets and facings',
+  [GARMENTS]: 'Drafted properly in every standard size, with darts, notches and seam allowance',
+}
+
+/** Parsed template pieces, cached for the session (templates don't change while the app runs). */
+const piecesCache = new Map<string, Promise<PatternPiece[]>>()
+function templatePieces(t: TemplateManifestEntry, size?: string): Promise<PatternPiece[]> {
+  const key = `${t.basePath ?? ''}|${t.id}|${size ?? ''}`
+  let p = piecesCache.get(key)
+  if (!p) {
+    p = loadTemplateSvg(t, size).then((svg) => svgStringToPieces(svg).pieces.filter((x) => x.points.length >= 2))
+    p.catch(() => piecesCache.delete(key))
+    piecesCache.set(key, p)
+  }
+  return p
+}
+
+const defaultSize = (t: TemplateManifestEntry) =>
+  t.sizes?.length ? (t.sizes.includes('M') ? 'M' : t.sizes[0]) : undefined
+
+function useTemplatePieces(t: TemplateManifestEntry | null, size: string | undefined) {
+  const [state, setState] = useState<{ key: string; pieces: PatternPiece[] | null; error: string | null }>({
+    key: '',
+    pieces: null,
+    error: null,
+  })
+  const key = t ? `${t.id}|${size ?? ''}` : ''
+  useEffect(() => {
+    if (!t) return
+    let live = true
+    templatePieces(t, size)
+      .then((pieces) => live && setState({ key, pieces, error: null }))
+      .catch((e) => live && setState({ key, pieces: null, error: e instanceof Error ? e.message : 'Preview unavailable' }))
+    return () => {
+      live = false
+    }
+  }, [t, size, key])
+  return state.key === key ? state : { key, pieces: null, error: null }
+}
+
+function TemplateCard({
+  template,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  template: TemplateManifestEntry
+  selected: boolean
+  onSelect: () => void
+  onOpen: () => void
+}) {
+  const { pieces } = useTemplatePieces(template, defaultSize(template))
+  return (
+    <Card
+      title={template.name}
+      subtitle={template.sizes?.length ? `Sizes ${template.sizes.join(' · ')}` : 'One size'}
+      pieces={pieces}
+      selected={selected}
+      onSelect={onSelect}
+      onOpen={onOpen}
+    />
+  )
+}
+
+function Card({
+  title,
+  subtitle,
+  pieces,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  title: string
+  subtitle: string
+  pieces: PatternPiece[] | null
+  selected: boolean
+  onSelect: () => void
+  onOpen: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="text-left focus-outline flex flex-col overflow-hidden"
+      onClick={onSelect}
+      onDoubleClick={onOpen}
+      aria-pressed={selected}
+      aria-label={`Select template ${title}`}
+      style={{
+        borderRadius: 'var(--input-radius)',
+        border: `1px solid ${selected ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
+        background: selected ? 'var(--color-accent-subtle)' : 'var(--color-surface)',
+        boxShadow: selected ? '0 0 0 1px var(--color-accent)' : 'none',
+      }}
+    >
+      <div className="paper-grid relative" style={{ aspectRatio: '4 / 3', borderBottom: '1px solid var(--color-border-subtle)' }}>
+        {pieces ? (
+          <PatternPreview pieces={pieces} detailed={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} label={`${title} preview`} />
+        ) : null}
+      </div>
+      <div style={{ padding: '6px 8px' }}>
+        <div className="text-small font-medium truncate" style={{ color: 'var(--color-text)' }}>
+          {title}
+        </div>
+        <div className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>
+          {subtitle}
+        </div>
+      </div>
+    </button>
+  )
+}
 
 export function TemplatePickerModal({
   open,
@@ -23,34 +161,39 @@ export function TemplatePickerModal({
   const [templates, setTemplates] = useState<TemplateManifestEntry[]>([])
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string>('All')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selection, setSelection] = useState<Selection | null>({ kind: 'garment', id: BLOCKS[0].id })
   const [selectedSize, setSelectedSize] = useState<string | undefined>(undefined)
-  const [previewSvg, setPreviewSvg] = useState<string | null>(null)
-  const [previewError, setPreviewError] = useState<string | null>(null)
-  const [previewLoading, setPreviewLoading] = useState(false)
 
   const selected = useMemo(
-    () => (selectedId ? templates.find((t) => t.id === selectedId) ?? null : null),
-    [selectedId, templates]
+    () => (selection?.kind === 'template' ? (templates.find((t) => t.id === selection.id) ?? null) : null),
+    [selection, templates]
   )
+  const selectedGarment = selection?.kind === 'garment' ? getBlock(selection.id) : null
+  const svgPreview = useTemplatePieces(selected, selectedSize)
+  const preview = selectedGarment ? { pieces: garmentPieces(selectedGarment.id), error: null } : svgPreview
 
   const categories = useMemo(() => {
     const s = new Set<string>(templates.map((t) => t.category).filter(Boolean))
-    const preferred = ['Blocks', 'Garments', 'Details']
-    const preferredPresent = preferred.filter((c) => s.has(c))
-    const rest = Array.from(s)
-      .filter((c) => !preferred.includes(c))
-      .sort((a, b) => a.localeCompare(b))
-    return ['All', ...preferredPresent, ...rest]
+    const preferred = ['Blocks', 'Garments', 'Details'].filter((c) => s.has(c))
+    const rest = [...s].filter((c) => !preferred.includes(c)).sort((a, b) => a.localeCompare(b))
+    return ['All', GARMENTS, ...preferred, ...rest]
   }, [templates])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
+    if (category === GARMENTS) return []
     return templates
-      .filter((t) => (category === 'All' ? true : t.category === category))
-      .filter((t) => (!q ? true : t.name.toLowerCase().includes(q) || t.id.toLowerCase().includes(q)))
+      .filter((t) => !SUPERSEDED_TEMPLATES.has(t.id))
+      .filter((t) => category === 'All' || t.category === category)
+      .filter((t) => !q || t.name.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [templates, query, category])
+
+  const garments = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (category !== 'All' && category !== GARMENTS) return []
+    return BLOCKS.filter((b) => !q || b.name.toLowerCase().includes(q) || b.description.toLowerCase().includes(q))
+  }, [query, category])
 
   useEffect(() => {
     if (!open) return
@@ -58,230 +201,217 @@ export function TemplatePickerModal({
     setError(null)
     setQuery('')
     setCategory('All')
-    setSelectedId(null)
-    setSelectedSize(undefined)
-    setPreviewSvg(null)
-    setPreviewError(null)
-    setPreviewLoading(false)
     getTemplateManifest(settings.templateLocations)
       .then((list) => {
         setTemplates(list)
-        setSelectedId(list.length ? list[0].id : null)
+        setSelection({ kind: 'garment', id: BLOCKS[0].id })
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load templates'))
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load the templates'))
       .finally(() => setLoading(false))
   }, [open, settings.templateLocations])
 
-  useEffect(() => {
-    if (!selected) return
-    const sizes = selected.sizes
-    if (sizes?.length) setSelectedSize((prev) => (prev && sizes.includes(prev) ? prev : sizes[0]))
-    else setSelectedSize(undefined)
-    setPreviewError(null)
-    setPreviewLoading(false)
-  }, [selected])
-
-  useEffect(() => {
-    if (!open || !selected) return
-    setPreviewSvg(null)
-    setPreviewError(null)
-    setPreviewLoading(true)
-    let cancelled = false
-    loadTemplateSvg(selected, selectedSize)
-      .then((svg) => {
-        if (cancelled) return
-        setPreviewSvg(svg)
-        setPreviewError(null)
-        setPreviewLoading(false)
-      })
-      .catch((e) => {
-        if (cancelled) return
-        setPreviewSvg(null)
-        setPreviewError(e instanceof Error ? e.message : 'Preview unavailable.')
-        setPreviewLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [open, selected, selectedSize])
-
   if (!open) return null
 
-  const headerNode = (
-    <>
-      <div className="text-panel-title">New visual pattern</div>
+  const select = (t: TemplateManifestEntry) => {
+    setSelection({ kind: 'template', id: t.id })
+    setSelectedSize((prev) => (prev && t.sizes?.includes(prev) ? prev : defaultSize(t)))
+  }
+  const create = (t: TemplateManifestEntry, size?: string) => onPick({ kind: 'template', template: t, size })
+
+  const dims = (() => {
+    if (!preview.pieces?.length) return null
+    const b = getBoundsForPieces(preview.pieces)
+    return `${formatLengthMm(b.maxX - b.minX, settings.units, 0)} × ${formatLengthMm(b.maxY - b.minY, settings.units, 0)}`
+  })()
+
+  const header = (
+    <div>
+      <div className="text-panel-title">Start from a template</div>
       <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-        Start blank, or pick a starter block and load it into the canvas.
+        Ready-made pieces in standard sizes. To fit your own body, use <strong>Draft from your measurements</strong> instead.
       </div>
-    </>
+    </div>
   )
 
   return (
-    <DialogShell open={open} onClose={onClose} header={headerNode} maxWidth="max-w-5xl" ariaLabel="Start a new visual pattern">
-      <div className="grid grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] min-h-[520px] overflow-auto">
-          <div className="border-r flex flex-col" style={{ borderColor: 'var(--color-border-subtle)', padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
-            <button
-              type="button"
-              className="w-full btn-primary px-4 py-2 text-small focus-outline"
-              onClick={() => onPick({ kind: 'blank' })}
-              aria-label="Start with blank canvas"
-            >
-              Blank canvas
-            </button>
-
-            <div className="flex min-w-0" style={{ gap: 'var(--space-2)' }}>
-              <input
-                className="input-base px-3 py-2 text-small w-full min-w-0 focus-outline"
-                placeholder="Search templates…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                autoFocus
-                aria-label="Search templates"
-              />
-              <select
-                className="input-base px-2 py-2 text-small focus-outline shrink-0"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                aria-label="Category"
-              >
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {loading && (
-              <div className="text-small" style={{ color: 'var(--color-text-muted)' }} role="status" aria-live="polite">
-                Loading templates…
-              </div>
-            )}
-            {error && (
-              <div className="text-small" style={{ color: 'var(--color-error)' }} role="alert">
-                {error}
-              </div>
-            )}
-
-            {!loading && !error && (
-              <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                Showing {filtered.length} of {templates.length} templates
-              </div>
-            )}
-
-            <div className="max-h-[360px] overflow-auto rounded border" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                {filtered.map((t) => {
-                  const isSel = t.id === selectedId
-                  return (
-                    <li key={t.id}>
-                      <button
-                        type="button"
-                        className="w-full text-left px-3 py-2 text-small focus-outline rounded"
-                        onClick={() => setSelectedId(t.id)}
-                        style={{
-                          background: isSel ? 'var(--color-accent-subtle)' : 'transparent',
-                          color: isSel ? 'var(--color-accent)' : 'var(--color-text)',
-                        }}
-                        aria-pressed={isSel}
-                        aria-label={`Select template ${t.name}`}
-                      >
-                        <div className="font-medium">{t.name}</div>
-                        <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                          {t.category}
-                          {t.sizes?.length ? ` • ${t.sizes.join(', ')}` : ' • One size'}
-                        </div>
-                      </button>
-                    </li>
-                  )
-                })}
-                {filtered.length === 0 && !loading && (
-                  <li className="px-3 py-2 text-small" style={{ color: 'var(--color-text-muted)' }}>
-                    No templates match your search.
-                  </li>
-                )}
-              </ul>
+    <DialogShell open={open} onClose={onClose} header={header} maxWidth="max-w-6xl" ariaLabel="Start from a template">
+      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_340px]" style={{ gap: 'var(--space-4)', minHeight: 520 }}>
+        <div className="flex flex-col min-w-0" style={{ gap: 'var(--space-3)' }}>
+          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
+            <input
+              className="input-base px-3 py-2 text-small focus-outline"
+              style={{ flex: '1 1 200px', minWidth: 0 }}
+              placeholder="Search templates…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              autoFocus
+              aria-label="Search templates"
+            />
+            <div className="flex flex-wrap" style={{ gap: 6 }} role="group" aria-label="Category">
+              {categories.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className="toggle-chip"
+                  aria-pressed={category === c}
+                  onClick={() => setCategory(c)}
+                  title={CATEGORY_HINTS[c]}
+                >
+                  {c}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div className="min-w-0 flex flex-col" style={{ padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
-            {!selected ? (
-              <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                Select a template to preview.
-              </div>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] items-start gap-3">
-                  <div className="min-w-0">
-                    <div className="text-panel-title">{selected.name}</div>
-                    <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                      {selected.category}
-                    </div>
-                  </div>
+          {loading && (
+            <p className="text-small" style={{ color: 'var(--color-text-muted)' }} role="status">
+              Loading templates…
+            </p>
+          )}
+          {error && (
+            <p className="text-small" style={{ color: 'var(--color-error)' }} role="alert">
+              {error}
+            </p>
+          )}
 
-                  <div className="flex items-center gap-3 flex-wrap sm:justify-end min-w-0 shrink-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-small font-medium">Size</span>
-                      {selected.sizes?.length ? (
-                        <select
-                          className="input-base px-2 py-1 text-small font-mono"
-                          value={selectedSize}
-                          onChange={(e) => setSelectedSize(e.target.value)}
-                          aria-label="Size"
-                        >
-                          {selected.sizes.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                          One size
-                        </span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="btn-primary px-4 py-2 text-small focus-outline"
-                      onClick={() => onPick({ kind: 'template', template: selected, size: selectedSize })}
-                      aria-label="Create from template"
-                    >
-                      Create from template
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  className="rounded border overflow-auto max-h-[420px] min-w-0"
-                  style={{ borderColor: 'var(--color-border-subtle)', background: 'var(--color-surface)' }}
-                >
-                  {previewSvg ? (
-                    <div className="p-3 min-w-0 max-w-full overflow-auto" dangerouslySetInnerHTML={{ __html: previewSvg }} />
-                  ) : previewLoading ? (
-                    <div className="p-4 text-small" style={{ color: 'var(--color-text-muted)' }}>
-                      Loading preview…
-                    </div>
-                  ) : previewError ? (
-                    <div className="p-4 text-small" style={{ color: 'var(--color-error)' }}>
-                      {previewError}
-                    </div>
-                  ) : (
-                    <div className="p-4 text-small" style={{ color: 'var(--color-text-muted)' }}>
-                      Preview unavailable.
-                    </div>
-                  )}
-                </div>
-
-                <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                  Tip: after loading, use points/curves tools to refine the block, then hit Save.
-                </div>
-              </>
+          <div
+            className="grid overflow-auto"
+            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gridAutoRows: 'max-content', gap: 'var(--space-3)', maxHeight: 540, paddingRight: 4, alignContent: 'start' }}
+          >
+            {garments.length > 0 && (
+              <p className="section-label" style={{ gridColumn: '1 / -1' }}>
+                {GARMENTS} · {SIZE_RANGE}
+              </p>
+            )}
+            {garments.map((b) => (
+              <Card
+                key={b.id}
+                title={b.name}
+                subtitle={b.pieces.join(' · ')}
+                pieces={garmentPieces(b.id)}
+                selected={selection?.kind === 'garment' && selection.id === b.id}
+                onSelect={() => setSelection({ kind: 'garment', id: b.id })}
+                onOpen={() => onPick({ kind: 'garment', blockId: b.id })}
+              />
+            ))}
+            {filtered.length > 0 && garments.length > 0 && (
+              <p className="section-label" style={{ gridColumn: '1 / -1', marginTop: 'var(--space-2)' }}>
+                Simple shapes
+              </p>
+            )}
+            {filtered.map((t) => (
+              <TemplateCard key={t.id} template={t} selected={selection?.kind === 'template' && t.id === selection.id} onSelect={() => select(t)} onOpen={() => create(t, defaultSize(t))} />
+            ))}
+            {!loading && !error && filtered.length === 0 && garments.length === 0 && (
+              <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                No templates match “{query}”.
+              </p>
             )}
           </div>
         </div>
+
+        <aside className="flex flex-col min-w-0" style={{ gap: 'var(--space-3)' }}>
+          {selectedGarment ? (
+            <>
+              <div>
+                <div className="text-panel-title">{selectedGarment.name}</div>
+                <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                  {selectedGarment.description}
+                </div>
+              </div>
+              <div
+                className="paper-grid"
+                style={{ aspectRatio: '1 / 1', borderRadius: 'var(--input-radius)', border: '1px solid var(--color-border-subtle)' }}
+              >
+                <PatternPreview pieces={garmentPieces(selectedGarment.id)} style={{ width: '100%', height: '100%', display: 'block' }} label={`${selectedGarment.name} preview`} />
+              </div>
+              <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                {selectedGarment.pieces.join(' · ')}. All sizes {SIZE_RANGE} included; you edit EU 40 and the other sizes follow.
+              </p>
+              <button
+                type="button"
+                className="btn-primary px-4 py-2 text-small focus-outline"
+                onClick={() => onPick({ kind: 'garment', blockId: selectedGarment.id })}
+                aria-label="Create from template"
+              >
+                Use this pattern
+              </button>
+              <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 'auto' }}>
+                Sewing for one person? <strong>Draft from your measurements</strong> gives a closer fit.
+              </p>
+            </>
+          ) : selected ? (
+            <>
+              <div>
+                <div className="text-panel-title">{selected.name}</div>
+                <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                  {selected.category}
+                  {CATEGORY_HINTS[selected.category] ? ` — ${CATEGORY_HINTS[selected.category].toLowerCase()}` : ''}
+                </div>
+              </div>
+              <div
+                className="paper-grid"
+                style={{ aspectRatio: '1 / 1', borderRadius: 'var(--input-radius)', border: '1px solid var(--color-border-subtle)' }}
+              >
+                {preview.pieces ? (
+                  <PatternPreview pieces={preview.pieces} style={{ width: '100%', height: '100%', display: 'block' }} label={`${selected.name} preview`} />
+                ) : (
+                  <div className="h-full grid place-items-center text-small" style={{ color: preview.error ? 'var(--color-error)' : 'var(--color-text-muted)' }}>
+                    {preview.error ?? 'Loading preview…'}
+                  </div>
+                )}
+              </div>
+              {preview.pieces && (
+                <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                  {preview.pieces.length} {preview.pieces.length === 1 ? 'piece' : 'pieces'}
+                  {dims ? ` · ${dims} overall` : ''}
+                </p>
+              )}
+              {selected.sizes?.length ? (
+                <div>
+                  <div className="section-label" style={{ marginBottom: 6 }}>
+                    Size
+                  </div>
+                  <div className="flex flex-wrap" style={{ gap: 6 }} role="radiogroup" aria-label="Size">
+                    {selected.sizes.map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        role="radio"
+                        aria-checked={sz === selectedSize}
+                        aria-pressed={sz === selectedSize}
+                        className="toggle-chip"
+                        onClick={() => setSelectedSize(sz)}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="btn-primary px-4 py-2 text-small focus-outline"
+                onClick={() => create(selected, selectedSize)}
+                aria-label="Create from template"
+                disabled={!!preview.error}
+              >
+                Use this template
+              </button>
+              <div className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 'auto' }}>
+                Want to draw from scratch?{' '}
+                <button type="button" className="focus-outline underline" style={{ color: 'var(--color-accent)' }} onClick={() => onPick({ kind: 'blank' })} aria-label="Start with blank canvas">
+                  Start with a blank canvas
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+              Pick a template to see it here.
+            </p>
+          )}
+        </aside>
+      </div>
     </DialogShell>
   )
 }
-

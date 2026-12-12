@@ -1,34 +1,24 @@
-import { getTemplateManifest, loadTemplateSvg } from './templateLibrary'
-import { svgStringToPieces } from './svgImport'
-import { createEmptyGrading } from './visualDefaults'
 import type { PatternRecord } from './repository'
-
-const SAMPLE_TEMPLATE_ID = 'skirt-a-line'
-const SAMPLE_SIZE = 'M'
+import { STANDARD_SIZES, createDraftedPattern, getBlock } from './blocks'
 
 /**
- * Loads the built-in sample pattern (e.g. skirt A-line M) and returns a pattern record
- * suitable for opening in the visual editor.
+ * The built-in example: an A-line skirt drafted for a standard EU 40 / UK 12 — fully marked
+ * (seam & hem allowance, darts, notches, grainlines, fold, cut counts) so a new user sees
+ * what a finished, printable pattern looks like before they draft their own.
  */
 export async function loadSamplePatternRecord(): Promise<PatternRecord> {
-  const manifest = await getTemplateManifest(['templates'])
-  const template = manifest.find((t) => t.id === SAMPLE_TEMPLATE_ID || t.id.endsWith(`::${SAMPLE_TEMPLATE_ID}`))
-  if (!template) throw new Error('Sample template not found')
-  const svg = await loadTemplateSvg(template, SAMPLE_SIZE)
-  const { pieces } = svgStringToPieces(svg)
-  if (!pieces.length || pieces.every((p) => p.points.length === 0)) throw new Error('Sample template has no paths')
-  const sizes = template.sizes?.length ? template.sizes : ['One']
-  const baseSize = SAMPLE_SIZE && sizes.includes(SAMPLE_SIZE) ? SAMPLE_SIZE : sizes[0]
-  const grading = createEmptyGrading(sizes, baseSize)
+  const size = STANDARD_SIZES.find((s) => s.id === '40') ?? STANDARD_SIZES[0]
+  const block = getBlock('skirt-aline')
+  const { pieces, grading } = createDraftedPattern(block.id, size.id, size.m, { seamMm: 15, hemMm: 25 })
   const now = new Date().toISOString()
   const id = `sample-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
   return {
     id,
     type: 'visual',
-    name: `${template.name} (sample)`,
-    description: 'Sample project to explore the visual editor.',
+    name: 'Example — A-line skirt',
+    description: 'An example pattern drafted for EU 40 / UK 12. Explore it, then draft your own from your measurements.',
     notes: '',
-    tags: ['sample', 'visual', template.id],
+    tags: ['sample', 'visual', block.id],
     sizes: grading.sizes,
     thumbnailPath: null,
     projectPath: null,

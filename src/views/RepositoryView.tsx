@@ -4,10 +4,10 @@ import type { PatternRecord } from '../services/repository'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
 import {
+  addPattern,
   listPatterns,
   removePattern,
   searchPatterns,
-  addPattern,
   updatePattern,
   isTauri,
   listDirFiles,
@@ -15,20 +15,49 @@ import {
   writeProjectFile,
 } from '../services/repository'
 import { useSettings } from '../context/SettingsContext'
+import { useAppLayout } from '../context/AppLayoutContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
-import { useRecentDocuments } from '../hooks/useRecentDocuments'
+import { PatternPreview } from '../components/PatternPreview'
+import { DialogShell } from '../components/DialogShell'
+import { HomeHero } from './HomeHero'
+import type { PatternPiece } from '../types/visual'
 import { generateThumbnailForRecord } from '../services/thumbnailRefresh'
 import { exportBulkPatterns } from '../services/bundle'
 import { tauriWriteBinaryFile } from '../services/tauriBinary'
 
-function generateId(): string {
-  return `pattern-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+/** Pieces to draw a live thumbnail from, when the record carries visual data. */
+function visualPieces(p: PatternRecord): PatternPiece[] {
+  const v = p.visual as { pieces?: PatternPiece[] } | undefined
+  const pieces = Array.isArray(v?.pieces) ? v!.pieces : []
+  return pieces.filter((x) => Array.isArray(x?.points) && x.points.length >= 2)
+}
+
+function relativeDate(iso: string): string {
+  const t = new Date(iso).getTime()
+  if (!Number.isFinite(t)) return ''
+  const diff = Date.now() - t
+  const min = 60_000
+  const day = 86_400_000
+  if (diff < min) return 'Just now'
+  if (diff < 60 * min) return `${Math.round(diff / min)} min ago`
+  if (diff < day) return `${Math.round(diff / (60 * min))} h ago`
+  if (diff < 7 * day) return `${Math.round(diff / day)} d ago`
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 interface RepositoryViewProps {
   onOpenPattern?: (record: PatternRecord) => void
   onAddPattern?: () => void
   onTrySample?: () => void
+}
+
+/** "Size 38, 40" for standard sizes; "For Anna" when the pattern was drafted for someone. */
+function sizesText(sizes: string[]): string | null {
+  if (!sizes.length) return null
+  const standard = (s: string) => /^(\d{1,3}|x{0,3}[sml]|xx?l|\d?xl)$/i.test(s.trim())
+  if (sizes.every(standard)) return `Size ${sizes.join(', ')}`
+  if (sizes.length === 1) return `For ${sizes[0]}`
+  return `${sizes.length} sizes`
 }
 
 export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: RepositoryViewProps) {
@@ -39,18 +68,15 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
   const [folderFilter, setFolderFilter] = useState<string>('All')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [showAdd, setShowAdd] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newType, setNewType] = useState<'visual' | 'formula'>('visual')
-  const [newFolder, setNewFolder] = useState('')
   const [notesEditorId, setNotesEditorId] = useState<string | null>(null)
   const [notesDraft, setNotesDraft] = useState('')
+  const [nameDraft, setNameDraft] = useState('')
+  const { documents, updateDocument } = useAppLayout()
   const [tagsDraft, setTagsDraft] = useState('')
   const [folderDraft, setFolderDraft] = useState('')
   const [notesSaving, setNotesSaving] = useState(false)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [confirmBulkRemoveIds, setConfirmBulkRemoveIds] = useState<string[] | null>(null)
-  const [addNameError, setAddNameError] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [bulkFolder, setBulkFolder] = useState('')
   const [historyPattern, setHistoryPattern] = useState<PatternRecord | null>(null)
@@ -112,41 +138,29 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
     }
   }
 
-  const handleAdd = async () => {
-    const name = newName.trim()
-    if (!name) {
-      setAddNameError(true)
-      return
-    }
-    setAddNameError(false)
-    const record: PatternRecord = {
-      id: generateId(),
-      type: newType,
-      name,
-      description: '',
-      notes: '',
-      tags: [],
-      folderPath: newFolder.trim() || undefined,
-      sizes: [],
-      thumbnailPath: null,
-      projectPath: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }
+  const makeCopy = async (p: PatternRecord) => {
+    setError(null)
     try {
-      await addPattern(record)
-      setPatterns((prev) => [...prev, record])
-      setNewName('')
-      setNewFolder('')
-      setShowAdd(false)
+      const now = new Date().toISOString()
+      const copy: PatternRecord = {
+        ...p,
+        id: `pattern-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        name: `${p.name} (copy)`,
+        projectPath: null,
+        createdAt: now,
+        updatedAt: now,
+      }
+      await addPattern(copy)
+      setPatterns((prev) => [copy, ...prev])
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to add')
+      setError(e instanceof Error ? e.message : 'Could not copy the pattern')
     }
   }
 
   const startEditNotes = (p: PatternRecord) => {
     setError(null)
     setNotesEditorId(p.id)
+    setNameDraft(p.name)
     setNotesDraft(p.notes ?? '')
     setTagsDraft((p.tags ?? []).join(', '))
     setFolderDraft(p.folderPath ?? '')
@@ -170,12 +184,17 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
         .map((t) => t.trim())
         .filter(Boolean)
       const folderPath = folderDraft.trim()
-      await updatePattern(notesEditorId, { notes, tags, folderPath: folderPath || undefined })
+      const current = patterns.find((p) => p.id === notesEditorId)
+      const name = nameDraft.trim() || current?.name || 'Untitled'
+      await updatePattern(notesEditorId, { name, notes, tags, folderPath: folderPath || undefined })
       setPatterns((prev) =>
         prev.map((p) =>
-          p.id === notesEditorId ? { ...p, notes, tags, folderPath: folderPath || undefined, updatedAt: new Date().toISOString() } : p
+          p.id === notesEditorId ? { ...p, name, notes, tags, folderPath: folderPath || undefined, updatedAt: new Date().toISOString() } : p
         )
       )
+      // Keep an open tab in step, so its next save doesn't bring the old name or notes back.
+      const doc = documents.find((d) => d.id === notesEditorId)
+      if (doc) updateDocument(doc.id, { name, pattern: doc.pattern ? { ...doc.pattern, name, notes, tags, folderPath: folderPath || undefined } : doc.pattern })
       setNotesEditorId(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save notes')
@@ -183,12 +202,6 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
       setNotesSaving(false)
     }
   }
-
-  const { recent } = useRecentDocuments()
-  const recentPatterns = useMemo(() => {
-    const byId = new Map(patterns.map((p) => [p.id, p]))
-    return recent.map((e) => byId.get(e.id)).filter((p): p is PatternRecord => p != null)
-  }, [recent, patterns])
 
   const filtered = searchPatterns(patterns, search).filter((p) => {
     if (folderFilter === 'All') return true
@@ -204,74 +217,69 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
     setVisibleCount(REPO_PAGE_SIZE)
   }, [search, folderFilter, settings.repositorySort])
 
+  const anySelected = selectedIds.size > 0
+  const toggleSelected = (id: string, checked: boolean) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  const notesPattern = notesEditorId ? patterns.find((p) => p.id === notesEditorId) ?? null : null
+
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden" style={{ gap: 'var(--space-4)' }}>
-      <h2 className="text-window-title" style={{ color: 'var(--color-text)', marginBottom: 0 }}>Repository</h2>
-      <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-4)' }}>
-        <input
-          type="search"
-          placeholder="Search patterns..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="input-base flex-1 min-w-0 max-w-sm px-3 py-2 text-small focus-outline"
-          style={{ maxWidth: 320 }}
-          aria-label="Search patterns"
-          id="projects-search"
-        />
-        <select
-          value={folderFilter}
-          onChange={(e) => setFolderFilter(e.target.value)}
-          className="input-base px-3 py-2 text-small focus-outline"
-          aria-label="Folder filter"
-          title="Filter by folder"
-        >
-          {folderOptions.map((f) => (
-            <option key={f} value={f}>
-              {f === 'All' ? 'All folders' : f}
-            </option>
-          ))}
-        </select>
-        <Button
-          variant="primary"
-          onClick={() => setShowAdd(true)}
-          aria-label="Add new pattern"
-        >
-          Add pattern
+    <div className="h-full min-h-0 overflow-auto" style={{ margin: 'calc(var(--panel-padding) * -1)', padding: 'var(--panel-padding)' }}>
+      <div className="mx-auto flex flex-col" style={{ maxWidth: 1180, gap: 'var(--space-7)', paddingBottom: 'var(--space-7)' }}>
+      <HomeHero hasPatterns={patterns.length > 0} />
+
+      <section aria-labelledby="my-patterns-title" className="flex flex-col" style={{ gap: 'var(--space-4)' }}>
+      <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
+        <h2 id="my-patterns-title" className="text-panel-title" style={{ color: 'var(--color-text)', marginRight: 'auto' }}>
+          My patterns
+          {patterns.length > 0 && (
+            <span className="text-small" style={{ color: 'var(--color-text-muted)', fontWeight: 400, marginLeft: 8 }}>
+              {patterns.length}
+            </span>
+          )}
+        </h2>
+        {patterns.length > 0 && (
+          <>
+            <input
+              type="search"
+              placeholder="Search patterns…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input-base px-3 py-2 text-small focus-outline"
+              style={{ width: 240 }}
+              aria-label="Search patterns"
+              id="projects-search"
+            />
+            {folderOptions.length > 1 && (
+              <select
+                value={folderFilter}
+                onChange={(e) => setFolderFilter(e.target.value)}
+                className="input-base px-3 py-2 text-small focus-outline"
+                aria-label="Folder filter"
+                title="Filter by folder"
+              >
+                {folderOptions.map((f) => (
+                  <option key={f} value={f}>
+                    {f === 'All' ? 'All folders' : f}
+                  </option>
+                ))}
+              </select>
+            )}
+          </>
+        )}
+        <Button variant="primary" onClick={() => onAddPattern?.()} aria-label="Start a new pattern">
+          New pattern
         </Button>
       </div>
 
-      {recentPatterns.length > 0 && (
-        <section className="panel-chrome" style={{ padding: 'var(--space-4)' }} aria-label="Recent">
-          <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Recent</h3>
-          <div className="flex flex-wrap gap-2">
-            {recentPatterns.map((p) => (
-              <Button
-                key={p.id}
-                onClick={() => onOpenPattern?.(p)}
-              >
-                {p.name}
-              </Button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="panel-chrome" style={{ padding: 'var(--space-4)' }} aria-label="Templates">
-        <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Templates</h3>
-        <p className="text-small mb-3" style={{ color: 'var(--color-text-muted)' }}>
-          Start from a block or garment template (visual editor).
-        </p>
-        <Button
-          onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-open-template-picker'))}
-        >
-          New from template…
-        </Button>
-      </section>
-
-      {selectedIds.size > 0 && (
+      {anySelected && (
         <div className="panel-chrome flex flex-wrap items-center focus-outline" style={{ padding: 'var(--space-3)', gap: 'var(--space-2)' }}>
           <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-            Selected: {selectedIds.size}
+            {selectedIds.size} selected
           </span>
           <Button
             variant="destructive"
@@ -330,16 +338,14 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
                   setMessage(`Exported ${selected.length} pattern(s).`, 2500)
                 }
               } catch (e) {
-                setMessage(e instanceof Error ? e.message : 'Export failed', 3500)
+                setError(e instanceof Error ? e.message : 'Export failed')
               }
             }}
           >
-            Export selected
+            Back up selected
           </Button>
-          <Button
-            onClick={() => setSelectedIds(new Set())}
-          >
-            Clear
+          <Button variant="ghost" onClick={() => setSelectedIds(new Set())}>
+            Clear selection
           </Button>
         </div>
       )}
@@ -350,279 +356,167 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
         </div>
       )}
 
-      {showAdd && (
-        <div className="panel-chrome" style={{ padding: 'var(--space-4)' }}>
-          <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>New pattern</h3>
-          <div className="flex flex-col" style={{ gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
-            <label className="block text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>
-              Pattern name
-            </label>
-            <input
-              type="text"
-              placeholder="Pattern name"
-              value={newName}
-              onChange={(e) => { setNewName(e.target.value); setAddNameError(false) }}
-              className={`input-base px-3 py-2 text-small focus-outline ${addNameError ? 'error' : ''}`}
-              style={{ width: 192 }}
-              aria-invalid={addNameError}
-              aria-describedby={addNameError ? 'new-pattern-name-error' : undefined}
-              aria-label="Pattern name"
-            />
-            {addNameError && (
-              <p id="new-pattern-name-error" className="text-small" style={{ color: 'var(--color-error)' }}>
-                Name is required.
-              </p>
-            )}
-            <label className="block text-small font-medium" style={{ color: 'var(--color-text-muted)' }}>
-              Folder (optional)
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Womens/Tops"
-              value={newFolder}
-              onChange={(e) => setNewFolder(e.target.value)}
-              className="input-base px-3 py-2 text-small focus-outline"
-              style={{ width: 288 }}
-              aria-label="New pattern folder"
-            />
-          </div>
-          <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
-            <label className="text-small font-medium" style={{ color: 'var(--color-text-muted)' }} htmlFor="new-pattern-type">
-              Type
-            </label>
-            <select
-              id="new-pattern-type"
-              value={newType}
-              onChange={(e) => setNewType(e.target.value as 'visual' | 'formula')}
-              className="input-base px-3 py-2 text-small focus-outline"
-              aria-label="Pattern type"
-            >
-              <option value="visual">Visual</option>
-              <option value="formula">Formula</option>
-            </select>
-            <Button variant="primary" onClick={handleAdd}>
-              Save
-            </Button>
-            <Button
-              onClick={() => { setShowAdd(false); setNewName(''); setNewFolder('') }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div>
         {loading ? (
           <div style={{ padding: 'var(--space-6)' }} role="status" aria-live="polite">
             <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>Loading…</p>
           </div>
         ) : sorted.length === 0 ? (
           patterns.length === 0 ? (
-            <EmptyState
-              title="No patterns yet"
-              description="Create a new pattern, open one from a file, or try a sample project to get started."
-              action={{ label: 'Add pattern', onClick: () => onAddPattern?.() }}
-              secondaryAction={onTrySample ? { label: 'Try a sample project', onClick: () => onTrySample() } : undefined}
-            />
+            <div
+              className="flex flex-col items-center text-center"
+              style={{ padding: 'var(--space-6)', border: '1px dashed var(--color-border)', borderRadius: 'var(--panel-radius)', gap: 'var(--space-2)' }}
+            >
+              <p className="text-body font-medium" style={{ color: 'var(--color-text)' }}>Your saved patterns will appear here</p>
+              <p className="text-small" style={{ color: 'var(--color-text-muted)', maxWidth: 420 }}>
+                Draft one from your measurements above, or open the example to see what a finished pattern looks like.
+              </p>
+              {onTrySample && (
+                <Button onClick={() => onTrySample()}>Open the example pattern</Button>
+              )}
+            </div>
           ) : (
-            <EmptyState
-              compact
-              title="No patterns match your search."
-            />
+            <EmptyState compact title="No patterns match your search." />
           )
         ) : (
           <>
-          <ul className="list-none p-0 m-0 flex flex-col" style={{ gap: 'var(--space-2)' }}>
-            {visibleSorted.map((p) => (
-              <li key={p.id} className="panel-chrome" style={{ padding: 'var(--space-3) var(--space-4)' }}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex items-start gap-3">
-                    <div
-                      className="h-12 w-12 rounded overflow-hidden shrink-0"
-                      style={{ border: '1px solid var(--color-border-subtle)', background: 'var(--color-surface)' }}
-                      aria-hidden
-                    >
-                      {p.thumbnailPath ? (
-                        <img src={p.thumbnailPath} alt="" className="h-full w-full object-contain" />
-                      ) : (
-                        <div className="h-full w-full flex items-center justify-center text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                          {p.type === 'formula' ? 'F' : 'V'}
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-medium text-body">{p.name}</span>
-                        <span className="text-small capitalize" style={{ color: 'var(--color-text-muted)' }}>
-                          {p.type}
-                        </span>
-                        {p.sizes.length > 0 && (
-                          <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                            ({p.sizes.join(', ')})
-                          </span>
-                        )}
-                        {(p.folderPath ?? '').trim() && (
-                          <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                            • {(p.folderPath ?? '').trim()}
-                          </span>
-                        )}
-                      </div>
-                      {(p.notes ?? '').trim() && notesEditorId !== p.id && (
-                        <p className="text-small mt-1 truncate" style={{ color: 'var(--color-text-muted)' }}>
-                          Notes: {(p.notes ?? '').trim()}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <span className="flex gap-2 shrink-0">
-                    <label className="flex items-center gap-2 text-small" style={{ color: 'var(--color-text-muted)' }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(p.id)}
-                        onChange={(e) => {
-                          const checked = e.target.checked
-                          setSelectedIds((prev) => {
-                            const next = new Set(prev)
-                            if (checked) next.add(p.id)
-                            else next.delete(p.id)
-                            return next
-                          })
-                        }}
-                        aria-label={`Select ${p.name}`}
-                      />
-                      Select
-                    </label>
-                    {onOpenPattern && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenPattern(p)}
-                        className="text-small hover:underline"
-                        style={{ color: 'var(--color-accent)' }}
-                      >
-                        Open
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const thumb = generateThumbnailForRecord(p)
-                          if (!thumb) {
-                            setError('Unable to refresh thumbnail for this pattern.')
-                            return
-                          }
-                          await updatePattern(p.id, { thumbnailPath: thumb })
-                          setPatterns((prev) => prev.map((x) => (x.id === p.id ? { ...x, thumbnailPath: thumb } : x)))
-                        } catch (e) {
-                          setError(e instanceof Error ? e.message : 'Failed to refresh thumbnail')
-                        }
-                      }}
-                      className="text-small hover:underline"
-                      style={{ color: 'var(--color-accent)' }}
-                    >
-                      Refresh thumbnail
-                    </button>
-                    {isTauri() && (settings.workspaceDir ?? '').trim() && p.projectPath && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setHistoryPattern(p)
-                          setHistoryFiles([])
-                          setHistoryError(null)
-                          setHistoryLoading(true)
-                          try {
-                            const pathMod = await import('@tauri-apps/api/path')
-                            const dir = await pathMod.join(settings.workspaceDir as string, 'PatternSoft', '.patternsoft', 'history', p.id)
-                            const files = await listDirFiles(dir).catch(() => [])
-                            const snap = (files ?? [])
-                              .filter((f) => typeof f === 'string' && f.endsWith('.patternsoft.json'))
-                              .sort((a, b) => b.localeCompare(a))
-                            setHistoryFiles(snap)
-                          } catch (e) {
-                            setHistoryError(e instanceof Error ? e.message : 'Failed to load history')
-                          } finally {
-                            setHistoryLoading(false)
-                          }
-                        }}
-                        className="text-small hover:underline"
-                        style={{ color: 'var(--color-accent)' }}
-                      >
-                        History
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => startEditNotes(p)}
-                      className="text-small hover:underline"
-                      style={{ color: 'var(--color-accent)' }}
-                    >
-                      Notes
-                    </button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => handleRemove(p.id)}
-                      aria-label={`Remove ${p.name}`}
-                    >
-                      Remove
-                    </Button>
-                  </span>
-                </div>
-
-                {notesEditorId === p.id && (
-                  <div className="mt-3">
-                    <label className="block text-small mb-2">
-                      <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Folder</span>
-                      <input
-                        value={folderDraft}
-                        onChange={(e) => setFolderDraft(e.target.value)}
-                        className="input-base w-full px-3 py-2 text-small"
-                        placeholder="e.g. Womens/Tops"
-                        aria-label={`Folder for ${p.name}`}
-                      />
-                    </label>
-                    <label className="block text-small mb-2">
-                      <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Tags</span>
-                      <input
-                        value={tagsDraft}
-                        onChange={(e) => setTagsDraft(e.target.value)}
-                        className="input-base w-full px-3 py-2 text-small"
-                        placeholder="e.g. blouse, woven"
-                        aria-label={`Tags for ${p.name}`}
-                      />
-                    </label>
-                    <textarea
-                      value={notesDraft}
-                      onChange={(e) => setNotesDraft(e.target.value)}
-                      className="input-base w-full px-3 py-2 text-small"
-                      rows={4}
-                      placeholder="Add notes for this pattern…"
-                      aria-label={`Notes for ${p.name}`}
-                    />
-                    <div className="flex items-center gap-2 mt-2">
-                      <Button
-                        variant="primary"
-                        onClick={() => saveNotes()}
-                        disabled={notesSaving}
-                      >
-                        {notesSaving ? 'Saving…' : 'Save notes'}
-                      </Button>
-                      <Button
-                        onClick={() => cancelEditNotes()}
-                        disabled={notesSaving}
-                      >
-                        Cancel
-                      </Button>
-                      <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                        Saved with this pattern in the repository.
+          <ul className="list-none p-0 m-0 grid" style={{ gap: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))' }}>
+            {visibleSorted.map((p) => {
+              const pieces = visualPieces(p)
+              const checked = selectedIds.has(p.id)
+              return (
+              <li key={p.id} className="home-card group relative flex flex-col overflow-hidden" style={checked ? { borderColor: 'var(--color-accent)' } : undefined}>
+                <button
+                  type="button"
+                  className="paper-grid block w-full focus-outline"
+                  style={{ height: 150, borderBottom: '1px solid var(--color-border-subtle)', cursor: 'pointer' }}
+                  onClick={() => onOpenPattern?.(p)}
+                  aria-label={`Open ${p.name}`}
+                >
+                  {pieces.length ? (
+                    <PatternPreview pieces={pieces} detailed={false} style={{ width: '100%', height: '100%' }} label={`${p.name} thumbnail`} />
+                  ) : p.thumbnailPath ? (
+                    <img src={p.thumbnailPath} alt="" className="h-full w-full object-contain" />
+                  ) : (
+                    <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                      {p.type === 'formula' ? 'Formula draft' : 'Empty pattern'}
+                    </span>
+                  )}
+                </button>
+                <label
+                  className={`absolute top-2 left-2 flex items-center justify-center rounded ${anySelected || checked ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}
+                  style={{ width: 26, height: 26, background: 'var(--color-surface)', border: '1px solid var(--color-border)', transition: 'opacity 120ms' }}
+                  title="Select"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => toggleSelected(p.id, e.target.checked)}
+                    aria-label={`Select ${p.name}`}
+                  />
+                </label>
+                <div className="flex items-start" style={{ padding: 'var(--space-3)', gap: 'var(--space-2)' }}>
+                  <button type="button" className="min-w-0 flex-1 text-left focus-outline" onClick={() => onOpenPattern?.(p)}>
+                    <span className="block font-medium text-small truncate" style={{ color: 'var(--color-text)' }} title={p.name}>{p.name}</span>
+                    <span className="block text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>
+                      {[relativeDate(p.updatedAt), sizesText(p.sizes), (p.folderPath ?? '').trim() || null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                    {(p.notes ?? '').trim() && (
+                      <span className="block text-xs truncate" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
+                        {(p.notes ?? '').trim()}
                       </span>
+                    )}
+                  </button>
+                  <details className="relative shrink-0">
+                    <summary
+                      className="list-none cursor-pointer rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline"
+                      style={{ width: 28, height: 28, color: 'var(--color-text-muted)' }}
+                      aria-label={`More actions for ${p.name}`}
+                      title="More"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden><circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" /></svg>
+                    </summary>
+                    <div
+                      className="absolute right-0 top-full z-50 mt-1 w-48 panel-chrome dropdown-menu"
+                      role="menu"
+                      onClick={(e) => {
+                        // Close the menu once a choice is made.
+                        if ((e.target as Element).closest('[role="menuitem"]')) e.currentTarget.closest('details')?.removeAttribute('open')
+                      }}
+                    >
+                      {onOpenPattern && (
+                        <button type="button" role="menuitem" className="menu-item" onClick={() => onOpenPattern(p)}>Open</button>
+                      )}
+                      <button type="button" role="menuitem" className="menu-item" onClick={() => startEditNotes(p)}>Rename, notes &amp; folder…</button>
+                      <button type="button" role="menuitem" className="menu-item" onClick={() => void makeCopy(p)}>Make a copy</button>
+                      {!pieces.length && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu-item"
+                        onClick={async () => {
+                          try {
+                            const thumb = generateThumbnailForRecord(p)
+                            if (!thumb) {
+                              setError('Unable to refresh thumbnail for this pattern.')
+                              return
+                            }
+                            await updatePattern(p.id, { thumbnailPath: thumb })
+                            setPatterns((prev) => prev.map((x) => (x.id === p.id ? { ...x, thumbnailPath: thumb } : x)))
+                          } catch (e) {
+                            setError(e instanceof Error ? e.message : 'Failed to refresh thumbnail')
+                          }
+                        }}
+                      >
+                        Refresh thumbnail
+                      </button>
+                      )}
+                      {isTauri() && (settings.workspaceDir ?? '').trim() && p.projectPath && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="menu-item"
+                          onClick={async () => {
+                            setHistoryPattern(p)
+                            setHistoryFiles([])
+                            setHistoryError(null)
+                            setHistoryLoading(true)
+                            try {
+                              const pathMod = await import('@tauri-apps/api/path')
+                              const dir = await pathMod.join(settings.workspaceDir as string, 'PatternSoft', '.patternsoft', 'history', p.id)
+                              const files = await listDirFiles(dir).catch(() => [])
+                              const snap = (files ?? [])
+                                .filter((f) => typeof f === 'string' && f.endsWith('.patternsoft.json'))
+                                .sort((a, b) => b.localeCompare(a))
+                              setHistoryFiles(snap)
+                            } catch (e) {
+                              setHistoryError(e instanceof Error ? e.message : 'Failed to load history')
+                            } finally {
+                              setHistoryLoading(false)
+                            }
+                          }}
+                        >
+                          History…
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="menu-item"
+                        style={{ color: 'var(--color-error)' }}
+                        onClick={() => handleRemove(p.id)}
+                        aria-label={`Remove ${p.name}`}
+                      >
+                        Remove…
+                      </button>
                     </div>
-                  </div>
-                )}
+                  </details>
+                </div>
               </li>
-            ))}
+              )
+            })}
           </ul>
           {hasMore && sorted.length > 0 && (
             <div className="mt-3 flex justify-center">
@@ -636,6 +530,64 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
           </>
         )}
       </div>
+      </section>
+      </div>
+
+      <DialogShell
+        open={notesPattern !== null}
+        onClose={() => cancelEditNotes()}
+        header={notesPattern ? `About ${notesPattern.name}` : 'About this pattern'}
+        maxWidth="max-w-lg"
+      >
+        <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
+          <label className="block text-small">
+            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Name</span>
+            <input
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              className="input-base w-full px-3 py-2 text-small"
+              aria-label="Pattern name"
+            />
+          </label>
+          <label className="block text-small">
+            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Notes</span>
+            <textarea
+              value={notesDraft}
+              onChange={(e) => setNotesDraft(e.target.value)}
+              className="input-base w-full px-3 py-2 text-small"
+              rows={5}
+              placeholder="Fabric used, fit changes, what you'd do differently…"
+              aria-label="Notes"
+            />
+          </label>
+          <label className="block text-small">
+            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Tags</span>
+            <input
+              value={tagsDraft}
+              onChange={(e) => setTagsDraft(e.target.value)}
+              className="input-base w-full px-3 py-2 text-small"
+              placeholder="e.g. summer, linen, gift"
+              aria-label="Tags"
+            />
+          </label>
+          <label className="block text-small">
+            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Folder</span>
+            <input
+              value={folderDraft}
+              onChange={(e) => setFolderDraft(e.target.value)}
+              className="input-base w-full px-3 py-2 text-small"
+              placeholder="e.g. Skirts"
+              aria-label="Folder"
+            />
+          </label>
+          <div className="flex items-center justify-end" style={{ gap: 'var(--space-2)' }}>
+            <Button onClick={() => cancelEditNotes()} disabled={notesSaving}>Cancel</Button>
+            <Button variant="primary" onClick={() => saveNotes()} disabled={notesSaving}>
+              {notesSaving ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        </div>
+      </DialogShell>
 
       {historyPattern && (
         <div
@@ -730,7 +682,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
       <ConfirmDialog
         open={confirmRemoveId !== null}
         title="Remove pattern"
-        message={confirmRemoveId ? `Remove "${patterns.find((p) => p.id === confirmRemoveId)?.name ?? 'this pattern'}" from the repository? This cannot be undone.` : ''}
+        message={confirmRemoveId ? `Remove "${patterns.find((p) => p.id === confirmRemoveId)?.name ?? 'this pattern'}" from My patterns? This cannot be undone.` : ''}
         confirmLabel="Remove"
         variant="destructive"
         icon="warning"
@@ -742,7 +694,7 @@ export function RepositoryView({ onOpenPattern, onAddPattern, onTrySample }: Rep
         title="Remove patterns"
         message={
           confirmBulkRemoveIds
-            ? `Remove ${confirmBulkRemoveIds.length} patterns from the repository? This cannot be undone.`
+            ? `Remove ${confirmBulkRemoveIds.length} patterns from My patterns? This cannot be undone.`
             : ''
         }
         confirmLabel="Remove"

@@ -3,21 +3,21 @@ import { DialogShell } from './DialogShell'
 
 const STEPS: { title: string; body: string; actionLabel?: string }[] = [
   {
-    title: 'Create a new pattern',
-    body: 'Click "New" in the toolbar (or press Ctrl/Cmd+N) and choose a document type. For your first pattern, we recommend **Visual pattern** — start blank or from a template, or pick **From block** to adjust a base block (bodice, skirt, sleeve) to your measurements.',
-    actionLabel: 'Open New document',
+    title: '1 · Measure and draft',
+    body: 'On Home, pick a garment under **Draft from your measurements**, enter a few body measurements (each field shows how to take it) and PatternSoft drafts a pattern that fits you. Your measurements are remembered for the next pattern.',
+    actionLabel: 'Start a pattern',
   },
   {
-    title: 'Draft your piece',
-    body: 'Use Add point and Curve to draw the outline, or start from a block and adjust key measurements. Add a grainline and notches as you go. Prefer working from formulas? Try a Formula draft (beta) instead.',
+    title: '2 · Adjust the fit',
+    body: 'Click a piece to select it. Drag points to reshape it, or click a length written on the piece and type the one you want. Seam allowance, cut count and "cut on fold" live there too.',
   },
   {
-    title: 'Grade and refine',
-    body: 'Add sizes and grade rules in the Visual editor to scale your draft across a size range. Use the Grading tab to see which rule drives each point.',
+    title: '3 · Check',
+    body: 'The panel shows **Pattern looks good** when every piece is closed, has a grainline and draws its seam allowance cleanly. If something needs fixing, the **Check** tab says what and takes you to it.',
   },
   {
-    title: 'Export or print',
-    body: 'Use Export… to save as PDF (tiled for home printing), SVG, DXF, or other formats. Use "Send to Layout" to arrange pieces on fabric, drag and rotate, then Re-nest. Use Print preview for tiled printing.',
+    title: '4 · Print and cut',
+    body: '**Print & export → Print at home** tiles the pattern onto Letter or A4 pages with a test square. Then open **Cutting layout** to see how much fabric to buy for your fabric width.',
   },
 ]
 
@@ -67,7 +67,7 @@ export function FirstPatternTutorialModal({
             {current.title}
           </h3>
           <p className="whitespace-pre-line">
-            {current.body.replace(/\*\*(.*?)\*\*/g, '$1')}
+            {current.body.split('**').map((part, i) => (i % 2 === 1 ? <strong key={i} style={{ color: 'var(--color-text)' }}>{part}</strong> : part))}
           </p>
           {current.actionLabel && step === 0 && (
             <button
@@ -80,13 +80,18 @@ export function FirstPatternTutorialModal({
           )}
         </div>
         <div className="flex justify-between pt-2">
-          <button
-            type="button"
-            className="btn-secondary px-3 py-1.5 text-small"
-            onClick={onClose}
-          >
-            Close
-          </button>
+          {isLast ? (
+            <span />
+          ) : (
+            <button
+              type="button"
+              className="px-2 py-1.5 text-small rounded hover:underline focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
+              style={{ color: 'var(--color-text-muted)' }}
+              onClick={onClose}
+            >
+              Skip tour
+            </button>
+          )}
           <div className="flex gap-2">
             <button
               type="button"
