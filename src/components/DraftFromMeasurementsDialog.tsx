@@ -42,7 +42,7 @@ const DEFAULT_SEAM_MM: Record<'mm' | 'cm' | 'in', number> = {
 }
 
 /** Measurement field that keeps the user's raw text while typing ("28 1/"), committing mm on blur. */
-function LengthField({
+export function LengthField({
   id,
   label,
   hint,

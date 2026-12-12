@@ -83,6 +83,8 @@ import { useAppLayout } from '../context/AppLayoutContext'
 import { clonePieceWithNewIds } from '../services/pieceClone'
 import { isSizeLikeName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
 import { SizesDialog } from '../components/SizesDialog'
+import { ChangeMeasurementsDialog } from '../components/ChangeMeasurementsDialog'
+import { canDraftMoreSizes } from '../services/blocks'
 import { useInspectorSlots } from '../context/InspectorSlotsContext'
 import { migrateProjectPieces } from '../services/parametricMigration'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
@@ -1004,6 +1006,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     useState<ValidationResult | null>(null)
   const [preview3dOpen, setPreview3dOpen] = useState(false)
   const [sizesOpen, setSizesOpen] = useState(false)
+  const [measurementsOpen, setMeasurementsOpen] = useState(false)
+  // Drafted from measurements (and the outline still matches the block): "Measurements…" can redraft it.
+  const draftedFromMeasurements = useMemo(() => canDraftMoreSizes(pieces, grading), [pieces, grading])
+  const draftedFromMeasurementsRef = useRef(draftedFromMeasurements)
+  useEffect(() => {
+    draftedFromMeasurementsRef.current = draftedFromMeasurements
+  }, [draftedFromMeasurements])
   /** Pattern mm per screen pixel (from the canvas), so handles and labels keep their screen size. */
   const [upp, setUpp] = useState(1)
   const uppRef = useRef(1)
@@ -1086,6 +1095,19 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   useEffect(() => {
     setSnapToGrid(settings.canvas.defaultSnapToGrid)
   }, [settings.canvas.defaultSnapToGrid])
+
+  useEffect(() => {
+    const onRequest = () => {
+      if (draftedFromMeasurementsRef.current) setMeasurementsOpen(true)
+      else
+        setMessage(
+          "This pattern wasn't drafted from measurements, so there's nothing to redraft. To fit it, use Lengthen or shorten, or start a new pattern from your measurements.",
+          6000,
+        )
+    }
+    window.addEventListener('patternsoft-request-change-measurements', onRequest)
+    return () => window.removeEventListener('patternsoft-request-change-measurements', onRequest)
+  }, [setMessage])
 
   useEffect(() => {
     const onRequestPrint = () => setPrintOpen(true)
@@ -5975,6 +5997,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             >
               {grading.sizes.length > 1 ? 'Sizes…' : '+ Add sizes'}
             </button>
+            {draftedFromMeasurements && (
+              <button
+                type="button"
+                className="toggle-chip"
+                onClick={() => setMeasurementsOpen(true)}
+                title={`Change the measurements this pattern is drafted from (${grading.baseSize}) — your changes by hand are kept`}
+              >
+                Measurements…
+              </button>
+            )}
             <span className="w-px h-4 bg-[var(--color-border)]" aria-hidden />
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Snap<span className="max-[1199px]:hidden"> to</span>
@@ -7487,6 +7519,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         sizes={grading.sizes}
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}
+      />
+      <ChangeMeasurementsDialog
+        open={measurementsOpen && draftedFromMeasurements}
+        onClose={() => setMeasurementsOpen(false)}
+        pieces={pieces}
+        grading={grading}
+        onApply={(result, message) => {
+          pushSnapshot(pieces, grading)
+          setPieces(result.pieces)
+          setGrading(result.grading)
+          setMessage(message, 6000)
+        }}
       />
       <SizesDialog
         open={sizesOpen}

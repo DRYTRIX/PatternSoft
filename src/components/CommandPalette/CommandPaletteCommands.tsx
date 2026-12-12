@@ -89,6 +89,16 @@ export function CommandPaletteCommands() {
         keywords: ['export', 'pdf', 'svg'],
         run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-export')),
       },
+      ...(isPattern
+        ? [
+            {
+              id: 'change-measurements',
+              label: 'Change measurements…',
+              keywords: ['measurements', 'redraft', 'waist', 'hip', 'bust', 'resize', 'my size', 'fit'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-change-measurements')),
+            },
+          ]
+        : []),
       {
         id: 'print',
         label: 'Print at home…',

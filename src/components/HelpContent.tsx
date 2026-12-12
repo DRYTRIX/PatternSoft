@@ -87,6 +87,7 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
                 <li><strong>Home</strong> lists every pattern you've saved, with a preview. Search, sort into folders, or back them up from there.</li>
                 <li><strong>Save</strong> (<span className="font-mono">Ctrl/Cmd+S</span>) keeps a version each time; the clock icon in the top bar lets you go back to an earlier one.</li>
                 <li><strong>+ Add sizes</strong> (above the canvas) — draft the same pattern in standard sizes or for someone else's saved measurements. Changes you make to the base size carry over to every size; <strong>Sizes</strong> (top bar) shows them nested, and Print lets you pick which size to print.</li>
+                <li><strong>Measurements…</strong> (above the canvas, on patterns drafted from measurements) — measured wrong, or your size changed? Type the new numbers and the pattern is redrafted. What you changed by hand (a longer hem, moved notches) is kept, and Ctrl+Z undoes it.</li>
                 <li><strong>Lengthen or shorten</strong> (Piece panel) — cut-and-spread at the hip line or the middle of a piece; matching pieces (front and back) change together.</li>
               </ul>
             </section>

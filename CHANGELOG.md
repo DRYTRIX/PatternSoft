@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Change measurements after drafting**: "Measurements…" above the canvas (or "Change
+  measurements" in the command search) lets you type new numbers for a pattern drafted from your
+  measurements. The pattern is redrafted with a live preview, and what you changed by hand (a longer
+  hem, moved notches, reshaped curves, pieces moved on the sheet) is kept. Other sizes are graded
+  again, and your saved measurements can be updated at the same time. Ctrl+Z undoes it.
 - **New version notice**: once a day the desktop app looks at PatternSoft's public release page and
   tells you when a newer version is out, with a small notice and an "Update" button in the top bar.
   "What's new" shows the notes of every release you missed and downloads the right installer for
