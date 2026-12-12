@@ -11,16 +11,20 @@ Releases are built by `.github/workflows/release.yml` for:
 
 Plus `patternsoft-X.Y.Z-checksums.txt` with the SHA-256 of every file.
 
+Branching follows git flow (see [CONTRIBUTING.md](../CONTRIBUTING.md#branches-git-flow)): a
+release is prepared on `release/X.Y.Z` from `develop`, merged into `main`, tagged there, and
+merged back into `develop`. The workflow only publishes tags that are on `main`.
+
 ## 1. Before you start
 
-- `main` is green in CI (`.github/workflows/ci.yml` builds all four platforms on every push).
-- Optional: run **Actions → Release → Run workflow** on `main` for a full dry run. It runs every
-  check and build and keeps the installers as workflow artifacts, but publishes nothing.
+- `develop` is green in CI (`.github/workflows/ci.yml` builds all four platforms on every push).
 - Everything that changed is listed under `## [Unreleased]` in `CHANGELOG.md`.
 
-## 2. Prepare
+## 2. Start the release branch and prepare
 
 ```bash
+git switch develop && git pull
+git flow release start X.Y.Z              # or: git switch -c release/X.Y.Z develop
 npm run release:prepare -- X.Y.Z          # add --dry-run to preview
 ```
 
@@ -29,18 +33,47 @@ and sets the version in `package.json`, `package-lock.json`, `src-tauri/tauri.co
 `src-tauri/Cargo.toml`. Use a pre-release version such as `0.5.0-beta.1` to publish a GitHub
 pre-release.
 
-Then check it locally:
+Then check it locally and commit:
 
 ```bash
 npm run version:check && npm run lint && npm test && npm run build
+git add -A && git commit -m "chore(release): vX.Y.Z"
+git push -u origin release/X.Y.Z          # CI runs on release branches
 ```
 
-## 3. Commit, tag, push
+Optional: run **Actions → Release → Run workflow** on `release/X.Y.Z` for a full dry run. It runs
+every check and build and keeps the installers as workflow artifacts, but publishes nothing. Only
+release fixes go on this branch from now on, no new features.
+
+## 3. Finish: merge, tag, push
 
 ```bash
-git add -A && git commit -m "chore(release): vX.Y.Z"
+git flow release finish -m "Release vX.Y.Z" X.Y.Z   # merges into main, tags vX.Y.Z, merges back into develop
+git push origin main develop
+git push origin vX.Y.Z
+```
+
+Push `main` before the tag: the workflow checks that the tag is on `main`. Without git-flow:
+
+```bash
+git switch main && git merge --no-ff release/X.Y.Z
 git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push && git push origin vX.Y.Z
+git switch develop && git merge --no-ff main
+git branch -d release/X.Y.Z
+git push origin main develop && git push origin vX.Y.Z
+```
+
+## Hotfixes
+
+An urgent fix to the released version goes on a hotfix branch from `main`, not through `develop`:
+
+```bash
+git flow hotfix start X.Y.Z               # next patch version, e.g. 0.4.2
+# fix, add a CHANGELOG entry, then:
+npm run release:prepare -- X.Y.Z
+git add -A && git commit -m "chore(release): vX.Y.Z"
+git flow hotfix finish -m "Release vX.Y.Z" X.Y.Z
+git push origin main develop && git push origin vX.Y.Z
 ```
 
 ## 4. What the workflow does

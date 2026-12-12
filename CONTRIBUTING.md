@@ -5,6 +5,36 @@
 See the [README's Development section](README.md#development) for prerequisites and how to run
 the app locally (`npm run dev` or `npm run tauri dev`).
 
+## Branches (git flow)
+
+| Branch      | What it holds                                        | Branches from | Merges into          |
+| ----------- | ---------------------------------------------------- | ------------- | -------------------- |
+| `main`      | What is released. Every commit is a tagged version.  | —             | —                    |
+| `develop`   | The next release: finished work comes together here. | `main` (once) | —                    |
+| `feature/*` | One new feature                                      | `develop`     | `develop` (PR)       |
+| `bugfix/*`  | A fix for something not yet released                 | `develop`     | `develop` (PR)       |
+| `release/*` | A release being prepared (`release/0.5.0`)           | `develop`     | `main` and `develop` |
+| `hotfix/*`  | An urgent fix to a released version (`hotfix/0.4.2`) | `main`        | `main` and `develop` |
+
+Nobody commits to `main` directly, and day-to-day work doesn't go straight to `develop` either:
+open a pull request from a `feature/` or `bugfix/` branch. Releases and hotfixes are described in
+[docs/release-checklist.md](docs/release-checklist.md). Version tags are `vX.Y.Z` and only ever
+point at `main` (the release workflow refuses others).
+
+With [git-flow](https://github.com/petervanderdoes/gitflow-avh) installed, run this once per clone:
+
+```bash
+git flow init -d                       # main / develop, feature/ bugfix/ release/ hotfix/
+git config gitflow.prefix.versiontag v # tags are vX.Y.Z
+```
+
+```bash
+git flow feature start sleeve-flare    # feature/sleeve-flare from develop
+git push -u origin feature/sleeve-flare  # then open a PR into develop
+```
+
+Without git-flow it is the same with plain git: `git switch -c feature/sleeve-flare develop`.
+
 ## Before opening a PR
 
 Run these locally — CI runs the same checks on every PR:

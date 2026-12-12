@@ -1,11 +1,16 @@
 name: CI
 
+# Git flow: main = released code, develop = next release. Feature and bugfix branches are
+# checked through their pull request; release and hotfix branches on every push too.
 on:
   workflow_dispatch:
   pull_request:
   push:
     branches:
       - main
+      - develop
+      - 'release/**'
+      - 'hotfix/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
