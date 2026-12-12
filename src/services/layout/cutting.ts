@@ -49,6 +49,15 @@ const isStraight = (p: PatternPiece, i: number) => {
  * allowance (the longest, if several), else the longest straight edge along the grainline.
  */
 export function foldEdgeOf(piece: PatternPiece): { a: XY; b: XY } | null {
+  const i = foldSegmentIndex(piece)
+  if (i == null) return null
+  const a = piece.points[i]
+  const b = piece.points[(i + 1) % piece.points.length]
+  return { a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y } }
+}
+
+/** Index of the segment that goes on the fold (see foldEdgeOf), or null. */
+export function foldSegmentIndex(piece: PatternPiece): number | null {
   if (!piece.cutOnFold || !piece.closed || piece.points.length < 3) return null
   const n = piece.points.length
   const per = piece.seamAllowance?.perSegment ?? {}
@@ -66,9 +75,7 @@ export function foldEdgeOf(piece: PatternPiece): { a: XY; b: XY } | null {
       if (d < 0.02 && (best < 0 || len(i) > len(best))) best = i
     }
   }
-  if (best < 0) return null
-  const s = seg(best)
-  return { a: { x: s.a.x, y: s.a.y }, b: { x: s.b.x, y: s.b.y } }
+  return best < 0 ? null : best
 }
 
 function reflectAcross(a: XY, b: XY) {
@@ -259,14 +266,14 @@ export function nestForCutting(
 export function estimateFabricLengthMm(
   pieces: PatternPiece[],
   fabricWidthMm: number,
-  opts: { folded?: boolean; gapMm?: number } = {}
+  opts: { folded?: boolean; gapMm?: number; respectGrain?: boolean } = {}
 ): number | null {
   const folded = opts.folded ?? true
   const gap = opts.gapMm ?? 10
   const width = layoutWidthMm(fabricWidthMm, folded)
   const copies = layoutCopies(pieces, folded)
   if (!copies.length) return 0
-  const placements = nestForCutting(copies, { widthMm: width, gapMm: gap })
+  const placements = nestForCutting(copies, { widthMm: width, gapMm: gap, respectGrain: opts.respectGrain })
   let maxX = 0
   let maxY = 0
   for (const c of copies) {
@@ -302,4 +309,24 @@ export function commonFabricWidths(units: 'mm' | 'cm' | 'in'): { mm: number; lab
         { mm: 1120, label: '112 cm' },
         { mm: 1500, label: '150 cm' },
       ]
+}
+
+/** Fusible interfacing is usually sold 90 cm (36″) wide. */
+export const INTERFACING_WIDTH_MM = 900
+
+/** The pieces cut from interfacing, each as many times as its interfacing count. */
+export function interfacingPieces(pieces: PatternPiece[]): PatternPiece[] {
+  return pieces
+    .filter((p) => typeof p.interfacingCount === 'number' && p.interfacingCount > 0)
+    .map((p) => ({ ...p, cutCount: p.interfacingCount }))
+}
+
+/**
+ * Interfacing to buy (mm), or null when nothing is interfaced. Fusible interfacing is cut in a
+ * single layer and (non-woven or knit) in any direction, so pieces may turn to fit.
+ */
+export function estimateInterfacingMm(pieces: PatternPiece[], widthMm = INTERFACING_WIDTH_MM): number | null {
+  const list = interfacingPieces(pieces)
+  if (!list.length) return null
+  return estimateFabricLengthMm(list, widthMm, { folded: false, respectGrain: false })
 }

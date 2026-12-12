@@ -8,6 +8,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Facings**: "Facing…" on a piece makes a neck, armhole, hem or all-in-one facing. Click the
+  edges to face and choose a width. The facing copies the edge exactly (curves and notches
+  included), its ends run along the neighbouring seams, it is cut on the fold when the piece is,
+  and its free inner edge has no seam allowance. Darts on the faced edge are folded out of the
+  facing, as they are sewn closed in the garment. On a pattern with several sizes the facing is
+  graded to every size. When you change the measurements, facings follow the pieces they were made
+  from, and waistbands and bindings follow the waist and neckline.
+- **Button and zip openings**: "Opening…" on a piece cut on the fold turns the fold into an opening.
+  For buttons you choose the button size, how many and where the first and last go; the
+  piece gets a button extension, a CF line and buttonholes. For a zip the fold becomes a seam,
+  with a notch where the zip ends. The piece is cut twice afterwards, and every size follows.
+  A back with a straight centre back seam can take a zip (or buttons) there too.
+- **Interfacing on the cutting list**: each piece can say how many to cut from interfacing. It
+  shows on the piece ("Cut 1 on fold + 1 interfacing"), in the piece list, on printed and
+  exported patterns, and on the cutting list. New facings and waistbands come with it filled in.
+  The cutting layout and the printed cover page say how much interfacing to buy.
+- Waistbands made with "Make a shape" have their fold line, grainline and edge names.
+- **Add a piece to the open pattern**: "+ New" in the pieces list now offers a waistband, bias
+  binding, patch pocket, in-seam pocket, flounce, simple sleeve or circle skirt, or drawing your
+  own. A waistband comes sized to the pattern's waist seam (darts closed, plus the button overlap)
+  and binding to its neckline, and on a pattern with several sizes it is graded to fit each size.
+- **Add fullness** (Piece panel): flare a skirt or a sleeve (the hem gets wider, the waist stays:
+  slashed and spread at the hem, pivoting at the top, with the top edge trued into a smooth curve),
+  puff it (the top gets wider for gathering and the hem stays: puff sleeves, gathered yokes),
+  or spread a piece evenly for gathers (×1.5 to ×3; the darts go, the gathers replace them). The
+  fold or centre seam stays put, the matching front or back can change at the same time, and
+  pieces beside it move over.
+- DXF files carry each piece's name, how many to cut, its size and its notes as text (ASTM layer 15,
+  or TEXT), so a plotter or cutting program shows them.
+- Command palette: "Add a piece…", "Make a facing for this piece…" and "Buttons or zip on this
+  piece…".
+- **Better pockets**: a patch pocket with rounded corners and a fold-over top, and a real in-seam
+  pocket bag with notches marking the hand opening (also in "Make a shape").
+- Drafted pieces now know their edges by name (Neckline, Shoulder seam, Armhole, Hem…).
 - **Change measurements after drafting**: "Measurements…" above the canvas (or "Change
   measurements" in the command search) lets you type new numbers for a pattern drafted from your
   measurements. The pattern is redrafted with a live preview, and what you changed by hand (a longer
@@ -28,6 +62,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Bias strips had their grainline straight across; it now runs at 45°, so the cutting layout lays
+  them on the bias.
+- "Make a shape" said the size it showed included seam allowance; it doesn't.
 - **Exported file names lost their capital letters and digits**: "Darted dress — Me" was saved as
   "_arted dress — _e.pdf". File names now keep what you typed, and only characters that aren't
   allowed in file names are replaced.

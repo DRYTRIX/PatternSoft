@@ -11,9 +11,22 @@ export function formatPieceLabel(piece: PatternPiece): string {
     parts.push(piece.labelSize!.trim())
   }
   if (typeof piece.cutCount === 'number' && Number.isFinite(piece.cutCount) && piece.cutCount > 0) {
-    parts.push(`Cut ${piece.cutCount}${piece.cutOnFold ? ' on fold' : ''}`)
+    parts.push(cutText(piece))
   }
   return parts.join(' · ')
+}
+
+/** How many to cut from interfacing (0 when none). */
+export function interfacingCountOf(piece: PatternPiece): number {
+  const n = Math.round(Number(piece.interfacingCount))
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/** The cut instruction on a piece: "Cut 2", "Cut 1 on fold", "Cut 1 on fold + 1 interfacing". */
+export function cutText(piece: PatternPiece): string {
+  const n = typeof piece.cutCount === 'number' && Number.isFinite(piece.cutCount) && piece.cutCount > 0 ? piece.cutCount : 1
+  const i = interfacingCountOf(piece)
+  return `Cut ${n}${piece.cutOnFold ? ' on fold' : ''}${i ? ` + ${i} interfacing` : ''}`
 }
 
 /**

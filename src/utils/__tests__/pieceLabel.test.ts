@@ -10,3 +10,20 @@ describe('sizeText', () => {
     expect(sizeText('Me')).toBe('For Me')
   })
 })
+
+describe('cutText', () => {
+  const base = { id: 'p', name: 'Facing', points: [], closed: true, notches: [] }
+  it('says how to cut, interfacing included', async () => {
+    const { cutText } = await import('../pieceLabel')
+    const { cuttingListFor } = await import('../../services/printPattern')
+    expect(cutText({ ...base, cutCount: 2 })).toBe('Cut 2')
+    expect(cutText({ ...base, cutCount: 1, cutOnFold: true })).toBe('Cut 1 on fold')
+    expect(cutText({ ...base, cutCount: 1, cutOnFold: true, interfacingCount: 1 })).toBe('Cut 1 on fold + 1 interfacing')
+    const square = [
+      { id: 'a', x: 0, y: 0 },
+      { id: 'b', x: 10, y: 0 },
+      { id: 'c', x: 10, y: 10 },
+    ]
+    expect(cuttingListFor([{ ...base, points: square, cutCount: 2, interfacingCount: 2 }])[0].cut).toBe('Cut 2 (a mirrored pair) · interfacing: 2')
+  })
+})

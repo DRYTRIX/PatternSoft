@@ -112,3 +112,33 @@ describe('piecesToDxf arc handling', () => {
     expect(vertexCount).toBeGreaterThan(3)
   })
 })
+
+describe('piecesToDxf labels', () => {
+  const piece: PatternPiece = {
+    id: 'p-label',
+    name: 'Skirt front',
+    points: [
+      { id: createPointId(), x: 0, y: 0 },
+      { id: createPointId(), x: 200, y: 0 },
+      { id: createPointId(), x: 200, y: 300 },
+      { id: createPointId(), x: 0, y: 300 },
+    ],
+    closed: true,
+    notches: [],
+    cutCount: 1,
+    cutOnFold: true,
+    interfacingCount: 1,
+    labelSize: '40',
+    pieceAnnotations: [{ id: 'a1', x: 10, y: 20, text: 'CF fold' }],
+  }
+
+  it('writes the name, how to cut it, the size and notes as text', () => {
+    const dxf = piecesToDxf([piece], { layerScheme: 'astm' })
+    const texts = [...dxf.matchAll(/0\nTEXT\n8\n15\n[\s\S]*?\n1\n([^\n]+)\n/g)].map((m) => m[1])
+    expect(texts).toEqual(['Skirt front', 'Cut 1 on fold + 1 interfacing', 'Size 40', 'CF fold'])
+  })
+
+  it('can leave the text out', () => {
+    expect(piecesToDxf([piece], { includeLabels: false })).not.toContain('TEXT')
+  })
+})

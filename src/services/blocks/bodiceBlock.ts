@@ -92,6 +92,7 @@ export function draftBodice(m: BodyMeasurements, opts: Partial<BodiceOptions> = 
   const backWaistLen = segmentLength(back, 4)
   const backPiece = buildPiece({
     name: 'Bodice back',
+    edgeNames: ['Neckline', 'Shoulder seam', 'Armhole', 'Side seam', 'Waist', 'Centre back'],
     points: back,
     seamMm: o.seamMm,
     // Between CB and the waist dart, so the grainline doesn't run through it.
@@ -139,6 +140,7 @@ export function draftBodice(m: BodyMeasurements, opts: Partial<BodiceOptions> = 
   const frontGrainX = Math.max(25, (bustPoint.x - frontDart / 2) * 0.6)
   const frontPiece = buildPiece({
     name: 'Bodice front',
+    edgeNames: ['Neckline', 'Shoulder seam', 'Armhole', 'Side seam', 'Waist', 'Centre front'],
     points: front,
     seamMm: o.seamMm,
     seamPerSegment: { 5: 0 },

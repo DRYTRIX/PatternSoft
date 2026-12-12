@@ -1,3 +1,5 @@
+import { followFacings } from '../services/facing'
+import { followBands } from '../services/patternEdges'
 import { useEffect, useMemo, useState } from 'react'
 import { DialogShell } from './DialogShell'
 import { PatternPreview } from './PatternPreview'
@@ -58,10 +60,15 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
     [block, m, original],
   )
 
-  const preview = useMemo<RedraftResult | null>(() => {
+  const preview = useMemo<(RedraftResult & { followed: string[] }) | null>(() => {
     if (!src || !stored) return null
     try {
-      return redraftBaseSize(pieces, grading, m)
+      const r = redraftBaseSize(pieces, grading, m)
+      // Facings follow the pieces they were made from.
+      const f = followFacings(pieces, r.pieces, r.grading)
+      // Waistbands and bindings sized to the pattern follow its waist / neckline.
+      const b = followBands(pieces, f.pieces, f.grading)
+      return { pieces: b.pieces, grading: b.grading, skippedPieces: [...r.skippedPieces, ...f.skipped], followed: [...f.followed, ...b.followed] }
     } catch {
       return null
     }
@@ -170,6 +177,11 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
             {otherSizes.length > 0 && changed.length > 0 && (
               <p style={{ marginTop: 'var(--space-2)' }}>
                 The other sizes ({otherSizes.join(', ')}) are graded again from the new {grading.baseSize}.
+              </p>
+            )}
+            {preview && preview.followed.length > 0 && changed.length > 0 && (
+              <p style={{ marginTop: 'var(--space-2)' }}>
+                {preview.followed.join(', ')} {preview.followed.length > 1 ? 'follow the pieces they were' : 'follows the piece it was'} made from.
               </p>
             )}
             {preview && preview.skippedPieces.length > 0 && changed.length > 0 && (

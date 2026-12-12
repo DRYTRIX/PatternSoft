@@ -81,10 +81,17 @@ import {
 import { useEditorShell } from '../context/EditorShellContext'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { clonePieceWithNewIds } from '../services/pieceClone'
-import { isSizeLikeName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
+import { cutText, interfacingCountOf, isSizeLikeName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
 import { SizesDialog } from '../components/SizesDialog'
 import { ChangeMeasurementsDialog } from '../components/ChangeMeasurementsDialog'
+import { FacingDialog } from '../components/FacingDialog'
+import { OpeningDialog } from '../components/OpeningDialog'
+import { openingSegment } from '../services/opening'
+import { AddPieceDialog } from '../components/AddPieceDialog'
+import { gradeBandToEdge } from '../services/patternEdges'
+import { gradeFacing } from '../services/facing'
 import { canDraftMoreSizes } from '../services/blocks'
+import { translatePiece } from '../services/blocks/draftKit'
 import { useInspectorSlots } from '../context/InspectorSlotsContext'
 import { migrateProjectPieces } from '../services/parametricMigration'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
@@ -370,11 +377,9 @@ function pieceLabelLayout(piece: PatternPiece, grain: { from: XY; to: XY } | nul
     }
   }
   const cut =
-    typeof piece.cutCount === 'number' && piece.cutCount > 0
-      ? `Cut ${piece.cutCount}${piece.cutOnFold ? ' on fold' : ''}`
-      : piece.cutOnFold
-        ? 'Cut on fold'
-        : null
+    (typeof piece.cutCount === 'number' && piece.cutCount > 0) || piece.cutOnFold || interfacingCountOf(piece)
+      ? cutText(piece)
+      : null
   const size = sizeLabel ?? piece.labelSize?.trim()
   const sub = [size ? sizeText(size) : null, cut].filter(Boolean).join(' · ')
   const name = piece.name?.trim() || 'Piece'
@@ -1007,6 +1012,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [preview3dOpen, setPreview3dOpen] = useState(false)
   const [sizesOpen, setSizesOpen] = useState(false)
   const [measurementsOpen, setMeasurementsOpen] = useState(false)
+  const [facingPieceId, setFacingPieceId] = useState<string | null>(null)
+  const [openingPieceId, setOpeningPieceId] = useState<string | null>(null)
+  const [addPieceOpen, setAddPieceOpen] = useState(false)
   // Drafted from measurements (and the outline still matches the block): "Measurements…" can redraft it.
   const draftedFromMeasurements = useMemo(() => canDraftMoreSizes(pieces, grading), [pieces, grading])
   const draftedFromMeasurementsRef = useRef(draftedFromMeasurements)
@@ -3698,6 +3706,63 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     [isEditingBase, pieces, grading, pushSnapshot, setPieces, setActivePieceIndex, setMessage]
   )
 
+  const requestFacing = useCallback(
+    (pieceId: string) => {
+      const target = pieces.find((p) => p.id === pieceId)
+      if (!target) return
+      if (!isEditingBase) {
+        setMessage(`Switch to size ${grading.baseSize} to add a facing: it is made on the base size and graded to the others.`, 4000)
+        return
+      }
+      if (!target.closed || target.points.length < 3) {
+        setMessage('Close the outline of this piece first: a facing follows a finished edge.', 3500)
+        return
+      }
+      setFacingPieceId(pieceId)
+    },
+    [pieces, isEditingBase, grading.baseSize, setMessage]
+  )
+
+  const requestAddPiece = useCallback(() => {
+    if (!isEditingBase) {
+      setMessage(`Switch to size ${grading.baseSize} to add pieces.`, 3000)
+      return
+    }
+    setAddPieceOpen(true)
+  }, [isEditingBase, grading.baseSize, setMessage])
+
+  const requestOpening = useCallback(
+    (pieceId: string) => {
+      if (!isEditingBase) {
+        setMessage(`Switch to size ${grading.baseSize} to change the opening: it is made on the base size and graded to the others.`, 4000)
+        return
+      }
+      setOpeningPieceId(pieceId)
+    },
+    [isEditingBase, grading.baseSize, setMessage]
+  )
+
+  // Command palette: "Add a piece…", "Make a facing…", "Buttons or zip…" (on the active piece).
+  useEffect(() => {
+    const onAdd = () => requestAddPiece()
+    const onFacing = () => {
+      if (!piece?.closed) setMessage('Select a closed piece first, then make a facing for it.', 3500)
+      else requestFacing(piece.id)
+    }
+    const onOpening = () => {
+      if (!piece || openingSegment(piece) == null) setMessage('Select a piece cut on the fold, or with a centre front or back seam.', 3500)
+      else requestOpening(piece.id)
+    }
+    window.addEventListener('patternsoft-request-add-piece', onAdd)
+    window.addEventListener('patternsoft-request-facing', onFacing)
+    window.addEventListener('patternsoft-request-opening', onOpening)
+    return () => {
+      window.removeEventListener('patternsoft-request-add-piece', onAdd)
+      window.removeEventListener('patternsoft-request-facing', onFacing)
+      window.removeEventListener('patternsoft-request-opening', onOpening)
+    }
+  }, [piece, requestAddPiece, requestFacing, requestOpening, setMessage])
+
   const requestRemovePiece = useCallback(
     (pieceId: string) => {
       const idx = pieces.findIndex((p) => p.id === pieceId)
@@ -3730,7 +3795,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       rotateSelection,
       focusPiece,
       addPiece: addPieceAction,
+      requestAddPiece,
       duplicatePiece: duplicatePieceAction,
+      requestFacing,
+      requestOpening,
       requestRemovePiece,
       updatePieces: updatePiecesAction,
       hiddenPieceIds,
@@ -3747,7 +3815,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     rotateSelection,
     focusPiece,
     addPieceAction,
+    requestAddPiece,
     duplicatePieceAction,
+    requestFacing,
+    requestOpening,
     requestRemovePiece,
     updatePiecesAction,
     hiddenPieceIds,
@@ -7519,6 +7590,78 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         sizes={grading.sizes}
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}
+      />
+      <AddPieceDialog
+        open={addPieceOpen}
+        pieces={pieces}
+        onClose={() => setAddPieceOpen(false)}
+        onDrawOwn={addPieceAction}
+        onAdd={(newPiece, sizedTo) => {
+          pushSnapshot(pieces, grading)
+          // Beside everything else, top-aligned, so it lands in view and on nothing.
+          const all = pieces.length ? getBoundsForPieces(pieces) : { minX: 0, minY: 0, maxX: -60, maxY: 0 }
+          const b = getBounds(newPiece)
+          const placed: PatternPiece = { ...translatePiece(newPiece, all.maxX + 60 - b.minX, all.minY - b.minY), sizedTo }
+          setPieces((prev) => [...prev, placed])
+          // A band sized to the waist or neckline grows and shrinks with it in every size.
+          if (sizedTo && grading.sizes.length > 1) setGrading(gradeBandToEdge(placed, pieces, grading, sizedTo))
+          setActivePieceIndex(pieces.length)
+          setMessage(`${placed.name} added. Undo with Ctrl+Z.`, 3000)
+        }}
+      />
+      <OpeningDialog
+        open={openingPieceId != null}
+        piece={pieces.find((p) => p.id === openingPieceId) ?? null}
+        grading={grading}
+        onClose={() => setOpeningPieceId(null)}
+        onApply={(result, message) => {
+          const idx = pieces.findIndex((p) => p.id === openingPieceId)
+          if (idx < 0) return
+          pushSnapshot(pieces, grading)
+          setPieces((prev) => prev.map((p, i) => (i === idx ? result.piece : p)))
+          setGrading(result.grading)
+          setMessage(message, 7000)
+        }}
+      />
+      <FacingDialog
+        open={facingPieceId != null}
+        piece={pieces.find((p) => p.id === facingPieceId) ?? null}
+        initialSegments={
+          facingPieceId === piece?.id
+            ? selectedSegmentIndices.length
+              ? selectedSegmentIndices
+              : selectedSegment
+                ? [selectedSegment.index]
+                : []
+            : []
+        }
+        onClose={() => setFacingPieceId(null)}
+        onCreate={(result, edge, widthMm) => {
+          const idx = pieces.findIndex((p) => p.id === facingPieceId)
+          if (idx < 0) return
+          const src = pieces[idx]
+          pushSnapshot(pieces, grading)
+          // Beside all pieces, so it doesn't land on top of the garment.
+          const all = getBoundsForPieces(pieces)
+          const fb = getBounds(result.piece)
+          const dx = all.maxX + 60 - fb.minX
+          const dy = getBounds(src).minY - fb.minY
+          const moved: PatternPiece = {
+            ...translatePiece(result.piece, dx, dy),
+            facingOf: { pieceId: src.id, startPointId: src.points[edge.start].id, count: edge.count, widthMm },
+          }
+          setPieces((prev) => {
+            const next = [...prev]
+            next.splice(idx + 1, 0, moved)
+            return next
+          })
+          if (grading.sizes.length > 1) setGrading(gradeFacing(src, edge, widthMm, moved, grading))
+          setActivePieceIndex(idx + 1)
+          setMessage(
+            result.warnings.length ? `${moved.name} added. ${result.warnings[0]}` : `${moved.name} added. Undo with Ctrl+Z.`,
+            result.warnings.length ? 9000 : 3500,
+          )
+        }}
       />
       <ChangeMeasurementsDialog
         open={measurementsOpen && draftedFromMeasurements}

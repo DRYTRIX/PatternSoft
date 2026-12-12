@@ -54,12 +54,21 @@ describe('cover page', () => {
     expect(r.cuttingList).toEqual([
       { name: 'Skirt front', cut: 'Cut 1 on the fold' },
       { name: 'Skirt back', cut: 'Cut 2 (a mirrored pair)' },
-      { name: 'Waistband', cut: 'Cut 1' },
+      { name: 'Waistband', cut: 'Cut 1 · interfacing: 1' },
     ])
     expect(r.fabric.every((f) => f.lengthMm != null && f.lengthMm > 600)).toBe(true)
     expect(r.coverSvg).toContain('Cutting list')
     expect(r.coverSvg).toContain('Skirt &amp; co')
     expect(r.coverSvg).toContain('1.5 cm')
+  })
+
+  it('says how much interfacing to buy when pieces are interfaced', () => {
+    const none = skirt.map((p) => ({ ...p, interfacingCount: undefined }))
+    expect(buildTiledPrintSvgsFromPieces({ ...base, pieces: none }).interfacingMm).toBeNull()
+    // The drafted waistband is interfaced.
+    const r = buildTiledPrintSvgsFromPieces(base)
+    expect(r.interfacingMm).toBeGreaterThan(50)
+    expect(r.coverSvg).toContain('Interfacing, 90 cm wide')
   })
 
   it('can be turned off and is not counted as a pattern page', () => {

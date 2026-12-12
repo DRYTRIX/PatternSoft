@@ -20,10 +20,10 @@
  *     "7"  GRAIN_LINE
  *     "4"  NOTCHES
  *     "8"  INTERNAL LINES — dart legs and inner lines (hip line…)
+ *     "15" ANNOTATION TEXT — piece name, how many to cut, size, and the piece's notes
  *   Layers the spec also defines (turn/curve points, grade reference, mirror,
- *   stripe/plaid reference, internal cutouts, drill holes,
- *   annotation text, specialized notch/quality-curve layers 80-87) aren't
- *   populated.
+ *   stripe/plaid reference, internal cutouts, drill holes, specialized
+ *   notch/quality-curve layers 80-87) aren't populated.
  *
  * Both schemes emit an `$INSUNITS` header (4 = millimeters) so a reader doesn't
  * have to guess the drawing's units — previously absent regardless of scheme.
@@ -33,7 +33,8 @@
 import type { PatternPiece, Notch } from '../types/visual'
 import { flattenPoints as flattenPath, pointAtSegmentT } from './geometry/flatten'
 import type { XY } from './geometry/flatten'
-import { getSeamAllowanceOffsetPolyline } from './visualEngine'
+import { getSeamAllowanceOffsetPolyline, interiorLabelPoint } from './visualEngine'
+import { cutText } from '../utils/pieceLabel'
 import { dartWedge } from './pieceRendering'
 
 export type DxfLayerScheme = 'named' | 'astm'
@@ -44,6 +45,7 @@ const ASTM_LAYERS = {
   grainLine: '7',
   notch: '4',
   internal: '8',
+  text: '15',
 } as const
 
 const NAMED_LAYERS = {
@@ -52,6 +54,7 @@ const NAMED_LAYERS = {
   grainLine: 'GRAINLINE',
   notch: 'NOTCH',
   internal: 'INTERNAL',
+  text: 'TEXT',
 } as const
 
 function polylineEntity(layer: string, pts: XY[], closed: boolean): string {
@@ -100,6 +103,21 @@ function lineEntity(layer: string, a: XY, b: XY): string {
   return parts.join('\n') + '\n'
 }
 
+function textEntity(layer: string, at: XY, height: number, text: string): string {
+  // Plain TEXT (R12-safe). DXF strings are single-line, with no control characters.
+  const clean = text.replace(/[\r\n\t]+/g, ' ').trim()
+  if (!clean) return ''
+  const parts: string[] = []
+  parts.push('0', 'TEXT')
+  parts.push('8', layer)
+  parts.push('10', `${round(at.x)}`)
+  parts.push('20', `${round(-at.y)}`)
+  parts.push('30', '0')
+  parts.push('40', `${height}`)
+  parts.push('1', clean)
+  return parts.join('\n') + '\n'
+}
+
 function round(n: number): number {
   return Math.round(n * 1000) / 1000
 }
@@ -128,12 +146,15 @@ export function piecesToDxf(
     includeSeamAllowance?: boolean
     variant?: 'R12' | 'R2000'
     layerScheme?: DxfLayerScheme
+    /** Piece name, cutting instructions, size and notes as text. Default true. */
+    includeLabels?: boolean
   }
 ): string {
   const includeGrainlines = opts?.includeGrainlines ?? true
   const includeNotches = opts?.includeNotches ?? true
   const curveSegments = Math.max(6, Math.min(80, opts?.curveSegments ?? 18))
   const includeSeamAllowance = opts?.includeSeamAllowance ?? true
+  const includeLabels = opts?.includeLabels ?? true
   const variant = opts?.variant ?? 'R12'
   const scheme = opts?.layerScheme ?? 'named'
   const layers = scheme === 'astm' ? ASTM_LAYERS : NAMED_LAYERS
@@ -203,6 +224,18 @@ export function piecesToDxf(
         const b = { x: np.p.x + nn.x * 10, y: np.p.y + nn.y * 10 }
         entities.push(lineEntity(layers.notch, a, b))
       }
+    }
+  }
+
+  if (includeLabels) {
+    for (const piece of pieces) {
+      if (!piece.closed || piece.points.length < 3) continue
+      const at = interiorLabelPoint(piece)
+      const lines = [piece.name || 'Piece', cutText(piece), piece.labelSize ? `Size ${piece.labelSize}` : '']
+      lines.forEach((line, i) => {
+        entities.push(textEntity(layers.text, { x: at.x, y: at.y + i * 8 }, i === 0 ? 6 : 4, line))
+      })
+      for (const a of piece.pieceAnnotations ?? []) entities.push(textEntity(layers.text, a, 3, a.text))
     }
   }
 

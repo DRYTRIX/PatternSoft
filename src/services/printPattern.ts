@@ -11,9 +11,9 @@ import {
 import { dartWedge, notchLine, pieceLabelSpot } from './pieceRendering'
 import { computeTileGrid, findFreeSpotOnFirstPage, pageName, testSquareSpec, tileOrigin, tilesWithContent } from './printTiling'
 import { autoNestBest, type Placement } from './layout/autoNest'
-import { sizeLabelFor, sizeText } from '../utils/pieceLabel'
+import { cutText, interfacingCountOf, sizeLabelFor, sizeText } from '../utils/pieceLabel'
 import { applyPlacement, centerOf, cutOutline } from './layout/placement'
-import { commonFabricWidths, estimateFabricLengthMm, formatFabricLength } from './layout/cutting'
+import { commonFabricWidths, estimateFabricLengthMm, estimateInterfacingMm, formatFabricLength } from './layout/cutting'
 
 function openPrintWindow(html: string, title: string) {
   const win = window.open(
@@ -212,6 +212,8 @@ export interface TiledPrintResult {
   cuttingList: CuttingListRow[]
   /** Fabric needed per common width; lengthMm null = a piece is wider than the folded fabric. */
   fabric: { widthLabel: string; lengthMm: number | null }[]
+  /** Interfacing to buy at 90 cm wide, or null when no piece is interfaced. */
+  interfacingMm: number | null
 }
 
 type XY = { x: number; y: number }
@@ -296,7 +298,7 @@ function piecesSvg(pieces: PatternPiece[], o: {
       const bits: string[] = []
       const size = o.sizeLabel ? sizeLabelFor(p, o.baseSize, o.sizeLabel) : (p.labelSize ?? '').trim()
       if (size) bits.push(sizeText(size))
-      bits.push(`Cut ${p.cutCount ?? 1}${p.cutOnFold ? ' on fold' : ''}`)
+      bits.push(cutText(p))
       // Text box (Helvetica ≈ 0.55 em a character): name line plus the smaller line under it.
       const boxW = Math.max(name.length * fs * 0.6, bits.join(' · ').length * fs * 0.62 * 0.55) + fs * 0.6
       const boxH = fs * 2.2
@@ -643,6 +645,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
     widthLabel: w.label,
     lengthMm: estimateFabricLengthMm(graded, w.mm, { folded: true }),
   }))
+  const interfacingMm = estimateInterfacingMm(graded)
   const coverSvg =
     opts.includeCoverPage ?? true
       ? buildCoverSvg({
@@ -658,6 +661,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
           scale,
           cuttingList,
           fabric,
+          interfacingMm,
           units,
           seamAllowanceMm: includeSeamAllowance ? commonSeamAllowanceMm(graded) : null,
           testSquarePage: square?.page ?? null,
@@ -681,6 +685,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
     coverSvg,
     cuttingList,
     fabric,
+    interfacingMm,
   }
 }
 
@@ -695,6 +700,8 @@ export function cuttingListFor(pieces: PatternPiece[]): CuttingListRow[] {
       else if (n === 2) cut = 'Cut 2 (a mirrored pair)'
       else if (n % 2 === 0) cut = `Cut ${n} (${n / 2} mirrored pairs)`
       else cut = `Cut ${n}`
+      const i = interfacingCountOf(p)
+      if (i) cut += ` · interfacing: ${i}${p.cutOnFold ? ' on the fold' : ''}`
       return { name: p.name?.trim() || 'Piece', cut }
     })
 }
@@ -735,6 +742,7 @@ function buildCoverSvg(o: {
   scale: number
   cuttingList: CuttingListRow[]
   fabric: { widthLabel: string; lengthMm: number | null }[]
+  interfacingMm?: number | null
   units: 'mm' | 'cm' | 'in'
   seamAllowanceMm: number | null
   testSquarePage: string | null
@@ -790,6 +798,11 @@ function buildCoverSvg(o: {
   y += 4
   text(x0, y, 3, 'shrinkage, one-way prints or matching stripes.', 'fill="#444"')
   y += 5
+  if (o.interfacingMm != null) {
+    const wide = o.units === 'in' ? '36″' : '90 cm'
+    text(x0, y, 3.4, escapeHtml(`Interfacing, ${wide} wide, single layer: ${formatFabricLength(o.interfacingMm, o.units)}`), 'font-weight="bold"')
+    y += 5
+  }
   text(
     x0,
     y,

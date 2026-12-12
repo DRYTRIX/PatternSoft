@@ -16,6 +16,7 @@ import {
   getPolygonAreaSigned,
 } from './visualEngine'
 import { getSizeStep, getBoundRuleIds, getRuleById, computeRuleDeltaMm } from './gradingRules'
+import { buildFacing } from './facing'
 
 export type ValidationSeverity = 'error' | 'warning'
 
@@ -268,6 +269,7 @@ export function validateForProduction(
 
   issues.push(...checkSleeveCaps(pieces, grading))
   issues.push(...checkSeamLengths(pieces, grading))
+  issues.push(...checkFacings(pieces))
 
   const hasError = issues.some((i) => i.severity === 'error')
   return { valid: !hasError, issues }
@@ -336,6 +338,61 @@ function checkSleeveCaps(pieces: PatternPiece[], grading: GradingTable): Validat
       hint: 'That is a lot to ease in: it will pucker. Lower the cap a little, or gather it on purpose for a puff sleeve. 1–4 cm is usual.',
       pieceId: sleeve?.id,
     })
+  }
+  return out
+}
+
+/** Segments of a facing's outer edge: those before the end that leads to the inner edge. */
+function facingOuterSegments(f: PatternPiece): number {
+  const firstInner = f.points.findIndex((p) => f.edgeLabels?.[p.id] === 'Inner edge')
+  return firstInner > 0 ? firstInner - 1 : 0
+}
+
+/**
+ * A facing must match the edge it faces. When that edge was reshaped after the facing was made
+ * (a lowered neckline, a moved shoulder), say so: the facing has to be made again.
+ */
+function checkFacings(pieces: PatternPiece[]): ValidationIssue[] {
+  const out: ValidationIssue[] = []
+  for (const f of pieces) {
+    const rec = f.facingOf
+    if (!rec) continue
+    const src = pieces.find((p) => p.id === rec.pieceId)
+    const start = src ? src.points.findIndex((p) => p.id === rec.startPointId) : -1
+    const name = f.name?.trim() || 'Facing'
+    if (!src || start < 0) {
+      out.push({
+        code: 'facing_source_gone',
+        severity: 'warning',
+        message: `${name} was made from a piece (or an edge) that is no longer in the pattern`,
+        hint: 'Check it still fits, or delete it and make a new one with Facing… on the piece.',
+        pieceId: f.id,
+      })
+      continue
+    }
+    let fresh: PatternPiece
+    try {
+      fresh = buildFacing(src, { start, count: rec.count }, rec.widthMm).piece
+    } catch {
+      continue
+    }
+    const k = facingOuterSegments(fresh)
+    let off = 0
+    if (k === 0 || facingOuterSegments(f) !== k) off = Infinity
+    else {
+      for (let i = 0; i < k; i++) off = Math.max(off, Math.abs(getSegmentLengthMm(f, i) - getSegmentLengthMm(fresh, i)))
+    }
+    if (off > 2) {
+      out.push({
+        code: 'facing_mismatch',
+        severity: 'warning',
+        message: Number.isFinite(off)
+          ? `${name} no longer matches the ${src.name || 'piece'}: its edge is ${Math.round(off)} mm off`
+          : `${name} no longer matches the ${src.name || 'piece'}`,
+        hint: `The ${src.name || 'piece'} changed after the facing was made. Delete the facing and make it again with Facing…`,
+        pieceId: f.id,
+      })
+    }
   }
   return out
 }

@@ -1,3 +1,4 @@
+import { openingSegment } from '../../services/opening'
 import { useState } from 'react'
 import { useVisualActions } from '../../context/VisualActionsContext'
 import { useSettings } from '../../context/SettingsContext'
@@ -5,12 +6,8 @@ import { PatternPreview } from '../PatternPreview'
 import { TimelinePanel } from './TimelinePanel'
 import { getEffectiveSeamAllowance } from '../../services/visualEngine'
 import { formatLengthForInput } from '../../utils/lengthInput'
-import type { PatternPiece } from '../../types/visual'
+import { cutText } from '../../utils/pieceLabel'
 
-function cutText(p: PatternPiece): string {
-  const n = typeof p.cutCount === 'number' && p.cutCount > 0 ? p.cutCount : 1
-  return `Cut ${n}${p.cutOnFold ? ' on fold' : ''}`
-}
 
 function PieceList() {
   const { actions } = useVisualActions()
@@ -72,7 +69,7 @@ function PieceList() {
               </span>
             </button>
             <div
-              className={`absolute z-10 right-1 top-1/2 -translate-y-1/2 flex items-center ${isHidden ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[details[open]]:opacity-100'}`}
+              className={`absolute z-10 right-1 top-1/2 -translate-y-1/2 flex items-center ${isHidden ? '' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto has-[details[open]]:opacity-100 has-[details[open]]:pointer-events-auto'}`}
               style={{
                 gap: 2,
                 paddingLeft: 16,
@@ -108,6 +105,14 @@ function PieceList() {
                   <button type="button" role="menuitem" className="menu-item" onClick={() => actions?.duplicatePiece(p.id, { mirror: true })}>
                     Mirror copy
                   </button>
+                  <button type="button" role="menuitem" className="menu-item" onClick={() => actions?.requestFacing(p.id)}>
+                    Make a facing…
+                  </button>
+                  {openingSegment(p) != null && (
+                    <button type="button" role="menuitem" className="menu-item" onClick={() => actions?.requestOpening(p.id)}>
+                      Buttons or zip…
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -173,8 +178,8 @@ export function PiecesPanel() {
             type="button"
             className="icon-btn"
             style={{ width: 'auto', padding: '0 8px', gap: 4 }}
-            title="Add a new, empty piece"
-            onClick={() => actions.addPiece()}
+            title="Add a piece: a waistband, binding, pocket… or draw your own"
+            onClick={() => actions.requestAddPiece()}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
               <path d="M6 2v8M2 6h8" />

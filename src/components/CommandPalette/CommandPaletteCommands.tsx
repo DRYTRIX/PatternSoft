@@ -99,6 +99,28 @@ export function CommandPaletteCommands() {
             },
           ]
         : []),
+      ...(isPattern
+        ? [
+            {
+              id: 'add-piece',
+              label: 'Add a piece…',
+              keywords: ['new piece', 'waistband', 'binding', 'bias', 'pocket', 'flounce', 'ruffle', 'sleeve', 'circle skirt'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-add-piece')),
+            },
+            {
+              id: 'make-facing',
+              label: 'Make a facing for this piece…',
+              keywords: ['facing', 'neckline', 'armhole', 'all-in-one', 'finish edge'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-facing')),
+            },
+            {
+              id: 'make-opening',
+              label: 'Buttons or zip on this piece…',
+              keywords: ['opening', 'buttons', 'buttonholes', 'zip', 'zipper', 'closure', 'placket'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-opening')),
+            },
+          ]
+        : []),
       {
         id: 'print',
         label: 'Print at home…',

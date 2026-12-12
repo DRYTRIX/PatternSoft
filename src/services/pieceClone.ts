@@ -40,6 +40,13 @@ export function clonePieceWithNewIds(piece: PatternPiece, overrides?: Partial<Pi
       // it twice in "does it sew together".
       .filter((e) => e.fromPointId && e.toPointId && e.kind !== 'seam')
   }
+  if (cloned.edgeLabels) {
+    cloned.edgeLabels = Object.fromEntries(
+      Object.entries(cloned.edgeLabels)
+        .map(([id, label]) => [idMap.get(id) ?? '', label] as const)
+        .filter(([id]) => id),
+    )
+  }
   cloned.id = createPieceId()
   if (overrides?.name != null) cloned.name = overrides.name
   return cloned

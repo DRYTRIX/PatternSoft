@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { PatternPiece } from '../types/visual'
 import { getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from '../services/visualEngine'
-import { dartWedge, notchPath, pieceLabelPlacement } from '../services/pieceRendering'
+import { dartWedge, notchPath, pieceLabelPlacement, pieceMarkings } from '../services/pieceRendering'
 import { formatPieceLabel } from '../utils/pieceLabel'
 
 export interface PatternPreviewProps {
@@ -77,6 +77,10 @@ export function PatternPreview({ pieces, detailed = true, className, style, labe
                   />
                 )
               })}
+            {detailed &&
+              pieceMarkings(p).lines.map((d, i) => (
+                <path key={`m${i}`} d={d} fill="none" stroke="var(--pattern-boundary-stroke)" strokeWidth={unit * 0.7} strokeDasharray={`${unit * 4} ${unit * 3}`} />
+              ))}
             {detailed &&
               p.notches.map((n) => {
                 const d = notchPath(p, n)

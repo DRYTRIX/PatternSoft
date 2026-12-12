@@ -20,7 +20,13 @@ export interface VisualActions {
   focusPiece: (pieceId: string, options?: FocusPieceOptions) => void
   /** Piece-level operations (all undoable). */
   addPiece: () => void
+  /** Opens "Add a piece": a waistband, binding, pocket… or draw your own. */
+  requestAddPiece: () => void
   duplicatePiece: (pieceId: string, opts?: { mirror?: boolean }) => void
+  /** Opens "Make a facing" for the piece. */
+  requestFacing: (pieceId: string) => void
+  /** Opens "Make an opening" (buttons / zip) for a piece cut on the fold. */
+  requestOpening: (pieceId: string) => void
   /** Asks for confirmation, then removes the piece. */
   requestRemovePiece: (pieceId: string) => void
   /** Replace several pieces at once (one undo step). */
