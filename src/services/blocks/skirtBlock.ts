@@ -114,7 +114,7 @@ function draftPanel(
   return { piece, waistSeamLength: waistLen - dartW }
 }
 
-function draftWaistband(totalWaistSeam: number, o: SkirtOptions): PatternPiece {
+export function draftWaistband(totalWaistSeam: number, o: Pick<SkirtOptions, 'seamMm'>): PatternPiece {
   const overlap = 30
   const len = totalWaistSeam + overlap
   const h = 70 // 35 mm finished band, folded
