@@ -70,7 +70,7 @@ if (tauriVersion !== pkgVersion) mismatches.push(`tauri.conf.json (${tauriVersio
 if (cargoVersion !== pkgVersion) mismatches.push(`Cargo.toml (${cargoVersion})`);
 
 if (mismatches.length > 0) {
-  // eslint-disable-next-line no-console
+   
   console.error(
     `Version mismatch: package.json (${pkgVersion}) vs ${mismatches.join(", ")}\n` +
       "Fix by running: npm run version:sync (and npm install for package-lock.json)"
@@ -78,6 +78,6 @@ if (mismatches.length > 0) {
   process.exit(1);
 }
 
-// eslint-disable-next-line no-console
+ 
 console.log(`Versions OK: ${pkgVersion}`);
 
