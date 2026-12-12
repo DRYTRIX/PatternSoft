@@ -65,4 +65,18 @@ The app only keeps the name of each item and when it was last used, for those 30
 deletes the locally recorded usage, and stops all further pings. The random install ID is kept,
 so turning sharing back on later doesn't count as a new install.
 
+## Checking for new versions
+
+Separately from the census, the desktop app looks for a newer PatternSoft once a day (and when you
+press **Check for updates** under Settings → About). It reads the public release list at
+`https://api.github.com/repos/DRYTRIX/PatternSoft/releases`, the same information anyone sees on the
+releases page. The request carries no install ID, settings or pattern data; like any web request it
+reaches GitHub from your IP address. Nothing is downloaded or installed unless you click
+**Download**, which opens the installer in your browser.
+
+Turn it off under **Settings → About → Check for new versions automatically**. The code is in
+`src/services/updates.ts` and `src-tauri/src/updates.rs`.
+
+## Code
+
 The code is in `src/services/census.ts` (what is sent) and `src-tauri/src/census.rs` (sending it).

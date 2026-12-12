@@ -11,6 +11,7 @@ use tauri_plugin_dialog::FilePath;
 
 mod api_server;
 mod census;
+mod updates;
 mod kv_store;
 mod net;
 
@@ -272,6 +273,8 @@ pub fn run() {
             net::ps_http_request,
             census::ps_census_env,
             census::ps_census_send,
+            updates::ps_fetch_releases,
+            updates::ps_open_url,
             api_server::ps_api_server_start,
             api_server::ps_api_server_stop,
             api_server::ps_api_server_status,

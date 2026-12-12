@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppLayout, isPatternEditorDocument } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
 import { CENSUS_CHECK_INTERVAL_MS, syncCensus } from './services/census'
+import { UPDATE_TIMER_MS, checkForUpdates, openPatternSoftUrl } from './services/updates'
+import { UpdateDialog, UpdateNotice } from './components/UpdateNotice'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -63,6 +65,41 @@ function CensusSync() {
     const t = window.setInterval(() => void syncCensus(opts), CENSUS_CHECK_INTERVAL_MS)
     return () => window.clearInterval(t)
   }, [settings.shareUsageStats, settings.units])
+  return null
+}
+
+/** Looks for a newer PatternSoft at start-up and then once a day (Settings → About). */
+function UpdateSync() {
+  const { settings } = useSettings()
+  useEffect(() => {
+    if (!settings.checkForUpdates) return
+    // A few seconds after start, so the check never competes with opening the app.
+    const first = window.setTimeout(() => void checkForUpdates(), 4000)
+    const t = window.setInterval(() => void checkForUpdates(), UPDATE_TIMER_MS)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(t)
+    }
+  }, [settings.checkForUpdates])
+  return null
+}
+
+/**
+ * In the desktop app a target="_blank" link doesn't reach the user's browser on its own: send
+ * links to PatternSoft's own pages (docs, licence, releases) there.
+ */
+function ExternalLinks() {
+  useEffect(() => {
+    if (!isTauri()) return
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[target="_blank"]') as HTMLAnchorElement | null
+      if (!a?.href.startsWith('https://github.com/DRYTRIX/PatternSoft')) return
+      e.preventDefault()
+      void openPatternSoftUrl(a.href)
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [])
   return null
 }
 
@@ -283,6 +320,10 @@ export default function App() {
       <ThemeSync />
       <HighContrastSync />
       <CensusSync />
+      <UpdateSync />
+      <ExternalLinks />
+      <UpdateNotice />
+      <UpdateDialog />
       <KioskEscape />
       <DropdownDismiss />
       <QuitGuard />

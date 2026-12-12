@@ -1,3 +1,4 @@
+import { UpdateBadge } from '../UpdateNotice'
 import { useAppLayout, isPatternEditorDocument } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
 import { useUndoRedoContext } from '../../context/UndoRedoContext'
@@ -998,6 +999,7 @@ export function CommandBar() {
           </details>
         )}
 
+        <UpdateBadge />
 
         {dirty && !saving && (
           <span

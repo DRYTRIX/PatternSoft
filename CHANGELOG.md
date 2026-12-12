@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **New version notice**: once a day the desktop app looks at PatternSoft's public release page and
+  tells you when a newer version is out, with a small notice and an "Update" button in the top bar.
+  "What's new" shows the notes of every release you missed and downloads the right installer for
+  your computer (Windows installer or portable, Apple silicon or Intel Mac, deb, rpm or AppImage).
+  You can skip a version, check by hand under Settings → About or with "Check for updates" in the
+  command search, or turn automatic checks off. Nothing about you is sent.
+
+### Changed
+
+- **Faster start-up**: the app's start-up script is about a third of its old size (797 kB instead
+  of 2.3 MB). The 3D preview, PDF export, PDF tracing and zip backups now load the first time
+  they are used.
+
+### Fixed
+
+- **Exported file names lost their capital letters and digits**: "Darted dress — Me" was saved as
+  "_arted dress — _e.pdf". File names now keep what you typed, and only characters that aren't
+  allowed in file names are replaced.
+- Delete could act on a previously selected notch instead of the one just selected, and Ctrl+P
+  could use an outdated list of visible pieces.
+
 ## [0.4.1] – 2026-12-12
 
 ### Added
