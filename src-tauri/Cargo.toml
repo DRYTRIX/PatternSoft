@@ -1,6 +1,6 @@
 [package]
 name = "patternsoft"
-version = "0.3.0"
+version = "0.4.0"
 description = "Desktop app for designing and adapting sewing patterns"
 authors = ["Dries Peeters"]
 license = "MIT"
