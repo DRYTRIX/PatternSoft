@@ -19,20 +19,22 @@
  *                        is the net line and a duplicate would be redundant.
  *     "7"  GRAIN_LINE
  *     "4"  NOTCHES
+ *     "8"  INTERNAL LINES — dart legs and inner lines (hip line…)
  *   Layers the spec also defines (turn/curve points, grade reference, mirror,
- *   internal lines, stripe/plaid reference, internal cutouts, drill holes,
+ *   stripe/plaid reference, internal cutouts, drill holes,
  *   annotation text, specialized notch/quality-curve layers 80-87) aren't
- *   populated — PatternSoft doesn't export the corresponding geometry (darts,
- *   internal paths, drill holes) to DXF in either scheme yet.
+ *   populated.
  *
  * Both schemes emit an `$INSUNITS` header (4 = millimeters) so a reader doesn't
  * have to guess the drawing's units — previously absent regardless of scheme.
- * Units: mm (DXF drawing units); variant R12 or R2000.
+ * Units: mm (DXF drawing units); variant R12 or R2000. DXF's y axis points up, the app's
+ * down, so y is negated on the way out: pieces open the right way up, not mirrored.
  */
 import type { PatternPiece, Notch } from '../types/visual'
 import { flattenPoints as flattenPath, pointAtSegmentT } from './geometry/flatten'
 import type { XY } from './geometry/flatten'
 import { getSeamAllowanceOffsetPolyline } from './visualEngine'
+import { dartWedge } from './pieceRendering'
 
 export type DxfLayerScheme = 'named' | 'astm'
 
@@ -41,6 +43,7 @@ const ASTM_LAYERS = {
   sewLine: '14',
   grainLine: '7',
   notch: '4',
+  internal: '8',
 } as const
 
 const NAMED_LAYERS = {
@@ -48,6 +51,7 @@ const NAMED_LAYERS = {
   sewLine: 'SEAM_ALLOW', // named scheme keeps its original meaning: this is the *offset* layer, not the sew line.
   grainLine: 'GRAINLINE',
   notch: 'NOTCH',
+  internal: 'INTERNAL',
 } as const
 
 function polylineEntity(layer: string, pts: XY[], closed: boolean): string {
@@ -61,7 +65,7 @@ function polylineEntity(layer: string, pts: XY[], closed: boolean): string {
     parts.push('0', 'VERTEX')
     parts.push('8', layer)
     parts.push('10', `${round(p.x)}`)
-    parts.push('20', `${round(p.y)}`)
+    parts.push('20', `${round(-p.y)}`)
     parts.push('30', '0')
   }
   parts.push('0', 'SEQEND')
@@ -78,7 +82,7 @@ function lwPolylineEntity(layer: string, pts: XY[], closed: boolean): string {
   parts.push('70', closed ? '1' : '0')
   for (const p of pts) {
     parts.push('10', `${round(p.x)}`)
-    parts.push('20', `${round(p.y)}`)
+    parts.push('20', `${round(-p.y)}`)
   }
   return parts.join('\n') + '\n'
 }
@@ -88,10 +92,10 @@ function lineEntity(layer: string, a: XY, b: XY): string {
   parts.push('0', 'LINE')
   parts.push('8', layer)
   parts.push('10', `${round(a.x)}`)
-  parts.push('20', `${round(a.y)}`)
+  parts.push('20', `${round(-a.y)}`)
   parts.push('30', '0')
   parts.push('11', `${round(b.x)}`)
-  parts.push('21', `${round(b.y)}`)
+  parts.push('21', `${round(-b.y)}`)
   parts.push('31', '0')
   return parts.join('\n') + '\n'
 }
@@ -174,6 +178,14 @@ export function piecesToDxf(
 
     if (includeGrainlines && piece.grainLine) {
       entities.push(lineEntity(layers.grainLine, piece.grainLine.from, piece.grainLine.to))
+    }
+    // Darts (the V of the two legs) and inner lines such as the hip line.
+    for (const dart of piece.darts ?? []) {
+      const w = dartWedge(piece, dart)
+      if (w) entities.push(polyline(layers.internal, [w.leg1, w.dartPoint, w.leg2], false))
+    }
+    for (const path of piece.internalPaths ?? []) {
+      if (path.length >= 2) entities.push(polyline(layers.internal, flattenPath(path, false, curveSegments), false))
     }
     if (includeNotches && (piece.notches?.length ?? 0) > 0) {
       for (const notch of piece.notches) {

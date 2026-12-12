@@ -1,16 +1,46 @@
-import { useEffect, useMemo, useState } from 'react'
+import { sizeText } from '../utils/pieceLabel'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { GradingTable, PatternPiece } from '../types/visual'
-import { buildPrintSvgFromPieces, buildTiledPrintSvgsFromPieces, printPatternFromPieces, printPatternTiledFromPieces } from '../services/printPattern'
-import { DEFAULT_EXPORT_PRINT_OPTIONS } from '../services/exportPrintOptions'
+import { buildTiledPrintSvgsFromPieces, printPatternTiledFromPieces, type PrintPaperSize } from '../services/printPattern'
+import { formatFabricLength } from '../services/layout/cutting'
+import { useSettings } from '../context/SettingsContext'
+import { LengthInput } from '../ui/LengthInput'
 import { DialogShell } from './DialogShell'
 
+const PAPERS: { id: PrintPaperSize; label: string; hint: string }[] = [
+  { id: 'Letter', label: 'Letter', hint: 'Home printer' },
+  { id: 'A4', label: 'A4', hint: 'Home printer' },
+  { id: 'A0', label: 'A0', hint: 'Copy shop' },
+]
+
+function Check({ checked, onChange, children, hint }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; hint?: string }) {
+  return (
+    <label className="flex items-start text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+      <input type="checkbox" className="checkbox-ds mt-0.5" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {children}
+        {hint && (
+          <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
+            {hint}
+          </span>
+        )}
+      </span>
+    </label>
+  )
+}
+
+/**
+ * "Print at home": tiles the full-size pattern over Letter/A4 pages (or one A0 for a copy
+ * shop) with page names, a test square and assembly marks, and shows how the pages fit.
+ */
 export function PrintPreviewDialog({
   open,
   onClose,
   title,
   pieces,
   grading,
-  sizeName,
+  sizeName: initialSizeName,
+  sizes,
   defaultPaperSize,
   defaultScalePercent,
 }: {
@@ -20,289 +50,388 @@ export function PrintPreviewDialog({
   pieces: PatternPiece[]
   grading: GradingTable
   sizeName: string
+  /** All sizes of the pattern; when there are several, the dialog lets you pick one. */
+  sizes?: string[]
   defaultPaperSize: 'A4' | 'A1' | 'A0' | 'Letter'
   defaultScalePercent: number
 }) {
-  const [tiled, setTiled] = useState(true)
-  const [paperSize, setPaperSize] = useState<'A4' | 'A1' | 'A0' | 'Letter'>(defaultPaperSize)
+  const { settings } = useSettings()
+  const units = settings.units
+  const [paperSize, setPaperSize] = useState<PrintPaperSize>(defaultPaperSize)
+  const [sizeName, setSizeName] = useState(initialSizeName)
   const [scalePercent, setScalePercent] = useState<number>(defaultScalePercent)
-  const [marginMm, setMarginMm] = useState<number>(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
-  const [includeSeamAllowance, setIncludeSeamAllowance] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeSeamAllowance)
-  const [includeGrainlines, setIncludeGrainlines] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeGrainlines)
-  const [includeNotches, setIncludeNotches] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
-  const [includePieceLabels, setIncludePieceLabels] = useState<boolean>(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
-  const [includeCutLines, setIncludeCutLines] = useState<boolean>(false)
-  const [includeRegistrationMarks, setIncludeRegistrationMarks] = useState<boolean>(true)
-  const [includeTilePieceLabels, setIncludeTilePieceLabels] = useState<boolean>(true)
-  const [overlapMm, setOverlapMm] = useState<number>(15)
+  const [marginMm, setMarginMm] = useState(10)
+  const [overlapMm, setOverlapMm] = useState(0)
+  const [includeSeamAllowance, setIncludeSeamAllowance] = useState(true)
+  const [includeGrainlines, setIncludeGrainlines] = useState(true)
+  const [includeNotches, setIncludeNotches] = useState(true)
+  const [includePieceLabels, setIncludePieceLabels] = useState(true)
+  const [includeTestSquare, setIncludeTestSquare] = useState(true)
+  const [includeCover, setIncludeCover] = useState(true)
+  const [includeTrimBorder, setIncludeTrimBorder] = useState(true)
+  const [includeCornerMarks, setIncludeCornerMarks] = useState(true)
+  const [includePageNames, setIncludePageNames] = useState(true)
   const [pageIndex, setPageIndex] = useState(0)
+  const [printError, setPrintError] = useState<string | null>(null)
+  const [showPageOptions, setShowPageOptions] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setPaperSize(defaultPaperSize)
+    setSizeName(initialSizeName)
     setScalePercent(defaultScalePercent)
-    setTiled(true)
-    setMarginMm(DEFAULT_EXPORT_PRINT_OPTIONS.marginMm)
-    setIncludeSeamAllowance(DEFAULT_EXPORT_PRINT_OPTIONS.includeSeamAllowance)
-    setIncludeGrainlines(DEFAULT_EXPORT_PRINT_OPTIONS.includeGrainlines)
-    setIncludeNotches(DEFAULT_EXPORT_PRINT_OPTIONS.includeNotches)
-    setIncludePieceLabels(DEFAULT_EXPORT_PRINT_OPTIONS.includePieceLabels)
-    setIncludeCutLines(false)
-    setIncludeRegistrationMarks(true)
-    setIncludeTilePieceLabels(true)
-    setOverlapMm(15)
     setPageIndex(0)
-  }, [defaultPaperSize, defaultScalePercent, open])
+    setPrintError(null)
+  }, [defaultPaperSize, defaultScalePercent, initialSizeName, open])
 
-  const preview = useMemo(() => {
-    if (!tiled) {
-      const svg = buildPrintSvgFromPieces({
-        pieces,
-        grading,
-        sizeName,
-        marginMm,
-        includeSeamAllowance,
-        includeGrainlines,
-        includeNotches,
-        includePieceLabels,
-      })
-      return { kind: 'single' as const, svg }
-    }
-    const res = buildTiledPrintSvgsFromPieces({
+  const options = useMemo(
+    () => ({
       pieces,
       grading,
       sizeName,
       paperSize,
       scalePercent,
       marginMm,
+      overlapMm,
       includeSeamAllowance,
       includeGrainlines,
       includeNotches,
       includePieceLabels,
-      includeCutLines,
-      includeRegistrationMarks,
-      includeTilePieceLabels,
+      includeCutLines: includeTrimBorder,
+      includeRegistrationMarks: includeCornerMarks,
+      includeTilePieceLabels: includePageNames,
+      includeTestSquare,
+      includeCoverPage: includeCover && paperSize !== 'A0' && paperSize !== 'A1',
+      units,
+      title,
+    }),
+    [
+      pieces,
+      grading,
+      sizeName,
+      paperSize,
+      scalePercent,
+      marginMm,
       overlapMm,
-    })
-    return { kind: 'tiled' as const, ...res }
-  }, [
-    grading,
-    includeCutLines,
-    includeGrainlines,
-    includeNotches,
-    includePieceLabels,
-    includeSeamAllowance,
-    includeRegistrationMarks,
-    includeTilePieceLabels,
-    marginMm,
-    overlapMm,
-    paperSize,
-    pieces,
-    scalePercent,
-    sizeName,
-    tiled,
-  ])
+      includeSeamAllowance,
+      includeGrainlines,
+      includeNotches,
+      includePieceLabels,
+      includeTrimBorder,
+      includeCornerMarks,
+      includePageNames,
+      includeTestSquare,
+      includeCover,
+      units,
+      title,
+    ]
+  )
+  const preview = useMemo(() => (open ? buildTiledPrintSvgsFromPieces(options) : null), [open, options])
 
-  if (!open) return null
+  if (!open || !preview) return null
+
+  const totalPages = preview.svgs.length
+  const hasCover = preview.coverSvg != null
+  const printedPages = totalPages + (hasCover ? 1 : 0)
+  // -1 = the cover page.
+  const page = Math.max(hasCover ? -1 : 0, Math.min(pageIndex, totalPages - 1))
+  const pageName = page < 0 ? 'Cover' : (preview.pageNames[page] ?? '')
+  const pageSvg = page < 0 ? preview.coverSvg! : (preview.svgs[page] ?? '')
+  const isCopyShop = paperSize === 'A0' || paperSize === 'A1'
 
   const doPrint = () => {
-    if (tiled) {
-      printPatternTiledFromPieces({
-        title,
-        pieces,
-        grading,
-        sizeName,
-        paperSize,
-        scalePercent,
-        marginMm,
-        includeSeamAllowance,
-        includeGrainlines,
-        includeNotches,
-        includePieceLabels,
-        includeCutLines,
-        includeRegistrationMarks,
-        includeTilePieceLabels,
-        overlapMm,
-      })
-    } else {
-      printPatternFromPieces({
-        title,
-        pieces,
-        grading,
-        sizeName,
-        marginMm,
-        includeSeamAllowance,
-        includeGrainlines,
-        includeNotches,
-        includePieceLabels,
-      })
+    try {
+      setPrintError(null)
+      printPatternTiledFromPieces({ ...options, title })
+    } catch (e) {
+      setPrintError(e instanceof Error ? e.message : 'Could not open the print window.')
     }
   }
 
-  const currentSvg = preview.kind === 'single'
-    ? preview.svg
-    : preview.svgs[Math.max(0, Math.min(pageIndex, preview.svgs.length - 1))] ?? ''
-  const totalPages = preview.kind === 'tiled' ? preview.svgs.length : 1
-
-  const printHeader = (
+  const header = (
     <div className="flex items-center justify-between w-full" style={{ gap: 'var(--space-4)' }}>
       <div>
-        <div className="text-panel-title" style={{ color: 'var(--color-text)' }}>Print preview</div>
-        <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-          {title}
-        </div>
+        <h2 className="text-panel-title" style={{ color: 'var(--color-text)' }}>
+          Print your pattern
+        </h2>
+        <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+          {title} · {sizeText(sizeName)} · {totalPages} {paperSize} {totalPages === 1 ? 'page' : 'pages'}
+          {totalPages > 1 && ` (${preview.rows} rows × ${preview.cols})`}
+          {hasCover && ' + cutting list'}
+        </p>
       </div>
-      <button type="button" className="btn-primary px-3 py-1.5 text-small focus-outline" onClick={doPrint} aria-label="Print">
-        Print…
+      <button type="button" className="btn-primary px-4 py-2 text-small focus-outline" onClick={doPrint}>
+        Print {printedPages} {printedPages === 1 ? 'page' : 'pages'}…
       </button>
     </div>
   )
 
   return (
-    <DialogShell open={open} onClose={onClose} header={printHeader} maxWidth="max-w-5xl" ariaLabel="Print preview">
-      <div className="grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <div className="border-r flex flex-col" style={{ borderColor: 'var(--color-border-subtle)', padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
-            <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-              <input type="checkbox" className="checkbox-ds" checked={tiled} onChange={(e) => { setTiled(e.target.checked); setPageIndex(0) }} aria-label="Tiled (multi-page)" />
-              Tiled (multi-page)
-            </label>
-
-            <div className="grid grid-cols-2" style={{ gap: 'var(--space-2)' }}>
-              <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Paper</span>
-                <select
-                  value={paperSize}
-                  onChange={(e) => { setPaperSize(e.target.value as 'A4' | 'A1' | 'A0' | 'Letter'); setPageIndex(0) }}
-                  className="input-base w-full px-3 py-2 text-small focus-outline"
-                  disabled={!tiled}
-                  aria-label="Paper size"
+    <DialogShell open={open} onClose={onClose} header={header} maxWidth="max-w-6xl" ariaLabel="Print your pattern">
+      <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)]" style={{ gap: 'var(--space-5)' }}>
+        {/* Settings */}
+        <div className="flex flex-col" style={{ gap: 'var(--space-4)' }}>
+          {(sizes?.length ?? 0) > 1 && (
+            <section>
+              <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>Size</h3>
+              <div className="flex flex-wrap" style={{ gap: 6 }} role="radiogroup" aria-label="Size to print">
+                {sizes!.map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    role="radio"
+                    aria-checked={sz === sizeName}
+                    className="toggle-chip"
+                    aria-pressed={sz === sizeName}
+                    onClick={() => {
+                      setSizeName(sz)
+                      setPageIndex(0)
+                    }}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          <section>
+            <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>Paper</h3>
+            <div className="grid grid-cols-3" style={{ gap: 'var(--space-2)' }} role="radiogroup" aria-label="Paper size">
+              {PAPERS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={paperSize === p.id}
+                  onClick={() => {
+                    setPaperSize(p.id)
+                    setPageIndex(0)
+                  }}
+                  className="text-left focus-outline"
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: 'var(--input-radius)',
+                    border: `1px solid ${paperSize === p.id ? 'var(--color-accent)' : 'var(--color-border)'}`,
+                    background: paperSize === p.id ? 'var(--color-accent-subtle)' : 'transparent',
+                  }}
                 >
-                  <option value="A4">A4</option>
-                  <option value="A1">A1</option>
-                  <option value="A0">A0</option>
-                  <option value="Letter">Letter</option>
-                </select>
-              </label>
-              <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Scale</span>
-                <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
+                  <span className="block text-small font-medium">{p.label}</span>
+                  <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                    {p.hint}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
+            <h3 className="section-label">On the pattern</h3>
+            <Check checked={includeSeamAllowance} onChange={setIncludeSeamAllowance} hint="Cut on the solid line, sew on the dashed line.">
+              Seam allowance
+            </Check>
+            <Check checked={includePieceLabels} onChange={setIncludePieceLabels}>
+              Piece names, size and cut count
+            </Check>
+            <Check checked={includeNotches} onChange={setIncludeNotches}>
+              Notches
+            </Check>
+            <Check checked={includeGrainlines} onChange={setIncludeGrainlines}>
+              Grainlines
+            </Check>
+            <Check
+              checked={includeTestSquare}
+              onChange={setIncludeTestSquare}
+              hint={
+                includeTestSquare && preview.testSquarePage
+                  ? `On page ${preview.testSquarePage}.`
+                  : includeTestSquare
+                    ? 'No free space found on any page.'
+                    : undefined
+              }
+            >
+              Test square
+            </Check>
+          </section>
+
+          <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
+            <h3 className="section-label">Extra page</h3>
+            {isCopyShop ? (
+              <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                Fabric needed: {preview.fabric.map((f) => (f.lengthMm == null ? `${f.widthLabel} wide: too narrow` : `${formatFabricLength(f.lengthMm, units)} of ${f.widthLabel} wide`)).join(' · ')}
+              </p>
+            ) : (
+              <Check
+                checked={includeCover}
+                onChange={setIncludeCover}
+                hint={`Fabric needed: ${preview.fabric.map((f) => (f.lengthMm == null ? `${f.widthLabel} wide: too narrow` : `${formatFabricLength(f.lengthMm, units)} of ${f.widthLabel} wide`)).join(' · ')}`}
+              >
+                Cutting list &amp; fabric needed
+              </Check>
+            )}
+          </section>
+
+          <section className="text-small">
+            <button
+              type="button"
+              className="flex items-center focus-outline"
+              style={{ gap: 6, color: 'var(--color-text-muted)' }}
+              aria-expanded={showPageOptions}
+              aria-controls="print-page-options"
+              onClick={() => setShowPageOptions((v) => !v)}
+            >
+              <span aria-hidden style={{ display: 'inline-block', transform: showPageOptions ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }}>
+                ›
+              </span>
+              Page options
+            </button>
+            <div id="print-page-options" hidden={!showPageOptions} className="flex flex-col" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
+              <label className="flex items-center justify-between" style={{ gap: 'var(--space-2)' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Scale</span>
+                <span className="flex items-center" style={{ gap: 6 }}>
                   <input
                     type="number"
                     min={10}
                     max={500}
                     value={scalePercent}
-                    onChange={(e) => { setScalePercent(Number(e.target.value) || 100); setPageIndex(0) }}
-                    className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
-                    disabled={!tiled}
+                    onChange={(e) => {
+                      setScalePercent(Number(e.target.value) || 100)
+                      setPageIndex(0)
+                    }}
+                    className="input-base text-small font-mono"
+                    style={{ width: 72, padding: '4px 8px' }}
                     aria-label="Scale percent"
                   />
-                  <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>%</span>
-                </div>
+                  %
+                </span>
               </label>
+              <label className="flex items-center justify-between" style={{ gap: 'var(--space-2)' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Printer margin</span>
+                <LengthInput valueMm={marginMm} units={units} ariaLabel="Printer margin" onCommit={(v) => setMarginMm(Math.min(30, v))} />
+              </label>
+              <label className="flex items-center justify-between" style={{ gap: 'var(--space-2)' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Overlap pages by</span>
+                <LengthInput valueMm={overlapMm} units={units} ariaLabel="Page overlap" onCommit={(v) => setOverlapMm(Math.min(40, v))} />
+              </label>
+              <Check checked={includeTrimBorder} onChange={setIncludeTrimBorder}>
+                Trim line around each page
+              </Check>
+              <Check checked={includeCornerMarks} onChange={setIncludeCornerMarks}>
+                Corner marks
+              </Check>
+              <Check checked={includePageNames} onChange={setIncludePageNames}>
+                Page names and neighbours
+              </Check>
             </div>
+          </section>
 
-            <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Margin</span>
-              <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
-                <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={marginMm}
-                  onChange={(e) => { setMarginMm(Math.max(0, Number(e.target.value) || 0)); setPageIndex(0) }}
-                  className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
-                  aria-label="Margin mm"
-                />
-                <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>mm</span>
-              </div>
-            </label>
-
-            <div className="flex flex-col border-t" style={{ gap: 'var(--space-2)', paddingTop: 'var(--space-2)', borderColor: 'var(--color-border-subtle)' }}>
-              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} aria-label="Seam allowance" />
-                Seam allowance
-              </label>
-              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} aria-label="Grainlines" />
-                Grainlines
-              </label>
-              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} aria-label="Notches" />
-                Notches
-              </label>
-              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} aria-label="Piece labels" />
-                Piece labels
-              </label>
-              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includeCutLines} onChange={(e) => setIncludeCutLines(e.target.checked)} disabled={!tiled} aria-label="Cut/trim lines" />
-                Cut/trim lines
-              </label>
-              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includeRegistrationMarks} onChange={(e) => setIncludeRegistrationMarks(e.target.checked)} disabled={!tiled} aria-label="Registration marks" />
-                Registration marks
-              </label>
-              <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includeTilePieceLabels} onChange={(e) => setIncludeTilePieceLabels(e.target.checked)} disabled={!tiled} aria-label="Tile and piece labels" />
-                Tile &amp; piece labels
-              </label>
-              {tiled && (
-                <label className="block text-small">
-                  <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Overlap (mm)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    value={overlapMm}
-                    onChange={(e) => setOverlapMm(Math.max(0, Math.min(30, Number(e.target.value) || 0)))}
-                    className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
-                    aria-label="Overlap mm"
-                  />
-                </label>
+          <section
+            className="text-small"
+            style={{
+              padding: 'var(--space-3)',
+              borderRadius: 'var(--input-radius)',
+              background: 'var(--color-accent-subtle)',
+              lineHeight: 1.5,
+            }}
+          >
+            <h3 className="font-medium" style={{ marginBottom: 'var(--space-1)' }}>
+              Before you print
+            </h3>
+            <ol className="list-decimal" style={{ paddingLeft: 18, color: 'var(--color-text)' }}>
+              <li>
+                In the print window choose <strong>Actual size</strong> or <strong>100%</strong> — not “Fit to page”.
+              </li>
+              {includeTestSquare && preview.testSquarePage && !isCopyShop && (
+                <li>
+                  Print page <strong>{preview.testSquarePage}</strong> first and measure the test square.
+                </li>
               )}
-            </div>
+              {totalPages > 1 && (
+                <li>
+                  {overlapMm > 0
+                    ? 'Trim each page on its left and top line, then lay it over its neighbour so the line meets the dashed one.'
+                    : 'Trim each page on its left and top line, then butt it against its neighbour and tape.'}{' '}
+                  Pages are named like a spreadsheet: A1, A2… across, B1, B2… on the next row.
+                </li>
+              )}
+            </ol>
+          </section>
+          {printError && (
+            <p className="text-small" role="alert" style={{ color: 'var(--color-error)' }}>
+              {printError}
+            </p>
+          )}
+        </div>
 
-            {preview.kind === 'tiled' && (
-              <div style={{ paddingTop: 'var(--space-2)', borderTop: '1px solid var(--color-border-subtle)' }}>
-                <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                  Pages: {totalPages} ({preview.rows}×{preview.cols})
-                </div>
-                <div className="flex items-center" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+        {/* Preview */}
+        <div className="grid min-w-0" style={{ gap: 'var(--space-4)', gridTemplateColumns: printedPages > 1 ? 'minmax(0,1fr) 260px' : 'minmax(0,1fr)' }}>
+          <div className="flex flex-col min-w-0" style={{ gap: 'var(--space-2)' }}>
+            <p className="section-label">{totalPages > 1 ? 'How the pages fit together — click a page' : 'Preview'}</p>
+            <div
+              className="paper-grid print-overview"
+              style={{
+                aspectRatio: totalPages > 1 ? `${preview.cols * preview.paper.w} / ${preview.rows * preview.paper.h}` : `${preview.paper.w} / ${preview.paper.h}`,
+                maxHeight: 'min(62vh, 560px)',
+                width: '100%',
+                margin: '0 auto',
+                padding: 'var(--space-3)',
+                borderRadius: 'var(--input-radius)',
+                border: '1px solid var(--color-border-subtle)',
+                cursor: totalPages > 1 ? 'pointer' : 'default',
+              }}
+              data-selected-page={page}
+              onClick={(e) => {
+                const g = (e.target as Element).closest('[data-page]')
+                if (g) setPageIndex(Number(g.getAttribute('data-page')))
+              }}
+              dangerouslySetInnerHTML={{
+                __html: totalPages > 1 ? preview.overviewSvg : preview.svgs[0].replace(/^<\?xml[^>]*>\s*/, '').replace('<svg ', '<svg style="width:100%;height:100%;display:block" '),
+              }}
+            />
+            <style>{`.print-overview [data-page="${page}"] rect { fill-opacity: 0.14; }`}</style>
+          </div>
+          {printedPages > 1 && (
+            <div className="flex flex-col min-w-0" style={{ gap: 'var(--space-2)' }}>
+              <div className="flex items-center justify-between">
+                <p className="section-label">{page < 0 ? 'Cover page' : `Page ${pageName}`}</p>
+                <div className="flex items-center" style={{ gap: 4 }}>
                   <button
                     type="button"
-                    className="btn-secondary px-2 py-1 text-small focus-outline"
-                    disabled={pageIndex <= 0}
-                    onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
+                    className="icon-btn"
+                    disabled={page <= (hasCover ? -1 : 0)}
+                    onClick={() => setPageIndex(page - 1)}
                     aria-label="Previous page"
                   >
-                    Prev
+                    ‹
                   </button>
-                  <div className="text-small font-mono">
-                    {Math.min(totalPages, pageIndex + 1)}/{totalPages}
-                  </div>
+                  <span className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                    {page + 1 + (hasCover ? 1 : 0)}/{printedPages}
+                  </span>
                   <button
                     type="button"
-                    className="btn-secondary px-2 py-1 text-small focus-outline"
-                    disabled={pageIndex >= totalPages - 1}
-                    onClick={() => setPageIndex((i) => Math.min(totalPages - 1, i + 1))}
+                    className="icon-btn"
+                    disabled={page >= totalPages - 1}
+                    onClick={() => setPageIndex(page + 1)}
                     aria-label="Next page"
                   >
-                    Next
+                    ›
                   </button>
                 </div>
               </div>
-            )}
-          </div>
-
-          <div className="p-4 min-w-0">
-            <div
-              className="panel-chrome p-3 overflow-auto max-h-[70vh]"
-              style={{ background: 'var(--color-surface)' }}
-              dangerouslySetInnerHTML={{ __html: currentSvg }}
-            />
-          </div>
+              <div
+                style={{
+                  background: '#fff',
+                  boxShadow: 'var(--shadow-md)',
+                  aspectRatio: `${preview.paper.w} / ${preview.paper.h}`,
+                  border: '1px solid var(--color-border-subtle)',
+                }}
+                dangerouslySetInnerHTML={{
+                  __html: pageSvg.replace(/^<\?xml[^>]*>\s*/, '').replace('<svg ', '<svg style="width:100%;height:100%;display:block" '),
+                }}
+              />
+            </div>
+          )}
         </div>
+      </div>
     </DialogShell>
   )
 }
-

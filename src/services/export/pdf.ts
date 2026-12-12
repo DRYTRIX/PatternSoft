@@ -1,9 +1,25 @@
+import { computeTileGrid, findFreeSpotOnFirstPage, tilesWithContent } from '../printTiling'
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib'
 import svgpath from 'svgpath'
 import type { GradingTable, PatternPiece } from '../../types/visual'
-import { formatPieceLabel } from '../../utils/pieceLabel'
-import { applyGradingToPiece, getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from '../visualEngine'
-import { expandBoundsForSeamAllowance, notchLine, notchPath, dartWedge } from '../pieceRendering'
+import { formatPieceLabel, sizeText } from '../../utils/pieceLabel'
+import { applyGradingToPiece, flattenPoints, getBoundsForPieces, getSeamAllowanceOffsetPolyline, pieceToPathD, pieceToSeamAllowancePathD } from '../visualEngine'
+import { expandBoundsForSeamAllowance, notchLine, notchPath, dartWedge, grainlinePathD, pieceLabelSpot, pieceMarkings } from '../pieceRendering'
+import { cuttingListFor } from '../printPattern'
+import { commonFabricWidths, estimateFabricLengthMm, formatFabricLength } from '../layout/cutting'
+
+/** Text the PDF's standard (WinAnsi) font can draw: spell out fractions, inch marks and dashes. */
+export function pdfSafeText(s: string): string {
+  const fr: Record<string, string> = { '⅛': '1/8', '¼': '1/4', '⅜': '3/8', '½': '1/2', '⅝': '5/8', '¾': '3/4', '⅞': '7/8' }
+  return s
+    .replace(/(\d)([⅛¼⅜½⅝¾⅞])/g, (_, d, f) => `${d} ${fr[f]}`)
+    .replace(/[⅛¼⅜½⅝¾⅞]/g, (f) => fr[f])
+    .replace(/″/g, ' in')
+    .replace(/[–—]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '')
+}
 
 const MM_TO_PT = 72 / 25.4
 
@@ -63,6 +79,10 @@ export async function exportPdfFromPieces(opts: {
   includeTestSquare?: boolean
   /** Side length of test square in mm. Default 100 (10 cm). */
   testSquareSizeMm?: number
+  /** Cover page with the cutting list and fabric needed. Default: on for tiled exports. */
+  includeCuttingList?: boolean
+  /** Display units for the cover page (fabric in m or yd). */
+  units?: 'mm' | 'cm' | 'in'
 }): Promise<Uint8Array> {
   const margin = opts.marginMm ?? 10
   const includeSeamAllowance = opts.includeSeamAllowance ?? true
@@ -97,6 +117,13 @@ export async function exportPdfFromPieces(opts: {
   let rows = 1
   let tileWmm = totalW
   let tileHmm = totalH
+  let testSquareSpot: { x: number; y: number } | null = null
+  /** Row-major: whether each grid page is printed (blank pages are left out). Null = print all. */
+  let tileUsed: boolean[] | null = null
+  // A cover page prints at the same scale, so the test square goes there: it's the first sheet
+  // out of the printer, and the scale is checked before printing the rest.
+  const includeCuttingListEarly = (opts.includeCuttingList ?? tiled) && !opts.sheetWidthMm
+  const squareOnCover = includeTestSquare && tiled && includeCuttingListEarly
   let scaleX = scale
   let scaleY = scale
   if (singleSheetPaper) {
@@ -117,13 +144,43 @@ export async function exportPdfFromPieces(opts: {
       tileHmm = paper.h / scaleY
       rows = Math.max(1, Math.ceil(baseH / tileHmm))
     } else {
-      const totalTiledW = baseW * scale + margin * 2
-      const totalTiledH = baseH * scale + margin * 2
-      cols = Math.max(1, Math.ceil(totalTiledW / paper.w))
-      rows = Math.max(1, Math.ceil(totalTiledH / paper.h))
-      tileWmm = paper.w
-      tileHmm = paper.h
+      // Shared home-print tiling: each page prints its area inside the margin, and
+      // neighbouring pages really share `overlapMm` of pattern (see printTiling.ts).
+      const grid = computeTileGrid({
+        contentWmm: baseW * scale,
+        contentHmm: baseH * scale,
+        paper,
+        marginMm: margin,
+        overlapMm,
+      })
+      cols = grid.cols
+      rows = grid.rows
+      tileWmm = grid.stepX
+      tileHmm = grid.stepY
+      const toContent = (pt: { x: number; y: number }) => ({
+        x: (pt.x - bounds.minX) * scale,
+        y: (pt.y - bounds.minY) * scale,
+      })
+      const obstacles = pieces.map((p) => {
+        const sa = includeSeamAllowance && p.closed ? getSeamAllowanceOffsetPolyline(p) : null
+        return (sa && sa.pts.length >= 3 ? sa.pts : flattenPoints(p.points, p.closed)).map(toContent)
+      })
+      if (includeTestSquare && !squareOnCover) {
+        // Put the test square where it doesn't cover a piece (page-1 coordinates inside the margin).
+        testSquareSpot = findFreeSpotOnFirstPage({ grid, obstacles, boxW: testSquareSizeMm, boxH: testSquareSizeMm + 8 })
+      }
+      tileUsed = tilesWithContent(grid, obstacles)
+      // Page 1 always prints when it carries the test square.
+      if (includeTestSquare && !squareOnCover) tileUsed[0] = true
     }
+  }
+
+  const printedTotal = tileUsed ? tileUsed.filter(Boolean).length : rows * cols
+  const printedNumber = (r: number, c: number) => {
+    if (!tileUsed) return r * cols + c + 1
+    let k = 0
+    for (let i = 0; i <= r * cols + c; i++) if (tileUsed[i]) k++
+    return k
   }
 
   const pdf = await PDFDocument.create()
@@ -131,20 +188,60 @@ export async function exportPdfFromPieces(opts: {
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const notes = (opts.notes ?? '').trim()
   const techPack = opts.techPack
-  const hasCover = notes || (techPack && ((techPack.materials ?? '').trim() || (techPack.cutList ?? '').trim()))
+  const includeCuttingList = includeCuttingListEarly
+  const hasCover = includeCuttingList || notes || (techPack && ((techPack.materials ?? '').trim() || (techPack.cutList ?? '').trim()))
 
   if (hasCover) {
-    const coverPage = pdf.addPage([mmToPt(210), mmToPt(297)])
-    let y = 277
-    coverPage.drawText(opts.title || 'Pattern', { x: mmToPt(20), y: mmToPt(y), font, size: 16, color: rgb(0.1, 0.1, 0.1) })
-    y -= 10
+    const coverPaper = tiled && paper ? paper : { w: 210, h: 297 }
+    const coverPage = pdf.addPage([mmToPt(coverPaper.w), mmToPt(coverPaper.h)])
+    const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+    let y = coverPaper.h - 20
+    coverPage.drawText(pdfSafeText(opts.title || 'Pattern'), { x: mmToPt(20), y: mmToPt(y), font: bold, size: 18, color: rgb(0.1, 0.1, 0.1) })
+    y -= 12
+    if (includeCuttingList) {
+      const units = opts.units ?? 'cm'
+      const rows = cuttingListFor(opts.pieces)
+      coverPage.drawText('Cutting list', { x: mmToPt(20), y: mmToPt(y), font: bold, size: 12, color: rgb(0.1, 0.1, 0.1) })
+      y -= 7
+      for (const r of rows.slice(0, 20)) {
+        coverPage.drawRectangle({ x: mmToPt(20), y: mmToPt(y - 0.5), width: mmToPt(3.5), height: mmToPt(3.5), borderColor: rgb(0, 0, 0), borderWidth: 0.6 })
+        coverPage.drawText(pdfSafeText(r.name), { x: mmToPt(26), y: mmToPt(y), font: bold, size: 10 })
+        coverPage.drawText(pdfSafeText(r.cut), { x: mmToPt(95), y: mmToPt(y), font, size: 10 })
+        y -= 6
+      }
+      coverPage.drawText('Mirrored pairs: fold the fabric right sides together and cut through both layers.', { x: mmToPt(20), y: mmToPt(y), font, size: 8.5, color: rgb(0.3, 0.3, 0.3) })
+      y -= 10
+      coverPage.drawText('Fabric needed', { x: mmToPt(20), y: mmToPt(y), font: bold, size: 12, color: rgb(0.1, 0.1, 0.1) })
+      y -= 7
+      commonFabricWidths(units).forEach((w, i) => {
+        const len = estimateFabricLengthMm(opts.pieces, w.mm, { folded: true })
+        const text = `${w.label} wide: ${len == null ? 'too narrow' : formatFabricLength(len, units)}`
+        coverPage.drawText(pdfSafeText(text), { x: mmToPt(20 + i * 60), y: mmToPt(y), font: bold, size: 11 })
+      })
+      y -= 6
+      coverPage.drawText('Fabric folded selvedge to selvedge, every piece on the grain. Buy a little extra for shrinkage or one-way prints.', {
+        x: mmToPt(20),
+        y: mmToPt(y),
+        font,
+        size: 8.5,
+        color: rgb(0.3, 0.3, 0.3),
+      })
+      y -= 6
+      const sa = opts.pieces.map((p) => p.seamAllowance?.defaultMm ?? p.seamAllowanceMm ?? 0).find((v) => v > 0)
+      const saText =
+        includeSeamAllowance && sa
+          ? `Seam allowance (${units === 'in' ? `${+(sa / 25.4).toFixed(2)} in` : `${+(sa / 10).toFixed(1)} cm`}) is included: cut on the solid line, sew on the dashed line.`
+          : 'Seam allowance is NOT included: add it around each piece when you cut.'
+      coverPage.drawText(pdfSafeText(saText), { x: mmToPt(20), y: mmToPt(y), font, size: 10 })
+      y -= 12
+    }
     if (notes) {
       coverPage.drawText('Instructions / Notes', { x: mmToPt(20), y: mmToPt(y), font, size: 11, color: rgb(0.15, 0.15, 0.15) })
       y -= 6
       const noteLines = notes.split(/\r?\n/).slice(0, 25)
       for (const line of noteLines) {
         if (y < 40) break
-        coverPage.drawText(line.slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
+        coverPage.drawText(pdfSafeText(line).slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
         y -= 5
       }
       y -= 4
@@ -155,7 +252,7 @@ export async function exportPdfFromPieces(opts: {
       const matLines = techPack.materials.trim().split(/\r?\n/).slice(0, 15)
       for (const line of matLines) {
         if (y < 40) break
-        coverPage.drawText(line.slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
+        coverPage.drawText(pdfSafeText(line).slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
         y -= 5
       }
       y -= 4
@@ -166,8 +263,91 @@ export async function exportPdfFromPieces(opts: {
       const cutLines = techPack.cutList.trim().split(/\r?\n/).slice(0, 15)
       for (const line of cutLines) {
         if (y < 40) break
-        coverPage.drawText(line.slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
+        coverPage.drawText(pdfSafeText(line).slice(0, 120), { x: mmToPt(20), y: mmToPt(y), font, size: 10, color: rgb(0.2, 0.2, 0.2) })
         y -= 5
+      }
+    }
+    if (tiled && paper && (squareOnCover || rows * cols > 1)) {
+      // Left: the test square (printed at the same scale as the pattern pages).
+      // Right: a map of the pages, so they are easy to put together.
+      const units = opts.units ?? 'cm'
+      y -= 4
+      coverPage.drawText(squareOnCover ? 'Print this page first' : 'Putting the pages together', { x: mmToPt(20), y: mmToPt(y), font: bold, size: 12, color: rgb(0.1, 0.1, 0.1) })
+      y -= 6
+      const top = y
+      let mapLeft = 20
+      if (squareOnCover) {
+        const sq = Math.min(testSquareSizeMm, Math.max(20, top - 30))
+        const sqLabel = units === 'in' ? `${(sq / 25.4).toFixed(2).replace(/\.?0+$/, '')} in` : `${+(sq / 10).toFixed(1)} cm`
+        coverPage.drawRectangle({ x: mmToPt(20), y: mmToPt(top - sq), width: mmToPt(sq), height: mmToPt(sq), borderColor: rgb(0, 0, 0), borderWidth: mmToPt(0.5) })
+        const cap = pdfSafeText(`${sqLabel} x ${sqLabel}`)
+        coverPage.drawText(cap, { x: mmToPt(20 + sq / 2) - bold.widthOfTextAtSize(cap, 11) / 2, y: mmToPt(top - sq / 2), font: bold, size: 11 })
+        const lines = [
+          'Measure this square with a ruler.',
+          `It must be exactly ${sqLabel} on each side.`,
+          'Wrong size? In the print dialog choose',
+          '"Actual size" or 100% (not "Fit to page"),',
+          'then print again. Right size? Print the rest.',
+        ]
+        lines.forEach((t, k) => coverPage.drawText(pdfSafeText(t), { x: mmToPt(20), y: mmToPt(top - sq - 6 - k * 4.5), font, size: 9, color: rgb(0.25, 0.25, 0.25) }))
+        mapLeft = 20 + Math.max(sq, 75) + 10
+      }
+      if (rows * cols > 1) {
+        const mapW = coverPaper.w - 20 - mapLeft
+        const mapHmax = Math.max(30, top - 25)
+        const cellW0 = tileWmm
+        const cellH0 = tileHmm
+        const k = Math.min(mapW / (cols * cellW0), mapHmax / (rows * cellH0))
+        const cw = cellW0 * k
+        const ch = cellH0 * k
+        // Piece outlines.
+        for (const piece of pieces) {
+          if (!piece.points?.length) continue
+          const d = svgpath(pieceToPathD(piece))
+            .translate(-bounds.minX, -bounds.minY)
+            .scale(scaleX * k, scaleY * k)
+            .translate(mapLeft, coverPaper.h - top)
+            .toString()
+          // pdf-lib draws SVG paths y-down from (x, y): anchor at the top of the page.
+          coverPage.drawSvgPath(d, { x: 0, y: mmToPt(coverPaper.h), scale: MM_TO_PT, borderColor: rgb(0.45, 0.45, 0.45), borderWidth: 0.25 })
+        }
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const used = !tileUsed || tileUsed[r * cols + c]
+            const x = mapLeft + c * cw
+            const yTop = top - r * ch
+            coverPage.drawRectangle({
+              x: mmToPt(x),
+              y: mmToPt(yTop - ch),
+              width: mmToPt(cw),
+              height: mmToPt(ch),
+              borderColor: used ? rgb(0.05, 0.61, 0.56) : rgb(0.7, 0.7, 0.7),
+              borderWidth: used ? 0.8 : 0.4,
+              borderDashArray: used ? undefined : [2, 2],
+              color: used ? undefined : rgb(0.93, 0.93, 0.93),
+              opacity: used ? 0 : 0.6,
+              borderOpacity: 1,
+            })
+            if (used) {
+              const label = String(printedNumber(r, c))
+              const fs = Math.max(6, Math.min(14, ch * 0.9))
+              coverPage.drawText(label, {
+                x: mmToPt(x + cw / 2) - bold.widthOfTextAtSize(label, fs) / 2,
+                y: mmToPt(yTop - ch / 2) - fs * 0.35,
+                font: bold,
+                size: fs,
+                color: rgb(0.05, 0.61, 0.56),
+                opacity: 0.8,
+              })
+            }
+          }
+        }
+        const skipped = tileUsed ? tileUsed.filter((u) => !u).length : 0
+        const notes = ['Tape the pages edge to edge in this order,', 'matching the corner marks.']
+        if (skipped) notes.push(`${skipped} blank page${skipped === 1 ? ' is' : 's are'} left out (grey).`)
+        notes.forEach((t, n) =>
+          coverPage.drawText(pdfSafeText(t), { x: mmToPt(mapLeft), y: mmToPt(top - rows * ch - 6 - n * 4.2), font, size: 8.5, color: rgb(0.3, 0.3, 0.3) })
+        )
       }
     }
   }
@@ -177,63 +357,77 @@ export async function exportPdfFromPieces(opts: {
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
+      if (tileUsed && !tileUsed[r * cols + c]) continue
       const pageWmm = tiled && paper ? paper.w : totalW
       const pageHmm = tiled && paper ? paper.h : totalH
       const page = pdf.addPage([mmToPt(pageWmm), mmToPt(pageHmm)])
 
       const tileX = c * tileWmm
       const tileY = r * tileHmm
-      const overlap = tiled ? overlapMm : 0
+      // Only the layout-sheet mode still offsets by the overlap; the grid mode above already
+      // builds the overlap into each page's step.
+      const overlap = tiled && layoutSheetWidthMm != null && layoutSheetWidthMm > 0 ? overlapMm : 0
 
       const transformPathMm = (d: string): string => {
         return svgpath(d)
           .translate(-bounds.minX, -bounds.minY)
           .scale(scaleX, scaleY)
           .translate(margin + overlap - tileX, margin + overlap - tileY)
-          .scale(1, -1)
-          .translate(0, pageHmm)
           .toString()
       }
 
       for (const piece of pieces) {
         if (!piece.points?.length) continue
-        if (drawSeamLines) {
-          const d = transformPathMm(pieceToPathD(piece))
-          page.drawSvgPath(d, {
+        // Home-printing convention (same as Print): cut on the bold solid line, sew on the
+        // thin dashed one. Without a cutting line the stitching line is drawn solid.
+        const saD0 = drawCutLines ? pieceToSeamAllowancePathD(piece) : ''
+        if (saD0) {
+          page.drawSvgPath(transformPathMm(saD0), {
             x: 0,
-            y: 0,
+            y: mmToPt(pageHmm),
             scale: MM_TO_PT,
             borderColor: rgb(0, 0, 0),
             borderWidth: mmToPt(strokeMm),
           })
         }
-        if (drawCutLines) {
-          const saD0 = pieceToSeamAllowancePathD(piece)
-          if (saD0) {
-            const saD = transformPathMm(saD0)
-            page.drawSvgPath(saD, {
-              x: 0,
-              y: 0,
-              scale: MM_TO_PT,
-              borderColor: rgb(0.86, 0.15, 0.15),
-              borderWidth: mmToPt(seamStrokeMm),
-              borderDashArray: [mmToPt(2.4), mmToPt(1.6)],
-            })
-          }
+        if (drawSeamLines) {
+          page.drawSvgPath(transformPathMm(pieceToPathD(piece)), {
+            x: 0,
+            y: mmToPt(pageHmm),
+            scale: MM_TO_PT,
+            borderColor: rgb(0, 0, 0),
+            borderWidth: mmToPt(saD0 ? seamStrokeMm * 0.75 : strokeMm),
+            borderDashArray: saD0 ? [mmToPt(4), mmToPt(2)] : undefined,
+          })
+        }
+        const marks = pieceMarkings(piece)
+        for (const line of marks.lines) {
+          page.drawSvgPath(transformPathMm(line), {
+            x: 0,
+            y: mmToPt(pageHmm),
+            scale: MM_TO_PT,
+            borderColor: rgb(0.33, 0.33, 0.33),
+            borderWidth: mmToPt(0.3),
+            borderDashArray: [mmToPt(1.5), mmToPt(1.5)],
+          })
+        }
+        for (const n of marks.notes) {
+          const xDown = (n.x - bounds.minX) * scaleX + (margin + overlap - tileX)
+          const yDown = (n.y - bounds.minY) * scaleY + (margin + overlap - tileY)
+          page.drawText(pdfSafeText(n.text), { x: mmToPt(xDown), y: mmToPt(pageHmm - yDown), font, size: 7, color: rgb(0.2, 0.2, 0.2) })
         }
 
         if (includeGrainlines && piece.grainLine) {
-          const gl = piece.grainLine
-          const glD0 = `M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}`
-          const glD = transformPathMm(glD0)
-          page.drawSvgPath(glD, {
-            x: 0,
-            y: 0,
-            scale: MM_TO_PT,
-            borderColor: rgb(0.05, 0.65, 0.64),
-            borderWidth: mmToPt(0.5),
-            borderDashArray: [mmToPt(2), mmToPt(1.5)],
-          })
+          const glD0 = grainlinePathD(piece.grainLine, 4 / scaleX)
+          if (glD0) {
+            page.drawSvgPath(transformPathMm(glD0), {
+              x: 0,
+              y: mmToPt(pageHmm),
+              scale: MM_TO_PT,
+              borderColor: rgb(0, 0, 0),
+              borderWidth: mmToPt(0.4),
+            })
+          }
         }
 
         if (includeNotches && (piece.notches?.length ?? 0) > 0) {
@@ -247,7 +441,7 @@ export async function exportPdfFromPieces(opts: {
             const notchD = transformPathMm(pathStr)
             page.drawSvgPath(notchD, {
               x: 0,
-              y: 0,
+              y: mmToPt(pageHmm),
               scale: MM_TO_PT,
               borderColor: rgb(0, 0, 0),
               borderWidth: mmToPt(0.5),
@@ -259,10 +453,10 @@ export async function exportPdfFromPieces(opts: {
           for (const dart of piece.darts) {
             const w = dartWedge(piece, dart)
             if (!w) continue
-            const dartD = transformPathMm(`M ${w.apex.x} ${w.apex.y} L ${w.leg1.x} ${w.leg1.y} L ${w.dartPoint.x} ${w.dartPoint.y} L ${w.leg2.x} ${w.leg2.y} Z`)
+            const dartD = transformPathMm(`M ${w.leg1.x} ${w.leg1.y} L ${w.dartPoint.x} ${w.dartPoint.y} L ${w.leg2.x} ${w.leg2.y}`)
             page.drawSvgPath(dartD, {
               x: 0,
-              y: 0,
+              y: mmToPt(pageHmm),
               scale: MM_TO_PT,
               borderColor: rgb(0, 0, 0),
               borderWidth: mmToPt(0.5),
@@ -271,14 +465,13 @@ export async function exportPdfFromPieces(opts: {
         }
 
         if (includePieceLabels) {
-          const label = formatPieceLabel(piece)
+          const label = pdfSafeText(formatPieceLabel(piece))
           if (label) {
-            const pb = getBoundsForPieces([piece])
-            const cx = (pb.minX + pb.maxX) / 2
-            const cy = (pb.minY + pb.maxY) / 2
+            const labelWmm = font.widthOfTextAtSize(label, 8) * (25.4 / 72) / scaleX
+            const { x: cx, y: cy } = pieceLabelSpot(piece, labelWmm + 4 / scaleX, 5 / scaleY)
             const xDown = (cx - bounds.minX) * scaleX + (margin + overlap - tileX)
             const yDown = (cy - bounds.minY) * scaleY + (margin + overlap - tileY)
-            const xPt = mmToPt(xDown)
+            const xPt = mmToPt(xDown) - font.widthOfTextAtSize(label, 8) / 2
             const yPt = mmToPt(pageHmm - yDown)
             page.drawText(label, {
               x: xPt,
@@ -295,7 +488,7 @@ export async function exportPdfFromPieces(opts: {
         const gridColor = rgb(0.85, 0.85, 0.88)
         for (let x = 0; x <= pageWmm; x += gridMm) {
           page.drawLine({
-            start: { x: mmToPt(x), y: 0 },
+            start: { x: mmToPt(x), y: mmToPt(pageHmm) },
             end: { x: mmToPt(x), y: mmToPt(pageHmm) },
             thickness: 0.3,
             color: gridColor,
@@ -320,8 +513,8 @@ export async function exportPdfFromPieces(opts: {
 
       if (tiled && paper) {
         if (includePageNumbers) {
-          const pageNum = r * cols + c + 1
-          const totalPages = rows * cols
+          const pageNum = printedNumber(r, c)
+          const totalPages = printedTotal
           const pageLabel = `Page ${pageNum} of ${totalPages}`
           const labelWidth = font.widthOfTextAtSize(pageLabel, 7)
           page.drawText(pageLabel, {
@@ -351,11 +544,11 @@ export async function exportPdfFromPieces(opts: {
           drawLine(reg, 0, 0, 0)
           drawLine(0, 0, 0, reg)
         }
-        if (includeTestSquare && r === 0 && c === 0) {
+        if (includeTestSquare && !squareOnCover && r === 0 && c === 0) {
           const sq = testSquareSizeMm
-          const left = pageWmm - margin - sq
-          const bottomEdgeFromTop = pageHmm - margin
-          const topEdgeFromTop = pageHmm - margin - sq
+          const left = testSquareSpot ? margin + testSquareSpot.x : pageWmm - margin - sq
+          const topEdgeFromTop = testSquareSpot ? margin + testSquareSpot.y : pageHmm - margin - sq
+          const bottomEdgeFromTop = topEdgeFromTop + sq
           const drawSqLine = (x1: number, y1FromTop: number, x2: number, y2FromTop: number) => {
             page.drawLine({
               start: { x: mmToPt(x1), y: mmToPt(pageHmm - y1FromTop) },
@@ -368,10 +561,15 @@ export async function exportPdfFromPieces(opts: {
           drawSqLine(left + sq, topEdgeFromTop, left + sq, bottomEdgeFromTop)
           drawSqLine(left + sq, bottomEdgeFromTop, left, bottomEdgeFromTop)
           drawSqLine(left, bottomEdgeFromTop, left, topEdgeFromTop)
-          const label = sq >= 10 ? `${sq / 10} cm` : `${sq} mm`
-          page.drawText(label, {
+          const label =
+            opts.units === 'in'
+              ? `${(sq / 25.4).toFixed(2).replace(/\.?0+$/, '')} in`
+              : sq >= 10
+                ? `${sq / 10} cm`
+                : `${sq} mm`
+          page.drawText(`${label} — measure to check the print scale`, {
             x: mmToPt(left),
-            y: mmToPt(margin - 6),
+            y: mmToPt(pageHmm - bottomEdgeFromTop - 5),
             font,
             size: 6,
             color: rgb(0.35, 0.35, 0.35),
@@ -440,46 +638,56 @@ export async function exportGradedPdfFromPieces(opts: {
         .translate(-bounds.minX, -bounds.minY)
         .scale(effectiveScale, effectiveScale)
         .translate(margin, margin)
-        .scale(1, -1)
-        .translate(0, pageHmm)
         .toString()
     }
 
     for (const piece of sizedPieces) {
       if (!piece.points?.length) continue
-      const d = transformPathMm(pieceToPathD(piece))
-      page.drawSvgPath(d, {
+      // Cut on the bold solid line, sew on the thin dashed one (same as Print).
+      const saD0 = includeSeamAllowance ? pieceToSeamAllowancePathD(piece) : ''
+      if (saD0) {
+        page.drawSvgPath(transformPathMm(saD0), { x: 0, y: mmToPt(pageHmm), scale: MM_TO_PT, borderColor: rgb(0, 0, 0), borderWidth: mmToPt(strokeMm) })
+      }
+      page.drawSvgPath(transformPathMm(pieceToPathD(piece)), {
         x: 0,
-        y: 0,
+        y: mmToPt(pageHmm),
         scale: MM_TO_PT,
         borderColor: rgb(0, 0, 0),
-        borderWidth: mmToPt(strokeMm),
+        borderWidth: mmToPt(saD0 ? seamStrokeMm * 0.75 : strokeMm),
+        borderDashArray: saD0 ? [mmToPt(4), mmToPt(2)] : undefined,
       })
-      if (includeSeamAllowance) {
-        const saD0 = pieceToSeamAllowancePathD(piece)
-        if (saD0) {
-          const saD = transformPathMm(saD0)
-          page.drawSvgPath(saD, {
-            x: 0,
-            y: 0,
-            scale: MM_TO_PT,
-            borderColor: rgb(0.86, 0.15, 0.15),
-            borderWidth: mmToPt(seamStrokeMm),
-            borderDashArray: [mmToPt(2.4), mmToPt(1.6)],
-          })
-        }
+      for (const dart of piece.darts ?? []) {
+        const w = dartWedge(piece, dart)
+        if (!w) continue
+        page.drawSvgPath(transformPathMm(`M ${w.leg1.x} ${w.leg1.y} L ${w.dartPoint.x} ${w.dartPoint.y} L ${w.leg2.x} ${w.leg2.y}`), {
+          x: 0,
+          y: mmToPt(pageHmm),
+          scale: MM_TO_PT,
+          borderColor: rgb(0, 0, 0),
+          borderWidth: mmToPt(0.5),
+        })
+      }
+      const marks = pieceMarkings(piece)
+      for (const line of marks.lines) {
+        page.drawSvgPath(transformPathMm(line), {
+          x: 0,
+          y: mmToPt(pageHmm),
+          scale: MM_TO_PT,
+          borderColor: rgb(0.33, 0.33, 0.33),
+          borderWidth: mmToPt(0.3),
+          borderDashArray: [mmToPt(1.5), mmToPt(1.5)],
+        })
+      }
+      for (const n of marks.notes) {
+        const xDown = (n.x - bounds.minX) * effectiveScale + margin
+        const yDown = (n.y - bounds.minY) * effectiveScale + margin
+        page.drawText(pdfSafeText(n.text), { x: mmToPt(xDown), y: mmToPt(pageHmm - yDown), font, size: 7, color: rgb(0.2, 0.2, 0.2) })
       }
       if (includeGrainlines && piece.grainLine) {
-        const gl = piece.grainLine
-        const glD = transformPathMm(`M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}`)
-        page.drawSvgPath(glD, {
-          x: 0,
-          y: 0,
-          scale: MM_TO_PT,
-          borderColor: rgb(0.05, 0.65, 0.64),
-          borderWidth: mmToPt(0.5),
-          borderDashArray: [mmToPt(2), mmToPt(1.5)],
-        })
+        const glD0 = grainlinePathD(piece.grainLine, 4 / effectiveScale)
+        if (glD0) {
+          page.drawSvgPath(transformPathMm(glD0), { x: 0, y: mmToPt(pageHmm), scale: MM_TO_PT, borderColor: rgb(0, 0, 0), borderWidth: mmToPt(0.4) })
+        }
       }
       if (includeNotches && (piece.notches?.length ?? 0) > 0) {
         for (const notch of piece.notches) {
@@ -492,7 +700,7 @@ export async function exportGradedPdfFromPieces(opts: {
           const notchD = transformPathMm(pathStr)
           page.drawSvgPath(notchD, {
             x: 0,
-            y: 0,
+            y: mmToPt(pageHmm),
             scale: MM_TO_PT,
             borderColor: rgb(0, 0, 0),
             borderWidth: mmToPt(0.5),
@@ -500,15 +708,14 @@ export async function exportGradedPdfFromPieces(opts: {
         }
       }
       if (includePieceLabels) {
-        const label = formatPieceLabel(piece)
+        const label = pdfSafeText(formatPieceLabel(piece))
         if (label) {
-          const pb = getBoundsForPieces([piece])
-          const cx = (pb.minX + pb.maxX) / 2
-          const cy = (pb.minY + pb.maxY) / 2
+          const labelWmm = font.widthOfTextAtSize(label, 8) * (25.4 / 72) / effectiveScale
+          const { x: cx, y: cy } = pieceLabelSpot(piece, labelWmm + 4 / effectiveScale, 5 / effectiveScale)
           const xDown = (cx - bounds.minX) * effectiveScale + margin
           const yDown = (cy - bounds.minY) * effectiveScale + margin
           page.drawText(label, {
-            x: mmToPt(xDown),
+            x: mmToPt(xDown) - font.widthOfTextAtSize(label, 8) / 2,
             y: mmToPt(pageHmm - yDown),
             font,
             size: 8,
@@ -518,7 +725,7 @@ export async function exportGradedPdfFromPieces(opts: {
       }
     }
 
-    page.drawText(`Size ${sizeName}`, {
+    page.drawText(pdfSafeText(sizeText(sizeName)), {
       x: mmToPt(8),
       y: mmToPt(pageHmm - 8),
       font,

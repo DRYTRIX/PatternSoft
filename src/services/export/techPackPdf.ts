@@ -3,6 +3,7 @@
  * table, POM chart (one column pair per size), and piece thumbnails. Follows the
  * same pdf-lib conventions as `pdf.ts` (A4, mm-to-pt conversion, Helvetica).
  */
+import { pdfSafeText } from './pdf'
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib'
 import type { PatternPiece } from '../../types/visual'
 import { getBounds, pieceToPathD } from '../visualEngine'
@@ -22,12 +23,12 @@ function newPage(pdf: PDFDocument): PDFPage {
 }
 
 function drawHeading(page: PDFPage, font: PDFFont, text: string, yMm: number) {
-  page.drawText(text, { x: mm(MARGIN_MM), y: mm(PAGE_H_MM - yMm), font, size: 14, color: rgb(0.1, 0.1, 0.1) })
+  page.drawText(pdfSafeText(text), { x: mm(MARGIN_MM), y: mm(PAGE_H_MM - yMm), font, size: 14, color: rgb(0.1, 0.1, 0.1) })
 }
 
 function drawSmall(page: PDFPage, font: PDFFont, text: string, xMm: number, yMm: number, opts?: { size?: number; color?: [number, number, number] }) {
   const [r, g, b] = opts?.color ?? [0.25, 0.25, 0.28]
-  page.drawText(text, { x: mm(xMm), y: mm(PAGE_H_MM - yMm), font, size: opts?.size ?? 9, color: rgb(r, g, b) })
+  page.drawText(pdfSafeText(text), { x: mm(xMm), y: mm(PAGE_H_MM - yMm), font, size: opts?.size ?? 9, color: rgb(r, g, b) })
 }
 
 /**
@@ -60,7 +61,7 @@ export async function exportTechPackPdf(opts: {
 
   // --- Cover page ---
   const cover = newPage(pdf)
-  cover.drawText(data.styleName || 'Pattern', { x: mm(MARGIN_MM), y: mm(PAGE_H_MM - 40), font: fontBold, size: 24, color: rgb(0.1, 0.1, 0.1) })
+  cover.drawText(pdfSafeText(data.styleName || 'Pattern'), { x: mm(MARGIN_MM), y: mm(PAGE_H_MM - 40), font: fontBold, size: 24, color: rgb(0.1, 0.1, 0.1) })
   drawSmall(cover, font, 'Tech Pack', MARGIN_MM, 50, { size: 12 })
   drawSmall(cover, font, `Generated ${new Date().toISOString().slice(0, 10)}`, MARGIN_MM, 60)
   drawSmall(cover, font, `Sizes: ${data.sizes.join(', ') || '—'}`, MARGIN_MM, 68)
@@ -153,7 +154,8 @@ export async function exportTechPackPdf(opts: {
     const d = pieceToPathD(piece)
     thumbPage.drawSvgPath(d, {
       x: mm(cellX + pad - b.minX * scale),
-      y: mm(PAGE_H_MM - (cellYTop + 8 + h * scale) - b.minY * scale),
+      // drawSvgPath draws y-down from (x, y): anchor at the top of the thumbnail.
+      y: mm(PAGE_H_MM - (cellYTop + 8) + b.minY * scale),
       scale: MM_TO_PT * scale,
       borderColor: rgb(0.15, 0.15, 0.18),
       borderWidth: 1,

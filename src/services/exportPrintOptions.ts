@@ -6,7 +6,8 @@ export const DEFAULT_EXPORT_PRINT_OPTIONS = {
   includeSeamAllowance: true,
   includeGrainlines: true,
   includeNotches: true,
-  includePieceLabels: false,
+  // Name, size and "cut 2" on every piece: without them a stack of printed pieces is a puzzle.
+  includePieceLabels: true,
 } as const
 
 export type ExportPrintOptions = typeof DEFAULT_EXPORT_PRINT_OPTIONS

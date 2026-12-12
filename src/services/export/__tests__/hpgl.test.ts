@@ -28,9 +28,10 @@ describe('exportHpglFromPieces', () => {
 
   it('converts mm to plotter units at 40 units/mm and closes the polyline back to the start', () => {
     const hpgl = exportHpglFromPieces({ pieces: [squarePiece()], includeSeamAllowance: false })
-    // 100mm -> 4000 units, 80mm -> 3200 units.
-    expect(hpgl).toContain('PU0,0;')
-    expect(hpgl).toContain('PD4000,0,4000,3200,0,3200,0,0;')
+    // 100mm -> 4000 units, 80mm -> 3200 units. y is flipped (plotter y points up) about the
+    // drawing's bottom edge, so the app's top-left (0,0) plots at (0, 3200).
+    expect(hpgl).toContain('PU0,3200;')
+    expect(hpgl).toContain('PD4000,3200,4000,0,0,0,0,3200;')
   })
 
   it('uses a distinct pen per layer (pattern, seam allowance, grainline, notch)', () => {

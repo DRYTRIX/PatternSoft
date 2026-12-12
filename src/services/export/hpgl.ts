@@ -24,7 +24,8 @@ function u(mm: number): number {
  * the caller to close it). Dedup rather than assume either shape, so this never
  * double-closes regardless of which source the caller passes in.
  */
-function polylineCommands(pts: XY[], closed: boolean): string {
+function polylineCommands(pts0: XY[], closed: boolean, flip: (p: XY) => XY): string {
+  const pts = pts0.map(flip)
   if (pts.length < 2) return ''
   const alreadyClosed =
     closed && Math.abs(pts[0].x - pts[pts.length - 1].x) < 1e-6 && Math.abs(pts[0].y - pts[pts.length - 1].y) < 1e-6
@@ -38,7 +39,9 @@ function polylineCommands(pts: XY[], closed: boolean): string {
   return out
 }
 
-function segmentCommand(a: XY, b: XY): string {
+function segmentCommand(a0: XY, b0: XY, flip: (p: XY) => XY): string {
+  const a = flip(a0)
+  const b = flip(b0)
   return `PU${u(a.x)},${u(a.y)};\nPD${u(b.x)},${u(b.y)};\n`
 }
 
@@ -54,26 +57,35 @@ export function exportHpglFromPieces(opts: {
   const includeNotches = opts.includeNotches ?? true
   const curveSegments = Math.max(6, Math.min(80, opts.curveSegments ?? 18))
 
+  // Plotters have y pointing up, the app down: flip about the top of the drawing so pieces
+  // come out the right way up (not mirrored) and stay at positive coordinates.
+  let maxY = 0
+  for (const piece of opts.pieces) {
+    const sa = includeSeamAllowance && piece.closed && piece.points.length >= 2 ? getSeamAllowanceOffsetPolyline(piece)?.pts ?? [] : []
+    for (const p of [...flattenPoints(piece.points, piece.closed, curveSegments), ...sa]) maxY = Math.max(maxY, p.y)
+  }
+  const flip = (p: XY): XY => ({ x: p.x, y: maxY - p.y })
+
   const lines: string[] = ['IN;']
 
   for (const piece of opts.pieces) {
     if (piece.points.length >= 2) {
       lines.push('SP1;')
       const basePts = flattenPoints(piece.points, piece.closed, curveSegments)
-      lines.push(polylineCommands(basePts, piece.closed))
+      lines.push(polylineCommands(basePts, piece.closed, flip))
     }
 
     if (includeSeamAllowance && piece.closed && piece.points.length >= 2) {
       const offsetResult = getSeamAllowanceOffsetPolyline(piece)
       if (offsetResult && offsetResult.pts.length >= 2) {
         lines.push('SP2;')
-        lines.push(polylineCommands(offsetResult.pts, true))
+        lines.push(polylineCommands(offsetResult.pts, true, flip))
       }
     }
 
     if (includeGrainlines && piece.grainLine) {
       lines.push('SP3;')
-      lines.push(segmentCommand(piece.grainLine.from, piece.grainLine.to))
+      lines.push(segmentCommand(piece.grainLine.from, piece.grainLine.to, flip))
     }
 
     if (includeNotches && (piece.notches?.length ?? 0) > 0) {
@@ -81,7 +93,7 @@ export function exportHpglFromPieces(opts: {
       for (const notch of piece.notches) {
         const seg = notchLine(piece, notch)
         if (!seg) continue
-        lines.push(segmentCommand(seg.a, seg.b))
+        lines.push(segmentCommand(seg.a, seg.b, flip))
       }
     }
   }

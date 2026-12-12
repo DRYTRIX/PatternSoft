@@ -10,6 +10,9 @@ import {
   notchLine,
   notchPath,
   dartWedge,
+  grainlinePathD,
+  pieceLabelSpot,
+  pieceMarkings,
 } from '../pieceRendering'
 
 export function exportSvgFromPieces(opts: {
@@ -42,22 +45,23 @@ export function exportSvgFromPieces(opts: {
 
   for (const piece of opts.pieces) {
     if (!piece.points?.length) continue
-    const base = `<path d="${pieceToPathD(piece)}" fill="none" stroke="#000" stroke-width="0.6" />`
-    paths.push(base)
-
-    if (includeSeamAllowance) {
-      const sa = pieceToSeamAllowancePathD(piece)
-      if (sa)
-        paths.push(
-          `<path d="${sa}" fill="none" stroke="#DC2626" stroke-width="0.4" stroke-dasharray="6 4" />`
-        )
+    // Cut on the bold solid line, sew on the thin dashed one (same as Print).
+    const sa = includeSeamAllowance ? pieceToSeamAllowancePathD(piece) : ''
+    if (sa) paths.push(`<path d="${sa}" fill="none" stroke="#000" stroke-width="0.6" stroke-linejoin="round" />`)
+    paths.push(
+      sa
+        ? `<path d="${pieceToPathD(piece)}" fill="none" stroke="#000" stroke-width="0.3" stroke-dasharray="4 2" />`
+        : `<path d="${pieceToPathD(piece)}" fill="none" stroke="#000" stroke-width="0.6" stroke-linejoin="round" />`
+    )
+    const marks = pieceMarkings(piece)
+    for (const line of marks.lines) paths.push(`<path d="${line}" fill="none" stroke="#555" stroke-width="0.3" stroke-dasharray="1.5 1.5" />`)
+    for (const n of marks.notes) {
+      paths.push(`<text x="${n.x}" y="${n.y}" font-size="2.6" font-family="Helvetica, Arial, sans-serif" fill="#333">${escapeXml(n.text)}</text>`)
     }
 
     if (includeGrainlines && piece.grainLine) {
-      const gl = piece.grainLine
-      paths.push(
-        `<path d="M ${gl.from.x} ${gl.from.y} L ${gl.to.x} ${gl.to.y}" fill="none" stroke="#0C9C90" stroke-width="0.5" stroke-dasharray="4 3" />`
-      )
+      const gd = grainlinePathD(piece.grainLine, 4)
+      if (gd) paths.push(`<path d="${gd}" fill="none" stroke="#000" stroke-width="0.4" stroke-linecap="round" stroke-linejoin="round" />`)
     }
 
     if (includeNotches && (piece.notches?.length ?? 0) > 0) {
@@ -81,7 +85,7 @@ export function exportSvgFromPieces(opts: {
       for (const dart of piece.darts) {
         const w = dartWedge(piece, dart)
         if (!w) continue
-        const d = `M ${w.apex.x} ${w.apex.y} L ${w.leg1.x} ${w.leg1.y} L ${w.dartPoint.x} ${w.dartPoint.y} L ${w.leg2.x} ${w.leg2.y} Z`
+        const d = `M ${w.leg1.x} ${w.leg1.y} L ${w.dartPoint.x} ${w.dartPoint.y} L ${w.leg2.x} ${w.leg2.y}`
         paths.push(
           `<path d="${d}" fill="none" stroke="#000" stroke-width="0.5" />`
         )
@@ -91,9 +95,7 @@ export function exportSvgFromPieces(opts: {
     if (includePieceLabels) {
       const label = formatPieceLabel(piece)
       if (label) {
-        const pb = getBoundsForPieces([piece])
-        const cx = (pb.minX + pb.maxX) / 2
-        const cy = (pb.minY + pb.maxY) / 2
+        const { x: cx, y: cy } = pieceLabelSpot(piece, label.length * 6 * 0.55 + 4, 9)
         const safe = escapeXml(label)
         paths.push(
           `<text x="${cx}" y="${cy}" font-size="6" font-family="ui-sans-serif, system-ui, sans-serif" text-anchor="middle" fill="#334155">${safe}</text>`

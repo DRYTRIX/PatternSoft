@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { LengthInput } from '../ui/LengthInput'
 import { Button } from '../ui/Button'
 import type { GradingTable, PatternPiece } from '../types/visual'
 import { exportPdfFromPieces, exportGradedPdfFromPieces, type PaperSize } from '../services/export/pdf'
@@ -79,8 +80,10 @@ export function ExportDialog({
   const [blockExportOnErrors, setBlockExportOnErrors] = useState(false)
   const [includeRegistrationMarks, setIncludeRegistrationMarks] = useState(true)
   const [includePageNumbers, setIncludePageNumbers] = useState(true)
-  const [includeTestSquare, setIncludeTestSquare] = useState(false)
-  const [testSquareSizeMm, setTestSquareSizeMm] = useState(100)
+  // On by default: home printers often shrink to fit, and a test square catches it before cutting.
+  const [includeTestSquare, setIncludeTestSquare] = useState(true)
+  const [testSquareSizeMm, setTestSquareSizeMm] = useState(settings.units === 'in' ? 50.8 : 50)
+  const [includeCuttingList, setIncludeCuttingList] = useState(true)
   const [selectedSizes, setSelectedSizes] = useState<string[]>([])
   const isPdf = format === 'pdf' || format === 'pdf-graded'
   const showGradedOption = grading && (grading.sizes?.length ?? 0) > 1
@@ -167,12 +170,13 @@ export function ExportDialog({
     setPngBackground('transparent')
     setIncludeRegistrationMarks(true)
     setIncludePageNumbers(true)
-    setIncludeTestSquare(false)
-    setTestSquareSizeMm(100)
+    setIncludeTestSquare(true)
+    setTestSquareSizeMm(settings.units === 'in' ? 50.8 : 50)
+    setIncludeCuttingList(true)
     const sizes = (grading?.sizes?.length ?? 0) > 0 ? grading!.sizes! : [grading?.baseSize ?? 'One']
     setSelectedSizes(sizes)
     getExportPresets().then(setPresets).catch(() => setPresets([]))
-  }, [defaultIncludeSeamAllowance, defaultPaperSize, defaultScalePercent, grading, open])
+  }, [defaultIncludeSeamAllowance, defaultPaperSize, defaultScalePercent, grading, open, settings.units])
 
   const canExport = useMemo(() => {
     if (busy) return false
@@ -276,6 +280,8 @@ export function ExportDialog({
           includePageNumbers,
           includeTestSquare,
           testSquareSizeMm,
+          units: settings.units,
+          includeCuttingList: tiled && includeCuttingList,
           ...(sheetWidthMm != null && sheetWidthMm > 0 ? { sheetWidthMm, gapMm } : {}),
         })
 
@@ -594,21 +600,23 @@ export function ExportDialog({
                   Page numbers
                 </label>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                  <input type="checkbox" className="checkbox-ds" checked={includeCuttingList} onChange={(e) => setIncludeCuttingList(e.target.checked)} aria-label="Cover page with cutting list" />
+                  Cover page (cutting list, fabric needed)
+                </label>
+                <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
                   <input type="checkbox" className="checkbox-ds" checked={includeTestSquare} onChange={(e) => setIncludeTestSquare(e.target.checked)} aria-label="Measurement test square" />
-                  Measurement test square
+                  Test square, to check the print scale
                 </label>
                 {includeTestSquare && (
-                  <label className="block text-small">
-                    <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Test square size (mm)</span>
-                    <input
-                      type="number"
-                      min={10}
-                      max={200}
-                      value={testSquareSizeMm}
-                      onChange={(e) => setTestSquareSizeMm(Math.max(10, Math.min(200, Number(e.target.value) || 100)))}
-                      className="input-base px-2 py-1.5 text-small font-mono focus-outline"
-                      style={{ width: 96 }}
-                      aria-label="Test square size in mm"
+                  <label className="flex items-center text-small" style={{ gap: 'var(--space-2)' }}>
+                    <span style={{ color: 'var(--color-text-muted)' }}>Square size</span>
+                    <LengthInput
+                      valueMm={testSquareSizeMm}
+                      units={settings.units}
+                      minMm={10}
+                      width={96}
+                      ariaLabel="Test square size"
+                      onCommit={(mm) => setTestSquareSizeMm(Math.max(10, Math.min(200, mm)))}
                     />
                   </label>
                 )}
