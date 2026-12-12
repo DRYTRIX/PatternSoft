@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - 3D preview showed pieces upside down, framed poorly, and ignored Escape.
 - Piece labels on the preview and cutting layout no longer cross grainlines or darts.
 - Measurement Manager: a set created while the list was still loading could vanish from the list.
+- Name dialogs could swallow the first characters typed: the field selected its text a moment
+  after opening, so the next key replaced what was already typed.
 
 ### Added
 

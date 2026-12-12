@@ -37,8 +37,12 @@ export function PromptDialog({
       setValue(defaultValue)
       setError(null)
       const t = requestAnimationFrame(() => {
-        inputRef.current?.focus()
-        inputRef.current?.select?.()
+        const input = inputRef.current
+        // If the user has already started typing (a slow frame, or a fast typist), leave the
+        // field alone: selecting now would make the next key replace what they typed.
+        if (!input || input.value !== defaultValue) return
+        input.focus()
+        input.select?.()
       })
       return () => cancelAnimationFrame(t)
     }
