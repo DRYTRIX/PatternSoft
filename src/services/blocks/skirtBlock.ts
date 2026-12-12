@@ -87,6 +87,7 @@ function draftPanel(
   const isFront = kind === 'front'
   const piece = buildPiece({
     name: isFront ? 'Skirt front' : 'Skirt back',
+    edgeNames: ['Waist', 'Side seam', 'Side seam', 'Hem', isFront ? 'Centre front' : 'Centre back'],
     points,
     seamMm: o.seamMm,
     seamPerSegment: isFront ? { 3: o.hemMm, 4: 0 } : { 3: o.hemMm },
@@ -124,8 +125,9 @@ function draftWaistband(totalWaistSeam: number, o: SkirtOptions): PatternPiece {
     { x: 0, y: h },
   ])
   const quarter = totalWaistSeam / 4
-  return buildPiece({
+  const band = buildPiece({
     name: 'Waistband',
+    edgeNames: ['Top edge', 'End', 'Waist edge', 'End'],
     points,
     seamMm: o.seamMm,
     grain: { from: { x: len * 0.3, y: h * 0.25 }, to: { x: len * 0.7, y: h * 0.25 } },
@@ -139,6 +141,8 @@ function draftWaistband(totalWaistSeam: number, o: SkirtOptions): PatternPiece {
     internal: [[{ x: 0, y: h / 2 }, { x: len, y: h / 2 }]],
     cutCount: 1,
   })
+  // A waistband is interfaced, or it rolls and stretches.
+  return { ...band, interfacingCount: 1 }
 }
 
 export function draftSkirt(m: BodyMeasurements, opts: Partial<SkirtOptions> = {}): PatternPiece[] {

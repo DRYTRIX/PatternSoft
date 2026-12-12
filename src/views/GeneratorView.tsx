@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PatternPiece, GradingTable } from '../types/visual'
-import { generateFlounce } from '../services/generators/flounce'
-import { generateCircleSkirt, type CircleSkirtFullness } from '../services/generators/circleSkirt'
-import { generateBiasStrip } from '../services/generators/biasStrip'
-import { generateWaistband } from '../services/generators/waistband'
-import { generateSleeve } from '../services/generators/sleeve'
-import { generatePocket } from '../services/generators/pocket'
-import { getBounds, interiorLabelPoint } from '../services/visualEngine'
+import { getBounds } from '../services/visualEngine'
+import { SHAPES, finish, num, type GeneratorKind, type ShapeSpec, type Values } from '../services/generators/catalog'
+
+export type { GeneratorKind }
 import { SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import { addPattern, type PatternRecord } from '../services/repository'
 import { useSave } from '../context/SaveContext'
@@ -18,165 +15,9 @@ import { defaultProjectPathForRecord } from '../services/workspace'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { PatternPreview } from '../components/PatternPreview'
-import { LengthInput } from '../ui/LengthInput'
+import { GeneratorFields } from '../components/GeneratorFields'
 import { formatLengthMm } from '../utils/units'
 import { markUsed } from '../services/census'
-
-export type GeneratorKind = 'flounce' | 'circleSkirt' | 'biasStrip' | 'waistband' | 'sleeve' | 'pocket'
-
-type Values = Record<string, number | string>
-
-interface Field {
-  key: string
-  label: string
-  hint?: string
-  kind: 'length' | 'angle' | 'count' | 'choice'
-  minMm?: number
-  options?: { value: string; label: string }[]
-}
-
-interface ShapeSpec {
-  kind: GeneratorKind
-  label: string
-  description: string
-  fields: Field[]
-  defaults: Values
-  /** How many to cut by default; 0 = the shape decides (e.g. circle skirt panels). */
-  cut: number
-  /** Values for the small picture when the real proportions are too thin to see. */
-  thumb?: Values
-  build: (v: Values, name: string) => PatternPiece
-}
-
-const num = (v: Values, k: string) => Number(v[k]) || 0
-const SEAM: Field = { key: 'seam', label: 'Seam allowance', kind: 'length', hint: 'Added around the outline; 0 for none.' }
-
-const SHAPES: ShapeSpec[] = [
-  {
-    kind: 'circleSkirt',
-    label: 'Circle skirt',
-    description: 'A skirt cut from a circle: it hangs in soft folds with no darts. Pick how full you want it.',
-    fields: [
-      { key: 'waist', label: 'Waist', kind: 'length', minMm: 100, hint: 'Around your natural waist. The waist opening is cut to this.' },
-      { key: 'length', label: 'Skirt length', kind: 'length', minMm: 50, hint: 'From the waist down to the hem.' },
-      {
-        key: 'fullness',
-        label: 'Fullness',
-        kind: 'choice',
-        options: [
-          { value: 'quarter', label: '¼ circle' },
-          { value: 'half', label: '½ circle' },
-          { value: 'three-quarter', label: '¾ circle' },
-          { value: 'full', label: 'Full circle' },
-        ],
-        hint: 'A full circle twirls; a quarter circle is a gentle A-line.',
-      },
-      SEAM,
-    ],
-    defaults: { waist: 740, length: 550, fullness: 'half', seam: 15 },
-    cut: 0,
-    build: (v, name) =>
-      generateCircleSkirt({
-        waistMm: num(v, 'waist'),
-        lengthMm: num(v, 'length'),
-        fullness: v.fullness as CircleSkirtFullness,
-        seamAllowanceMm: num(v, 'seam'),
-        name,
-      }),
-  },
-  {
-    kind: 'flounce',
-    label: 'Flounce',
-    description: 'A curved ruffle that ripples when its inner edge is sewn straight: for hems, sleeves and necklines.',
-    fields: [
-      { key: 'inner', label: 'Inner radius', kind: 'length', minMm: 5, hint: 'Smaller = more ripples. The inner edge is sewn to the garment.' },
-      { key: 'outer', label: 'Outer radius', kind: 'length', minMm: 10, hint: 'Inner radius + the flounce depth.' },
-      { key: 'sweep', label: 'Sweep angle', kind: 'angle', hint: '360° is a full ring; 180° a half ring.' },
-      SEAM,
-    ],
-    defaults: { inner: 100, outer: 180, sweep: 180, seam: 10 },
-    cut: 2,
-    build: (v, name) =>
-      generateFlounce({
-        innerRadius: num(v, 'inner'),
-        outerRadius: Math.max(num(v, 'outer'), num(v, 'inner') + 5),
-        sweepAngleDeg: Math.max(1, Math.min(360, num(v, 'sweep'))),
-        seamAllowanceMm: num(v, 'seam'),
-        name,
-      }),
-  },
-  {
-    kind: 'waistband',
-    label: 'Waistband',
-    description: 'A straight band, folded in half lengthwise. Length = your waist + overlap for the closure.',
-    fields: [
-      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'Waist measurement plus 3–4 cm for the button overlap.' },
-      { key: 'width', label: 'Width (unfolded)', kind: 'length', minMm: 10, hint: 'Twice the finished width.' },
-      SEAM,
-    ],
-    defaults: { length: 780, width: 80, seam: 15 },
-    cut: 1,
-    thumb: { length: 240, width: 80 },
-    build: (v, name) => generateWaistband({ lengthMm: num(v, 'length'), widthMm: num(v, 'width'), seamAllowanceMm: num(v, 'seam'), name }),
-  },
-  {
-    kind: 'biasStrip',
-    label: 'Bias strip',
-    description: 'A strip cut at 45° for binding necklines, armholes and curved edges.',
-    fields: [
-      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'The edge you are binding, plus 5 cm.' },
-      { key: 'width', label: 'Width', kind: 'length', minMm: 10, hint: '4× the finished binding width for double-fold binding.' },
-      SEAM,
-    ],
-    defaults: { length: 600, width: 40, seam: 0 },
-    cut: 1,
-    thumb: { length: 200, width: 70 },
-    build: (v, name) => generateBiasStrip({ lengthMm: num(v, 'length'), widthMm: num(v, 'width'), seamAllowanceMm: num(v, 'seam'), name }),
-  },
-  {
-    kind: 'sleeve',
-    label: 'Simple sleeve',
-    description: 'A straight tapered sleeve for loose tops and dropped shoulders. For a fitted sleeve, draft a bodice with sleeve.',
-    fields: [
-      { key: 'top', label: 'Width at the top', kind: 'length', minMm: 50, hint: 'Around the upper arm plus 5–10 cm ease.' },
-      { key: 'bottom', label: 'Width at the cuff', kind: 'length', minMm: 50, hint: 'Around the wrist plus ease, or the cuff length.' },
-      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'Shoulder to wrist (or to where it should end).' },
-      SEAM,
-    ],
-    defaults: { top: 400, bottom: 240, length: 580, seam: 15 },
-    cut: 2,
-    build: (v, name) =>
-      generateSleeve({ topWidthMm: num(v, 'top'), bottomWidthMm: num(v, 'bottom'), lengthMm: num(v, 'length'), seamAllowanceMm: num(v, 'seam'), name }),
-  },
-  {
-    kind: 'pocket',
-    label: 'Pocket bag',
-    description: 'An inside pocket bag for side-seam pockets. Big enough for your hand: about 16 × 20 cm.',
-    fields: [
-      { key: 'width', label: 'Width', kind: 'length', minMm: 30 },
-      { key: 'height', label: 'Height', kind: 'length', minMm: 30 },
-      SEAM,
-    ],
-    defaults: { width: 160, height: 200, seam: 10 },
-    cut: 4,
-    build: (v, name) => generatePocket({ widthMm: num(v, 'width'), heightMm: num(v, 'height'), seamAllowanceMm: num(v, 'seam'), name }),
-  },
-]
-
-/** Generators make bare outlines; add what a sewist needs to cut: grainline, cut count, typed allowance. */
-function finish(piece: PatternPiece, cut: number, seamMm: number): PatternPiece {
-  const b = getBounds(piece)
-  const h = b.maxY - b.minY
-  // Centre the grainline on the roomiest part of the piece (not across a waist hole).
-  const c = interiorLabelPoint(piece)
-  const half = h * 0.2
-  return {
-    ...piece,
-    cutCount: cut,
-    seamAllowance: piece.seamAllowance ?? (seamMm > 0 ? { defaultMm: seamMm, perSegment: {} } : undefined),
-    grainLine: piece.grainLine ?? { from: { x: c.x, y: c.y - half }, to: { x: c.x, y: c.y + half } },
-  }
-}
 
 const thumbCache = new Map<GeneratorKind, PatternPiece>()
 function thumbFor(spec: ShapeSpec): PatternPiece {
@@ -333,77 +174,7 @@ export function GeneratorView() {
               {spec.description}
             </p>
           </div>
-          {spec.fields.map((f) => (
-            <div key={f.key}>
-              <label className="flex items-center justify-between text-small" style={{ gap: 'var(--space-2)' }} htmlFor={`gen-${f.key}`}>
-                <span className="font-medium" style={{ color: 'var(--color-text)' }}>
-                  {f.label}
-                </span>
-                {f.kind === 'length' && (
-                  <LengthInput
-                    id={`gen-${f.key}`}
-                    valueMm={num(v, f.key)}
-                    units={units}
-                    minMm={f.minMm ?? 0}
-                    width={140}
-                    ariaLabel={f.label}
-                    onCommit={(mm) => set(f.key, mm)}
-                  />
-                )}
-                {f.kind === 'angle' && (
-                  <span className="flex items-center" style={{ gap: 4 }}>
-                    <input
-                      id={`gen-${f.key}`}
-                      type="number"
-                      min={1}
-                      max={360}
-                      className="input-base px-2 py-1 text-small font-mono focus-outline"
-                      style={{ width: 90 }}
-                      value={num(v, f.key)}
-                      onChange={(e) => set(f.key, Math.max(1, Math.min(360, Number(e.target.value) || 1)))}
-                    />
-                    °
-                  </span>
-                )}
-              </label>
-              {f.kind === 'choice' && (
-                <div className="flex flex-wrap" style={{ gap: 6, marginTop: 6 }} role="radiogroup" aria-label={f.label}>
-                  {f.options!.map((o) => (
-                    <button key={o.value} type="button" className="toggle-chip" role="radio" aria-checked={v[f.key] === o.value} aria-pressed={v[f.key] === o.value} onClick={() => set(f.key, o.value)}>
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {f.hint && (
-                <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 4 }}>
-                  {f.hint}
-                </p>
-              )}
-            </div>
-          ))}
-          {spec.cut === 0 ? (
-            <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-              {piece && (piece.cutCount ?? 1) > 1
-                ? `Cut ${piece.cutCount}: too full for one piece of fabric, so it is two panels joined at the side seams.`
-                : 'Cut 1, with a seam at the centre back for the zip.'}
-            </p>
-          ) : (
-          <label className="flex items-center justify-between text-small" style={{ gap: 'var(--space-2)' }}>
-            <span className="font-medium" style={{ color: 'var(--color-text)' }}>
-              Cut
-            </span>
-            <input
-              type="number"
-              min={1}
-              className="input-base px-2 py-1 text-small font-mono focus-outline"
-              style={{ width: 90 }}
-              value={num(v, 'cut')}
-              onChange={(e) => set('cut', Math.max(1, Math.round(Number(e.target.value) || 1)))}
-              aria-label="How many to cut"
-            />
-          </label>
-          )}
+          <GeneratorFields spec={spec} values={v} piece={piece} units={units} onChange={set} />
           <label className="block text-small">
             <span className="block font-medium mb-1" style={{ color: 'var(--color-text)' }}>
               Name
@@ -441,7 +212,7 @@ export function GeneratorView() {
         <section className="panel-chrome flex flex-col min-w-0" style={{ padding: 'var(--space-3)', gap: 'var(--space-2)' }}>
           <div className="flex items-center justify-between text-small">
             <span className="section-label">Preview</span>
-            {size && <span style={{ color: 'var(--color-text-muted)' }}>{size} with seam allowance</span>}
+            {size && <span style={{ color: 'var(--color-text-muted)' }}>{size} without seam allowance</span>}
           </div>
           <div className="paper-grid" style={{ height: 'min(62vh, 560px)', borderRadius: 'var(--input-radius)', border: '1px solid var(--color-border-subtle)', overflow: 'hidden' }}>
             {piece ? (

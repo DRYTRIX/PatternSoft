@@ -7,6 +7,7 @@ import { useCommandPalette } from '../../context/CommandPaletteContext'
 import { useHelp } from '../../context/HelpContext'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import { useSettings } from '../../context/SettingsContext'
+import { checkForUpdates, openUpdateDialog } from '../../services/updates'
 import { VISUAL_TOOL_HINTS, VISUAL_TOOL_LABELS, type VisualTool } from '../../context/VisualEditorContext'
 
 /** Words a sewist might type for each tool, besides its name. */
@@ -88,6 +89,38 @@ export function CommandPaletteCommands() {
         keywords: ['export', 'pdf', 'svg'],
         run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-export')),
       },
+      ...(isPattern
+        ? [
+            {
+              id: 'change-measurements',
+              label: 'Change measurements…',
+              keywords: ['measurements', 'redraft', 'waist', 'hip', 'bust', 'resize', 'my size', 'fit'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-change-measurements')),
+            },
+          ]
+        : []),
+      ...(isPattern
+        ? [
+            {
+              id: 'add-piece',
+              label: 'Add a piece…',
+              keywords: ['new piece', 'waistband', 'binding', 'bias', 'pocket', 'flounce', 'ruffle', 'sleeve', 'circle skirt'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-add-piece')),
+            },
+            {
+              id: 'make-facing',
+              label: 'Make a facing for this piece…',
+              keywords: ['facing', 'neckline', 'armhole', 'all-in-one', 'finish edge'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-facing')),
+            },
+            {
+              id: 'make-opening',
+              label: 'Buttons or zip on this piece…',
+              keywords: ['opening', 'buttons', 'buttonholes', 'zip', 'zipper', 'closure', 'placket'],
+              run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-opening')),
+            },
+          ]
+        : []),
       {
         id: 'print',
         label: 'Print at home…',
@@ -139,6 +172,18 @@ export function CommandPaletteCommands() {
         label: 'Settings',
         keywords: ['preferences', 'options', 'privacy', 'usage statistics', 'paper size', 'grid'],
         run: () => openDocument({ id: 'settings', type: 'settings', name: 'Settings' }),
+      },
+      {
+        id: 'check-updates',
+        label: 'Check for updates',
+        keywords: ['update', 'new version', 'upgrade', 'download', 'what\'s new', 'release notes', 'about'],
+        run: () => {
+          // The result shows under Settings → About; a newer version opens its notes straight away.
+          openDocument({ id: 'settings', type: 'settings', name: 'Settings' })
+          void checkForUpdates({ manual: true }).then((st) => {
+            if (st.info) openUpdateDialog()
+          })
+        },
       },
       {
         id: 'units',

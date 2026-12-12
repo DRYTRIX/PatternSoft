@@ -80,6 +80,7 @@ export function draftSleeve(
 
   const piece = buildPiece({
     name: 'Sleeve',
+    edgeNames: ['Sleeve cap', 'Sleeve cap', 'Sleeve cap', 'Sleeve cap', 'Underarm seam', 'Hem', 'Underarm seam'],
     points: pts,
     seamMm: o.seamMm,
     seamPerSegment: { 5: o.hemMm },

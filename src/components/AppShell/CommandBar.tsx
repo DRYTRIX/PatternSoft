@@ -1,3 +1,4 @@
+import { UpdateBadge } from '../UpdateNotice'
 import { useAppLayout, isPatternEditorDocument } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
 import { useUndoRedoContext } from '../../context/UndoRedoContext'
@@ -33,6 +34,7 @@ import {
 } from '../../services/tauriBinary'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import { markUsed } from '../../services/census'
+import { safeFileStem } from '../../utils/fileName'
 
 export function CommandBar() {
   const {
@@ -87,17 +89,6 @@ export function CommandBar() {
   const createId = (prefix: string) =>
     `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 
-  const safeFilename = (name: string) => {
-    const base = (name || 'pattern').trim() || 'pattern'
-    const invalid = new Set(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
-    let out = ''
-    for (const ch of base) {
-      const code = ch.codePointAt(0) ?? 0
-      out += code < 32 || invalid.has(ch) ? '_' : ch
-    }
-    return out.trim().slice(0, 80) || 'pattern'
-  }
-
   const downloadTextFile = (
     filename: string,
     content: string,
@@ -135,7 +126,7 @@ export function CommandBar() {
               extensions: ['patternsoft.json', 'json'],
             },
           ],
-          defaultPath: `${safeFilename(record.name)}.patternsoft.json`,
+          defaultPath: `${safeFileStem(record.name)}.patternsoft.json`,
         })
         if (path) {
           await writeProjectFile(path, content)
@@ -148,7 +139,7 @@ export function CommandBar() {
         }
       } else {
         downloadTextFile(
-          `${safeFilename(record.name)}.patternsoft.json`,
+          `${safeFileStem(record.name)}.patternsoft.json`,
           content,
           'application/json'
         )
@@ -162,7 +153,7 @@ export function CommandBar() {
     }
   }
 
-  const parseAndOpenProject = (raw: string, projectPath: string | null) => {
+  const parseAndOpenProject = useCallback((raw: string, projectPath: string | null) => {
     const parsed = JSON.parse(raw) as unknown
     const isRecordContainer = (x: unknown): x is { record: unknown } =>
       Boolean(
@@ -193,7 +184,7 @@ export function CommandBar() {
       pattern: record,
     })
     setMessage('Opened project file.', 2200)
-  }
+  }, [openDocument, setMessage])
 
   const openImportedRecord = useCallback(
     (r: PatternRecord, sourcePath: string | null) => {
@@ -239,7 +230,7 @@ export function CommandBar() {
         err instanceof Error ? err.message : 'Failed to open project file'
       setMessage(msg, 3500)
     }
-  }, [openDocument, setMessage])
+  }, [parseAndOpenProject, setMessage])
 
   const handleOpenBundleTauri = useCallback(async () => {
     try {
@@ -277,7 +268,7 @@ export function CommandBar() {
     }
     try {
       const bytes = await exportPatternBundle(record)
-      const filename = `${safeFilename(record.name)}.patternsoftbundle`
+      const filename = `${safeFileStem(record.name)}.patternsoftbundle`
       if (isTauri()) {
         const { save } = await import('@tauri-apps/plugin-dialog')
         const path = await save({
@@ -392,7 +383,7 @@ export function CommandBar() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [requestSave, handleOpenFileTauri])
+  }, [requestSave, handleOpenFileTauri, openHelp, setNewDocumentModalOpen])
 
   useEffect(() => {
     const onOpenFile = () => {
@@ -1007,6 +998,8 @@ export function CommandBar() {
             </div>
           </details>
         )}
+
+        <UpdateBadge />
 
         {dirty && !saving && (
           <span

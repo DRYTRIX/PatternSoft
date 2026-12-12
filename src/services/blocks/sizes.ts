@@ -173,3 +173,106 @@ export function createStandardSizedPattern(
   const others = STANDARD_SIZES.filter((s) => s.id !== base.id).map((s) => ({ name: s.id, measurements: s.m }))
   return { pieces, grading: addDraftedSizes(pieces, grading, others).grading }
 }
+
+export interface RedraftResult {
+  pieces: PatternPiece[]
+  grading: GradingTable
+  /** Pieces left as they were because their outline was changed by hand (points added or removed). */
+  skippedPieces: string[]
+}
+
+/**
+ * New measurements for the base size of a drafted pattern ("my waist changed", "I measured the
+ * hip wrong"). The block is drafted again with the old and the new numbers; every point, curve
+ * handle, grainline, dart and label then moves by the difference between the two drafts. Hand
+ * changes made since drafting (a lengthened hem, a moved notch, a reshaped curve, pieces moved
+ * on the sheet) are kept. Other drafted sizes are graded again from the new base.
+ */
+export function redraftBaseSize(
+  pieces: PatternPiece[],
+  grading: GradingTable,
+  measurements: BodyMeasurements
+): RedraftResult {
+  const src = grading.draftSource
+  if (!src) throw new Error('This pattern was not drafted from measurements.')
+  const oldM = src.measurementsBySize[grading.baseSize]
+  if (!oldM) throw new Error(`No measurements stored for the base size ${grading.baseSize}.`)
+  const oldDraft = draftPieces(src, oldM)
+  const newDraft = draftPieces(src, measurements)
+  const skipped = new Set<string>()
+
+  const shift = (p: PathPoint, o: PathPoint, n: PathPoint): PathPoint => {
+    const dx = n.x - o.x
+    const dy = n.y - o.y
+    const moved: PathPoint = { ...p, x: p.x + dx, y: p.y + dy }
+    if (p.curve) {
+      // Follow the new draft's handles where both drafts have them; otherwise carry them along.
+      const hin = o.curve && n.curve ? { x: n.curve.in.x - o.curve.in.x, y: n.curve.in.y - o.curve.in.y } : { x: dx, y: dy }
+      const hout = o.curve && n.curve ? { x: n.curve.out.x - o.curve.out.x, y: n.curve.out.y - o.curve.out.y } : { x: dx, y: dy }
+      moved.curve = {
+        in: { x: p.curve.in.x + hin.x, y: p.curve.in.y + hin.y },
+        out: { x: p.curve.out.x + hout.x, y: p.curve.out.y + hout.y },
+      }
+    }
+    if (p.arc && o.arc && n.arc) moved.arc = { ...p.arc, radius: Math.max(0.1, p.arc.radius + n.arc.radius - o.arc.radius) }
+    return moved
+  }
+
+  const nextPieces = pieces.map((piece) => {
+    const ref = piece.draftRef
+    if (!ref || ref.blockId !== src.blockId) return piece
+    const op = oldDraft[ref.index]
+    const np = newDraft[ref.index]
+    if (!op || !np || op.points.length !== piece.points.length || np.points.length !== op.points.length) {
+      skipped.add(piece.name || 'Piece')
+      return piece
+    }
+    const next: PatternPiece = { ...piece, points: piece.points.map((p, i) => shift(p, op.points[i], np.points[i])) }
+    if (piece.internalPaths) {
+      next.internalPaths = piece.internalPaths.map((path, k) => {
+        const o = op.internalPaths?.[k]
+        const n = np.internalPaths?.[k]
+        return o && n && o.length === path.length && n.length === path.length ? path.map((p, i) => shift(p, o[i], n[i])) : path
+      })
+    }
+    if (piece.pieceAnnotations) {
+      next.pieceAnnotations = piece.pieceAnnotations.map((a, k) => {
+        const o = op.pieceAnnotations?.[k]
+        const n = np.pieceAnnotations?.[k]
+        return o && n && o.text === a.text ? { ...a, x: a.x + n.x - o.x, y: a.y + n.y - o.y } : a
+      })
+    }
+    if (piece.grainLine && op.grainLine && np.grainLine) {
+      const g = piece.grainLine
+      next.grainLine = {
+        from: { x: g.from.x + np.grainLine.from.x - op.grainLine.from.x, y: g.from.y + np.grainLine.from.y - op.grainLine.from.y },
+        to: { x: g.to.x + np.grainLine.to.x - op.grainLine.to.x, y: g.to.y + np.grainLine.to.y - op.grainLine.to.y },
+      }
+    }
+    if (piece.darts?.length && op.darts?.length === piece.darts.length && np.darts?.length === op.darts.length) {
+      next.darts = piece.darts.map((d, k) => ({
+        ...d,
+        widthMm: Math.max(0, d.widthMm + np.darts![k].widthMm - op.darts![k].widthMm),
+        lengthMm: Math.max(0, d.lengthMm + np.darts![k].lengthMm - op.darts![k].lengthMm),
+      }))
+    }
+    return next
+  })
+
+  let nextGrading: GradingTable = {
+    ...grading,
+    draftSource: {
+      ...src,
+      measurementsBySize: { ...src.measurementsBySize, [grading.baseSize]: { ...measurements } },
+    },
+  }
+  const others = grading.sizes
+    .filter((s) => s !== grading.baseSize && src.measurementsBySize[s])
+    .map((s) => ({ name: s, measurements: src.measurementsBySize[s] as unknown as BodyMeasurements }))
+  if (others.length) {
+    const regraded = addDraftedSizes(nextPieces, nextGrading, others)
+    nextGrading = regraded.grading
+    regraded.skippedPieces.forEach((n) => skipped.add(n))
+  }
+  return { pieces: nextPieces, grading: nextGrading, skippedPieces: [...skipped] }
+}

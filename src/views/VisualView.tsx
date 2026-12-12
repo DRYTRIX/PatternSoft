@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect, useMemo } from 'react'
+import { useRef, useState, useCallback, useEffect, useMemo, lazy, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import type {
   PatternPiece,
@@ -81,8 +81,17 @@ import {
 import { useEditorShell } from '../context/EditorShellContext'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { clonePieceWithNewIds } from '../services/pieceClone'
-import { isSizeLikeName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
+import { cutText, interfacingCountOf, isSizeLikeName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
 import { SizesDialog } from '../components/SizesDialog'
+import { ChangeMeasurementsDialog } from '../components/ChangeMeasurementsDialog'
+import { FacingDialog } from '../components/FacingDialog'
+import { OpeningDialog } from '../components/OpeningDialog'
+import { openingSegment } from '../services/opening'
+import { AddPieceDialog } from '../components/AddPieceDialog'
+import { gradeBandToEdge } from '../services/patternEdges'
+import { gradeFacing } from '../services/facing'
+import { canDraftMoreSizes } from '../services/blocks'
+import { translatePiece } from '../services/blocks/draftKit'
 import { useInspectorSlots } from '../context/InspectorSlotsContext'
 import { migrateProjectPieces } from '../services/parametricMigration'
 import { getFabrics, type Fabric } from '../services/fabricLibrary'
@@ -90,7 +99,6 @@ import { visualThumbnailDataUrl } from '../services/thumbnail'
 import { defaultProjectPathForRecord } from '../services/workspace'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
-import { ThreeDPreviewDialog } from '../components/ThreeDPreviewDialog'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DialogShell } from '../components/DialogShell'
 import { LayoutView } from './LayoutView'
@@ -130,7 +138,6 @@ import {
   parseGradeRuleLibrary,
   serializeGradeRules,
 } from '../services/gradingRules'
-import { pdfFirstPageToDataUrl } from '../services/pdfToImage'
 import { dartWedge, notchPath, notchLine } from '../services/pieceRendering'
 import { HeadsUpInput } from '../components/HeadsUpInput'
 import { LengthInput } from '../ui/LengthInput'
@@ -153,6 +160,9 @@ import { VersionHistoryPanel } from '../components/VersionHistory'
 import { ToolButton } from '../components/AppShell/ToolButton'
 import type { ReactElement } from 'react'
 import { markUsed } from '../services/census'
+
+// three.js is only needed once the 3D preview opens, so it loads then.
+const ThreeDPreviewDialog = lazy(() => import('../components/ThreeDPreviewDialog').then((m) => ({ default: m.ThreeDPreviewDialog })))
 
 function eventToPatternCoords(
   e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>
@@ -367,11 +377,9 @@ function pieceLabelLayout(piece: PatternPiece, grain: { from: XY; to: XY } | nul
     }
   }
   const cut =
-    typeof piece.cutCount === 'number' && piece.cutCount > 0
-      ? `Cut ${piece.cutCount}${piece.cutOnFold ? ' on fold' : ''}`
-      : piece.cutOnFold
-        ? 'Cut on fold'
-        : null
+    (typeof piece.cutCount === 'number' && piece.cutCount > 0) || piece.cutOnFold || interfacingCountOf(piece)
+      ? cutText(piece)
+      : null
   const size = sizeLabel ?? piece.labelSize?.trim()
   const sub = [size ? sizeText(size) : null, cut].filter(Boolean).join(' · ')
   const name = piece.name?.trim() || 'Piece'
@@ -1003,6 +1011,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     useState<ValidationResult | null>(null)
   const [preview3dOpen, setPreview3dOpen] = useState(false)
   const [sizesOpen, setSizesOpen] = useState(false)
+  const [measurementsOpen, setMeasurementsOpen] = useState(false)
+  const [facingPieceId, setFacingPieceId] = useState<string | null>(null)
+  const [openingPieceId, setOpeningPieceId] = useState<string | null>(null)
+  const [addPieceOpen, setAddPieceOpen] = useState(false)
+  // Drafted from measurements (and the outline still matches the block): "Measurements…" can redraft it.
+  const draftedFromMeasurements = useMemo(() => canDraftMoreSizes(pieces, grading), [pieces, grading])
+  const draftedFromMeasurementsRef = useRef(draftedFromMeasurements)
+  useEffect(() => {
+    draftedFromMeasurementsRef.current = draftedFromMeasurements
+  }, [draftedFromMeasurements])
   /** Pattern mm per screen pixel (from the canvas), so handles and labels keep their screen size. */
   const [upp, setUpp] = useState(1)
   const uppRef = useRef(1)
@@ -1085,6 +1103,19 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   useEffect(() => {
     setSnapToGrid(settings.canvas.defaultSnapToGrid)
   }, [settings.canvas.defaultSnapToGrid])
+
+  useEffect(() => {
+    const onRequest = () => {
+      if (draftedFromMeasurementsRef.current) setMeasurementsOpen(true)
+      else
+        setMessage(
+          "This pattern wasn't drafted from measurements, so there's nothing to redraft. To fit it, use Lengthen or shorten, or start a new pattern from your measurements.",
+          6000,
+        )
+    }
+    window.addEventListener('patternsoft-request-change-measurements', onRequest)
+    return () => window.removeEventListener('patternsoft-request-change-measurements', onRequest)
+  }, [setMessage])
 
   useEffect(() => {
     const onRequestPrint = () => setPrintOpen(true)
@@ -1373,15 +1404,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
+    // flipActivePiece and setPointCurve are declared further down (so can't be listed here);
+    // everything they depend on is already in this list, so the handler never sees stale ones.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     grading,
     isEditingBase,
+    isPieceVisible,
     openedPattern?.name,
     piece,
     pieces,
     pushSnapshot,
+    selectedNotchId,
     selectedPointId,
     selectedPointIds,
+    setActiveTool,
     setMessage,
     setPiece,
     undoRedo,
@@ -1501,6 +1538,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         canvasBackground.yMm + canvasBackground.heightMm
       ),
     }
+    // Deliberately keyed on the four edges, not the pieceBounds object (a new one every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     canvasBackground,
     pieceBounds.minX,
@@ -1576,7 +1615,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         })}
       </defs>
     )
-  }, [gradedPieces])
+  }, [gradedPieces, isPieceVisible, pieces])
 
   const selectionBounds = useMemo(() => {
     if (!gradedPiece || gradedPiece.points.length === 0) return null
@@ -1854,16 +1893,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         }),
       }))
     },
-    [
-      grading,
-      isEditingBase,
-      piece.points,
-      pieces,
-      pushSnapshot,
-      selectedPointId,
-      selectedPointIds,
-      setPiece,
-    ]
+    [grading, isEditingBase, pieces, pushSnapshot, selectedPointId, selectedPointIds, setPiece]
   )
 
   const handleCanvasKeyDown = useCallback(
@@ -2857,38 +2887,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setSelectedNotchId(null)
       setMarquee(null)
     },
-    [
-      activePieceIndex,
-      gradedPiece,
-      gradedPieces,
-      isPieceVisible,
-      settings.units,
-      activeTool,
-      addPoint,
-      annotations,
-      convertSegmentToCurve,
-      dartRotatePivotId,
-      dartRotateStep,
-      gradedPiece.closed,
-      gradedPiece.notches,
-      gradedPiece.points,
-      grading,
-      isEditingBase,
-      layers,
-      piece,
-      pieces,
-      pushSnapshot,
-      pushSnapshotInternal,
-      seams,
-      selectedDartId,
-      selectionFilter,
-      selectedPointId,
-      selectedPointIds,
-      setAnnotations,
-      setMessage,
-      setPiece,
-      setPointCurve,
-    ]
+    [dartRotateStep, selectedDartId, activeTool, gradedPiece, isEditingBase, piece.points, piece.closed, piece.grainLineLocked, selectedSegment, selectedPointId, dartRotatePivotId, setMessage, pushSnapshot, pieces, grading, setPiece, gradedPieces, activePieceIndex, isPieceVisible, measureChainMode, snapToGrid, measureLine, snapRadiusMm, measureChainIds, settings.units, snapGrid, pushSnapshotInternal, layers, annotations, seams, setAnnotations, setActiveTool, constrainedRefPoint, compassState, selectionFilter.notches, selectionFilter.vertices, selectionFilter.segments, selectedPointIds, setPointCurve, convertSegmentToCurve, addPoint]
   )
 
   const handleSvgPointerMove = useCallback(
@@ -3175,25 +3174,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
       movePoint(selectedPointId, x, y)
     },
-    [
-      dragging,
-      draggingHandle,
-      isEditingBase,
-      lineDraft,
-      marquee,
-      measureLine,
-      movePoint,
-      piece.points,
-      pieces,
-      rectangleDraft,
-      selectedPointId,
-      setPiece,
-      setPointCurve,
-      snapGrid,
-      snapRadiusMm,
-      snapToGrid,
-      snapToPoints,
-    ]
+    [activeTool, dragging, draggingHandle, gradedPiece.closed, gradedPiece.notches, gradedPiece.points, grainlineDraft, isEditingBase, lineDraft, marquee, measureLine, movePoint, piece.points, pieces, rectangleDraft, selectedPointId, selectionFilter.notches, selectionFilter.segments, selectionFilter.vertices, setPiece, setPointCurve, snapGrid, snapRadiusMm, snapToGrid, snapToPoints]
   )
 
   const handleSvgPointerUp = useCallback(() => {
@@ -3725,6 +3706,63 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     [isEditingBase, pieces, grading, pushSnapshot, setPieces, setActivePieceIndex, setMessage]
   )
 
+  const requestFacing = useCallback(
+    (pieceId: string) => {
+      const target = pieces.find((p) => p.id === pieceId)
+      if (!target) return
+      if (!isEditingBase) {
+        setMessage(`Switch to size ${grading.baseSize} to add a facing: it is made on the base size and graded to the others.`, 4000)
+        return
+      }
+      if (!target.closed || target.points.length < 3) {
+        setMessage('Close the outline of this piece first: a facing follows a finished edge.', 3500)
+        return
+      }
+      setFacingPieceId(pieceId)
+    },
+    [pieces, isEditingBase, grading.baseSize, setMessage]
+  )
+
+  const requestAddPiece = useCallback(() => {
+    if (!isEditingBase) {
+      setMessage(`Switch to size ${grading.baseSize} to add pieces.`, 3000)
+      return
+    }
+    setAddPieceOpen(true)
+  }, [isEditingBase, grading.baseSize, setMessage])
+
+  const requestOpening = useCallback(
+    (pieceId: string) => {
+      if (!isEditingBase) {
+        setMessage(`Switch to size ${grading.baseSize} to change the opening: it is made on the base size and graded to the others.`, 4000)
+        return
+      }
+      setOpeningPieceId(pieceId)
+    },
+    [isEditingBase, grading.baseSize, setMessage]
+  )
+
+  // Command palette: "Add a piece…", "Make a facing…", "Buttons or zip…" (on the active piece).
+  useEffect(() => {
+    const onAdd = () => requestAddPiece()
+    const onFacing = () => {
+      if (!piece?.closed) setMessage('Select a closed piece first, then make a facing for it.', 3500)
+      else requestFacing(piece.id)
+    }
+    const onOpening = () => {
+      if (!piece || openingSegment(piece) == null) setMessage('Select a piece cut on the fold, or with a centre front or back seam.', 3500)
+      else requestOpening(piece.id)
+    }
+    window.addEventListener('patternsoft-request-add-piece', onAdd)
+    window.addEventListener('patternsoft-request-facing', onFacing)
+    window.addEventListener('patternsoft-request-opening', onOpening)
+    return () => {
+      window.removeEventListener('patternsoft-request-add-piece', onAdd)
+      window.removeEventListener('patternsoft-request-facing', onFacing)
+      window.removeEventListener('patternsoft-request-opening', onOpening)
+    }
+  }, [piece, requestAddPiece, requestFacing, requestOpening, setMessage])
+
   const requestRemovePiece = useCallback(
     (pieceId: string) => {
       const idx = pieces.findIndex((p) => p.id === pieceId)
@@ -3757,7 +3795,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       rotateSelection,
       focusPiece,
       addPiece: addPieceAction,
+      requestAddPiece,
       duplicatePiece: duplicatePieceAction,
+      requestFacing,
+      requestOpening,
       requestRemovePiece,
       updatePieces: updatePiecesAction,
       hiddenPieceIds,
@@ -3774,7 +3815,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     rotateSelection,
     focusPiece,
     addPieceAction,
+    requestAddPiece,
     duplicatePieceAction,
+    requestFacing,
+    requestOpening,
     requestRemovePiece,
     updatePiecesAction,
     hiddenPieceIds,
@@ -5756,6 +5800,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   if (isPdf) {
                     try {
                       const arrayBuffer = await file.arrayBuffer()
+                      const { pdfFirstPageToDataUrl } = await import('../services/pdfToImage')
                       const dataUrl = await pdfFirstPageToDataUrl(arrayBuffer)
                       const img = new Image()
                       img.onload = () => {
@@ -6023,6 +6068,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             >
               {grading.sizes.length > 1 ? 'Sizes…' : '+ Add sizes'}
             </button>
+            {draftedFromMeasurements && (
+              <button
+                type="button"
+                className="toggle-chip"
+                onClick={() => setMeasurementsOpen(true)}
+                title={`Change the measurements this pattern is drafted from (${grading.baseSize}) — your changes by hand are kept`}
+              >
+                Measurements…
+              </button>
+            )}
             <span className="w-px h-4 bg-[var(--color-border)]" aria-hidden />
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               Snap<span className="max-[1199px]:hidden"> to</span>
@@ -7536,6 +7591,90 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}
       />
+      <AddPieceDialog
+        open={addPieceOpen}
+        pieces={pieces}
+        onClose={() => setAddPieceOpen(false)}
+        onDrawOwn={addPieceAction}
+        onAdd={(newPiece, sizedTo) => {
+          pushSnapshot(pieces, grading)
+          // Beside everything else, top-aligned, so it lands in view and on nothing.
+          const all = pieces.length ? getBoundsForPieces(pieces) : { minX: 0, minY: 0, maxX: -60, maxY: 0 }
+          const b = getBounds(newPiece)
+          const placed: PatternPiece = { ...translatePiece(newPiece, all.maxX + 60 - b.minX, all.minY - b.minY), sizedTo }
+          setPieces((prev) => [...prev, placed])
+          // A band sized to the waist or neckline grows and shrinks with it in every size.
+          if (sizedTo && grading.sizes.length > 1) setGrading(gradeBandToEdge(placed, pieces, grading, sizedTo))
+          setActivePieceIndex(pieces.length)
+          setMessage(`${placed.name} added. Undo with Ctrl+Z.`, 3000)
+        }}
+      />
+      <OpeningDialog
+        open={openingPieceId != null}
+        piece={pieces.find((p) => p.id === openingPieceId) ?? null}
+        grading={grading}
+        onClose={() => setOpeningPieceId(null)}
+        onApply={(result, message) => {
+          const idx = pieces.findIndex((p) => p.id === openingPieceId)
+          if (idx < 0) return
+          pushSnapshot(pieces, grading)
+          setPieces((prev) => prev.map((p, i) => (i === idx ? result.piece : p)))
+          setGrading(result.grading)
+          setMessage(message, 7000)
+        }}
+      />
+      <FacingDialog
+        open={facingPieceId != null}
+        piece={pieces.find((p) => p.id === facingPieceId) ?? null}
+        initialSegments={
+          facingPieceId === piece?.id
+            ? selectedSegmentIndices.length
+              ? selectedSegmentIndices
+              : selectedSegment
+                ? [selectedSegment.index]
+                : []
+            : []
+        }
+        onClose={() => setFacingPieceId(null)}
+        onCreate={(result, edge, widthMm) => {
+          const idx = pieces.findIndex((p) => p.id === facingPieceId)
+          if (idx < 0) return
+          const src = pieces[idx]
+          pushSnapshot(pieces, grading)
+          // Beside all pieces, so it doesn't land on top of the garment.
+          const all = getBoundsForPieces(pieces)
+          const fb = getBounds(result.piece)
+          const dx = all.maxX + 60 - fb.minX
+          const dy = getBounds(src).minY - fb.minY
+          const moved: PatternPiece = {
+            ...translatePiece(result.piece, dx, dy),
+            facingOf: { pieceId: src.id, startPointId: src.points[edge.start].id, count: edge.count, widthMm },
+          }
+          setPieces((prev) => {
+            const next = [...prev]
+            next.splice(idx + 1, 0, moved)
+            return next
+          })
+          if (grading.sizes.length > 1) setGrading(gradeFacing(src, edge, widthMm, moved, grading))
+          setActivePieceIndex(idx + 1)
+          setMessage(
+            result.warnings.length ? `${moved.name} added. ${result.warnings[0]}` : `${moved.name} added. Undo with Ctrl+Z.`,
+            result.warnings.length ? 9000 : 3500,
+          )
+        }}
+      />
+      <ChangeMeasurementsDialog
+        open={measurementsOpen && draftedFromMeasurements}
+        onClose={() => setMeasurementsOpen(false)}
+        pieces={pieces}
+        grading={grading}
+        onApply={(result, message) => {
+          pushSnapshot(pieces, grading)
+          setPieces(result.pieces)
+          setGrading(result.grading)
+          setMessage(message, 6000)
+        }}
+      />
       <SizesDialog
         open={sizesOpen}
         onClose={() => setSizesOpen(false)}
@@ -7548,13 +7687,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           setMessage(message, 4000)
         }}
       />
-      <ThreeDPreviewDialog
-        open={preview3dOpen}
-        onClose={() => setPreview3dOpen(false)}
-        title={openedPattern?.name ?? 'Pattern'}
-        pieces={preview3dPieces}
-        seams={seams}
-      />
+      {preview3dOpen && (
+        <Suspense fallback={null}>
+          <ThreeDPreviewDialog
+            open
+            onClose={() => setPreview3dOpen(false)}
+            title={openedPattern?.name ?? 'Pattern'}
+            pieces={preview3dPieces}
+            seams={seams}
+          />
+        </Suspense>
+      )}
       <DialogShell
         open={historyDrawerOpen}
         onClose={() => setHistoryDrawerOpen(false)}

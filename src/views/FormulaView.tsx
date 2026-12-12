@@ -106,6 +106,9 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
         }
       }))
     }
+    // Load the form once per opened pattern: re-reading the record on every change would
+    // overwrite what is being typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openedPattern?.id])
 
   const varsMap = useMemo(() => buildVarsMap(vars), [vars])

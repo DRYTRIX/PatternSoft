@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { PatternPiece } from '../../../types/visual'
 import { DEFAULT_BODY_MEASUREMENTS, getBlock } from '../../blocks'
 import { estimateFabricLengthMm, foldEdgeOf, formatFabricLength, layoutCopies, layoutCopiesOf, nestForCutting, sourceIdOf } from '../cutting'
 import { applyPlacement, centerOf } from '../placement'
@@ -76,5 +77,32 @@ describe('fold pieces', () => {
     const w = (p: typeof front) => getBounds(p).maxX - getBounds(p).minX
     expect(open.otherHalf).toBeDefined()
     expect(Math.abs(w(open.cut) - 2 * w(folded.cut))).toBeLessThan(3)
+  })
+})
+
+describe('interfacing estimate', () => {
+  it('is null with nothing interfaced, and covers the interfaced pieces otherwise', async () => {
+    const { estimateInterfacingMm } = await import('../cutting')
+    const rect = (w: number, h: number, extra: Partial<PatternPiece> = {}): PatternPiece => ({
+      id: `r${w}x${h}`,
+      name: 'r',
+      closed: true,
+      points: [
+        { id: 'a', x: 0, y: 0 },
+        { id: 'b', x: w, y: 0 },
+        { id: 'c', x: w, y: h },
+        { id: 'd', x: 0, y: h },
+      ],
+      notches: [],
+      seamAllowance: { defaultMm: 0, perSegment: {}, cornerMode: 'miter' },
+      ...extra,
+    })
+    expect(estimateInterfacingMm([rect(100, 100)])).toBeNull()
+    const mm = estimateInterfacingMm([rect(300, 100, { interfacingCount: 2 })])!
+    // Single-layer 90 cm interfacing: two 30 × 10 cm pieces fit side by side in one 10 cm row (+ gap).
+    expect(mm).toBeGreaterThanOrEqual(100)
+    expect(mm).toBeLessThan(150)
+    // A 80 cm band turns across the 90 cm width instead of running down it.
+    expect(estimateInterfacingMm([rect(800, 40, { interfacingCount: 1 })])!).toBeLessThan(100)
   })
 })

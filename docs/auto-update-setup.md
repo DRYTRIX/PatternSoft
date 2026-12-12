@@ -1,10 +1,16 @@
 # Setting up auto-update
 
-PatternSoft doesn't check for updates today — users have to notice a new release on GitHub and
-reinstall manually. Tauri's updater plugin can fix this, but it needs one manual, one-time step
-(generating a signing keypair and storing the private half as a secret) that can't be done from
-inside a coding session — so this is a runbook to follow when ready, not something wired up
-automatically.
+PatternSoft already **tells users when a new version is out** (`src/services/updates.ts`): once a
+day it reads the public GitHub release list, shows a notice with the release notes, and opens the
+right installer in the browser. That needs no keys and works for every package type, including
+deb, rpm and the portable exe, which an in-app updater can't replace anyway.
+
+What it doesn't do is download and install the update *inside* the app. That is Tauri's updater
+plugin, which needs one manual, one-time step (generating a signing keypair and storing the private
+half as a secret) that can't be done from inside a coding session — so this is a runbook to follow
+when ready, not something wired up automatically. Once it's set up, the "Download" button in
+`src/components/UpdateNotice.tsx` can call `update.downloadAndInstall()` for the Windows installer,
+dmg and AppImage builds and keep the browser download for the others.
 
 This was deliberately **not** wired into `tauri.conf.json`/`Cargo.toml`/`release.yml` directly:
 those files are load-bearing for every build, and getting the updater config subtly wrong (a bad

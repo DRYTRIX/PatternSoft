@@ -104,6 +104,8 @@ export interface PatternPiece {
   grainLine?: GrainLine | null
   grainLineLocked?: boolean
   notches: Notch[]
+  /** What each edge is ("Neckline", "Hem"…), keyed by the id of the point the edge starts at. */
+  edgeLabels?: Record<string, string>
   darts?: Dart[]
   /** Internal paths (fold lines, etc.); each path is an array of PathPoints. */
   internalPaths?: InternalPath[]
@@ -113,6 +115,12 @@ export interface PatternPiece {
   labelSize?: string
   /** Cut count for export (e.g. 2 = "Cut 2"). */
   cutCount?: number
+  /** Also cut this many from interfacing (facings, collars, button bands). 0 / missing = none. */
+  interfacingCount?: number
+  /** A facing made with "Facing…": the piece and edges it copies, so it can follow when they change. */
+  facingOf?: { pieceId: string; startPointId: string; count: number; widthMm: number }
+  /** A band (waistband, binding) sized to the pattern's waist or neckline: its length follows that edge. */
+  sizedTo?: 'waist' | 'neckline'
   /** Cut with one edge on the fabric fold (labels read "Cut 1 on fold"). */
   cutOnFold?: boolean
   /**

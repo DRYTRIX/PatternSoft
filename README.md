@@ -18,6 +18,9 @@ small studios doing precision drafting and small-batch production.
 - **Anonymous usage statistics**: the desktop app sends a small anonymous census once a day
   (on by default, off under Settings → Privacy). See [docs/privacy.md](docs/privacy.md) for exactly
   what is and isn't sent.
+- **New version notice**: the desktop app checks GitHub once a day and tells you when a new
+  version is out, with its release notes and the right download for your computer (off under
+  Settings → About).
 
 ## Getting the app
 

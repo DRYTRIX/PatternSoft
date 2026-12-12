@@ -143,6 +143,8 @@ export interface PieceSpec {
   seamMm: number
   /** Segment index → allowance override (e.g. 0 on a fold, deeper hem). */
   seamPerSegment?: Record<number, number>
+  /** What each edge is, by segment index ("Neckline", "Shoulder seam", "Hem"…). */
+  edgeNames?: string[]
   grain: { from: XY; to: XY }
   notches?: Notch[]
   darts?: Dart[]
@@ -165,6 +167,9 @@ export function buildPiece(spec: PieceSpec): PatternPiece {
     seamAllowance: { defaultMm: spec.seamMm, perSegment: spec.seamPerSegment ?? {}, cornerMode: 'miter' },
     grainLine: { from: rnd(spec.grain.from), to: rnd(spec.grain.to) },
     notches: spec.notches ?? [],
+    edgeLabels: spec.edgeNames
+      ? Object.fromEntries(spec.edgeNames.map((name, i) => [spec.points[i]?.id, name]).filter(([id, name]) => id && name))
+      : undefined,
     darts: spec.darts ?? [],
     pieceAnnotations: spec.annotations ?? [],
     internalPaths: (spec.internal ?? []).map((line) => line.map((p) => ({ id: createPointId(), x: round(p.x), y: round(p.y) }))),

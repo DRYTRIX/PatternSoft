@@ -97,6 +97,6 @@ const [tauriChanged, cargoChanged, lockChanged] = await Promise.all([
 ]);
 
 if (tauriChanged || cargoChanged || lockChanged) {
-  // eslint-disable-next-line no-console
+   
   console.log(`Synced app version to ${version}`);
 }

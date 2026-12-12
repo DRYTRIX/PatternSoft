@@ -50,7 +50,7 @@ function OpenSavedDocument({ children }: { children: React.ReactNode }) {
         visual: { pieces: [INVALID_PIECE], grading: EMPTY_GRADING },
       },
     })
-  }, [])
+  }, [openDocument])
   return <>{children}</>
 }
 
@@ -68,13 +68,16 @@ function PublishLiveState({ children }: { children: React.ReactNode }) {
       focusPiece: () => {},
       addPiece: () => {},
       duplicatePiece: () => {},
+      requestFacing: () => {},
+      requestAddPiece: () => {},
+      requestOpening: () => {},
       requestRemovePiece: () => {},
       updatePieces: () => {},
       hiddenPieceIds: new Set<string>(),
       togglePieceVisible: () => {},
     })
     return () => setActions(null)
-  }, [])
+  }, [setActions])
   return <>{children}</>
 }
 

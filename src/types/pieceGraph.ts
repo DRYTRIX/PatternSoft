@@ -107,7 +107,7 @@ export type FeatureNode =
   | { id: NodeId; kind: 'suppressed'; wraps: NodeId }
 
 export type GeneratorKind =
-  'flounce' | 'circleSkirt' | 'biasStrip' | 'waistband' | 'sleeve' | 'pocket'
+  'flounce' | 'circleSkirt' | 'biasStrip' | 'waistband' | 'sleeve' | 'pocket' | 'patchPocket'
 
 /** Non-parametric passthrough metadata carried straight onto the resolved PatternPiece. */
 export interface PieceGraphMetadata {

@@ -10,6 +10,7 @@ import {
   angleAtPointDeg,
   getSegmentRadiusMm,
   getBounds,
+  flattenPoints,
   getEffectiveSeamAllowance,
   setSegmentLengthMm,
   setAngleAtVertexDeg,
@@ -20,8 +21,10 @@ import {
 import type { NotchType, PatternPiece } from '../../types/visual'
 import { useVisualValidation } from '../../hooks/useVisualValidation'
 import { LengthInput } from '../../ui/LengthInput'
-import { lengthenLines, lengthenPiece } from '../../services/fitAdjustments'
+import { addFullness, lengthenLines, lengthenPiece, type FullnessKind } from '../../services/fitAdjustments'
 import { translatePiece } from '../../services/blocks/draftKit'
+import { edgeLabelOf } from '../../services/facing'
+import { openingSegment } from '../../services/opening'
 
 function Card({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
@@ -194,6 +197,157 @@ function LengthCard({
   )
 }
 
+const RATIOS = [1.5, 2, 2.5, 3]
+
+/** The same piece's other half: "Skirt front" ↔ "Skirt back". */
+function partnerOf(piece: PatternPiece, pieces: PatternPiece[]): PatternPiece[] {
+  const key = (p: PatternPiece) => (p.name || '').toLowerCase().replace(/\b(front|back)\b/g, '').trim()
+  const k = key(piece)
+  if (!k || !/\b(front|back)\b/i.test(piece.name || '')) return []
+  return pieces.filter((p) => p.id !== piece.id && p.closed && key(p) === k && /\b(front|back)\b/i.test(p.name || ''))
+}
+
+/** "Add fullness": gathers (spread evenly) or flare (hem only), the paper way. */
+function FullnessCard({
+  piece,
+  units,
+  actions,
+  onDone,
+}: {
+  piece: PatternPiece
+  units: 'mm' | 'cm' | 'in'
+  actions: NonNullable<ReturnType<typeof useVisualActions>['actions']>
+  onDone: (message: string) => void
+}) {
+  const [kind, setKind] = useState<FullnessKind>('flare')
+  const [ratio, setRatio] = useState(1.5)
+  const [hemMm, setHemMm] = useState(200)
+  const [slashes, setSlashes] = useState(3)
+  const [both, setBoth] = useState(true)
+  const others = partnerOf(piece, actions.pieces)
+
+  const apply = () => {
+    const targets = new Set([piece.id, ...(both ? others.map((p) => p.id) : [])])
+    const opts = { kind, ratio, hemMm, slashes }
+    actions.updatePieces((prev) => {
+      const before = new Map(prev.filter((p) => targets.has(p.id)).map((p) => [p.id, getBounds(p)]))
+      const next = prev.map((p) => (targets.has(p.id) ? addFullness(p, opts, (q) => flattenPoints(q.points, true)) : p))
+      // Pieces laid to the right of a widened piece move over to stay clear of it.
+      const grown = next
+        .filter((p) => before.has(p.id))
+        .map((p) => ({ id: p.id, was: before.get(p.id)!, now: getBounds(p) }))
+        .filter((g) => g.now.maxX > g.was.maxX + 0.5)
+      if (!grown.length) return next
+      // Every piece (widened ones too) clears the growth of the pieces to its left.
+      return next.map((p) => {
+        const pb = before.get(p.id) ?? getBounds(p)
+        const push = grown
+          .filter((g) => g.id !== p.id && pb.minX >= g.was.maxX - 1 && pb.minY < g.now.maxY && pb.maxY > g.now.minY)
+          .reduce((sum, g) => sum + (g.now.maxX - g.was.maxX), 0)
+        return push > 0 ? translatePiece(p, push, 0) : p
+      })
+    })
+    const who = targets.size === 1 ? piece.name || 'piece' : `${targets.size} pieces`
+    onDone(
+      kind === 'gather'
+        ? `${who}: ×${ratio} wide, ready to gather. Undo with Ctrl+Z.`
+        : kind === 'flare'
+          ? `${who}: the hem flares out. Undo with Ctrl+Z.`
+          : `${who}: the top is wider, ready to gather. Undo with Ctrl+Z.`,
+    )
+  }
+
+  const chip = (k: FullnessKind, label: string) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={kind === k}
+      onClick={() => setKind(k)}
+      className="text-small focus-outline"
+      style={{
+        padding: '3px 10px',
+        borderRadius: 999,
+        border: `1px solid ${kind === k ? 'var(--color-accent)' : 'var(--color-border)'}`,
+        background: kind === k ? 'var(--color-accent-subtle)' : 'transparent',
+        color: 'var(--color-text)',
+      }}
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <Card title="Add fullness">
+      <div role="radiogroup" aria-label="Kind of fullness" className="flex" style={{ gap: 6 }}>
+        {chip('flare', 'Flare')}
+        {chip('puff', 'Puff')}
+        {chip('gather', 'Gathers')}
+      </div>
+      {kind !== 'gather' ? (
+        <>
+          <Row label={kind === 'flare' ? 'Hem wider by' : 'Top wider by'} htmlFor="pp-flare">
+            <LengthInput
+              id="pp-flare"
+              valueMm={hemMm}
+              units={units}
+              minMm={0}
+              ariaLabel={kind === 'flare' ? 'Hem wider by' : 'Top wider by'}
+              onCommit={setHemMm}
+            />
+          </Row>
+          <Row label="Slashes" htmlFor="pp-slashes">
+            <input
+              id="pp-slashes"
+              type="number"
+              min={1}
+              max={8}
+              className="input-base px-2 py-1 text-small font-mono"
+              style={{ width: 70 }}
+              value={slashes}
+              onChange={(e) => setSlashes(Math.max(1, Math.min(8, Math.round(Number(e.target.value) || 1))))}
+            />
+          </Row>
+          <Hint>
+            {kind === 'flare'
+              ? 'Slashed from the hem up and opened at the hem: the waist stays the same. A curved hem turns up best narrow: 1–1.5 cm.'
+              : 'Slashed from the top down and opened at the top, to gather back in: the hem stays the same. For puff sleeves and gathered tops.'}
+          </Hint>
+        </>
+      ) : (
+        <>
+          <Row label="Width" htmlFor="pp-ratio">
+            <select
+              id="pp-ratio"
+              className="input-base text-small"
+              style={{ padding: '4px 8px' }}
+              value={ratio}
+              onChange={(e) => setRatio(Number(e.target.value))}
+            >
+              {RATIOS.map((r) => (
+                <option key={r} value={r}>
+                  ×{r} {r === 1.5 ? '(light)' : r === 2 ? '(full)' : r >= 2.5 ? '(very full)' : ''}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Hint>Spread evenly, top and bottom; the top is gathered back to fit. Darts are dropped: the gathers take their place.</Hint>
+        </>
+      )}
+      {others.length > 0 && (
+        <label className="flex items-center text-small" style={{ gap: 6 }}>
+          <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} />
+          Also {others.map((p) => p.name || 'piece').join(', ')}
+        </label>
+      )}
+      <div>
+        <SmallButton onClick={apply} title={kind === 'flare' ? 'Slash and spread at the hem' : kind === 'puff' ? 'Slash and spread at the top' : 'Spread the piece evenly'}>
+          Add {kind === 'flare' ? 'flare' : kind === 'puff' ? 'puff' : 'gathers'}
+        </SmallButton>
+      </div>
+    </Card>
+  )
+}
+
 export interface PropertiesPanelContentProps {
   /** Switch the inspector to its "Check" tab. */
   onShowCheck?: () => void
@@ -352,6 +506,25 @@ export function PropertiesPanelContent({ onShowCheck }: PropertiesPanelContentPr
               on fold
             </label>
           </Row>
+          <Row label="Interfacing" htmlFor="pp-interfacing">
+            <input
+              id="pp-interfacing"
+              type="number"
+              min={0}
+              max={20}
+              className="input-base text-small"
+              style={{ width: 56, padding: '4px 8px', fontFamily: "'IBM Plex Mono', monospace" }}
+              value={piece.interfacingCount ?? 0}
+              title="How many to also cut from interfacing (facings, collars, waistbands, button bands)"
+              onChange={(e) => {
+                const v = Math.round(Number(e.target.value))
+                if (Number.isFinite(v) && v >= 0) setPiece((p) => ({ ...p, interfacingCount: v || undefined }))
+              }}
+            />
+            <span className="text-small" style={{ color: 'var(--color-text-muted)', minWidth: 62 }}>
+              {piece.interfacingCount ? 'to cut' : 'none'}
+            </span>
+          </Row>
           {sa && (
             <Row label="Seam allowance" htmlFor="pp-sa">
               <LengthInput
@@ -392,6 +565,16 @@ export function PropertiesPanelContent({ onShowCheck }: PropertiesPanelContentPr
               <SmallButton onClick={() => actions.duplicatePiece(piece.id, { mirror: true })} title="Add a mirror-image copy (left/right pairs)">
                 Mirror copy
               </SmallButton>
+              {piece.closed && piece.points.length >= 3 && (
+                <SmallButton onClick={() => actions.requestFacing(piece.id)} title="Make a facing for a neckline, armhole or hem of this piece">
+                  Facing…
+                </SmallButton>
+              )}
+              {openingSegment(piece) != null && (
+                <SmallButton onClick={() => actions.requestOpening(piece.id)} title="Open this piece at its fold, with buttons or a zip">
+                  Opening…
+                </SmallButton>
+              )}
               <SmallButton danger onClick={() => actions.requestRemovePiece(piece.id)}>
                 Delete
               </SmallButton>
@@ -403,9 +586,12 @@ export function PropertiesPanelContent({ onShowCheck }: PropertiesPanelContentPr
       {piece && actions && piece.closed && piece.points.length >= 3 && (
         <LengthCard piece={piece} units={units} actions={actions} onDone={(m) => setMessage(m, 2500)} />
       )}
+      {piece && actions && piece.closed && piece.points.length >= 3 && (
+        <FullnessCard piece={piece} units={units} actions={actions} onDone={(m) => setMessage(m, 3500)} />
+      )}
 
       {piece && setPiece && segIdx != null && segmentLength != null && (
-        <Card title="Selected edge">
+        <Card title={edgeLabelOf(piece, segIdx) ? `Selected edge · ${edgeLabelOf(piece, segIdx)}` : 'Selected edge'}>
           <Row label="Length" htmlFor="pp-seglen">
             <LengthInput
               id="pp-seglen"

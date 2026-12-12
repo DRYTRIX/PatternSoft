@@ -14,6 +14,7 @@ import { tauriReadBinaryFile } from '../services/tauriBinary'
 import { tauriWriteBinaryFile } from '../services/tauriBinary'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { Button } from '../ui/Button'
+import { UpdateCheckControls } from '../components/UpdateCheckControls'
 import { LengthInput } from '../ui/LengthInput'
 
 interface ApiServerStatus {
@@ -992,6 +993,7 @@ export function SettingsView() {
             style={{ color: 'var(--color-text-muted)' }}
           >
             <p>PatternSoft version {appVersion}</p>
+            <UpdateCheckControls />
             <p style={{ marginTop: 'var(--space-1)' }}>
               Licensed under{' '}
               <a

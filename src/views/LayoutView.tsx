@@ -3,9 +3,10 @@ import type { PatternRecord } from '../services/repository'
 import type { PatternPiece, GradingTable } from '../types/visual'
 import { getBounds, getPieceAreaMm, pieceToPathD } from '../services/visualEngine'
 import { pieceLabelPlacement } from '../services/pieceRendering'
+import { cutText } from '../utils/pieceLabel'
 import { applyPlacement, centerOf } from '../services/layout/placement'
 import { type Placement } from '../services/layout/autoNest'
-import { formatFabricLength, layoutCopies, layoutWidthMm, nestForCutting, sourceIdOf } from '../services/layout/cutting'
+import { INTERFACING_WIDTH_MM, estimateInterfacingMm, formatFabricLength, layoutCopies, layoutWidthMm, nestForCutting, sourceIdOf } from '../services/layout/cutting'
 import { findOverlappingPieces } from '../services/layout/collision'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
@@ -31,6 +32,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   // Folded selvedge to selvedge (the usual way) or a single layer.
   const [folded, setFolded] = useState(true)
   const copies = useMemo(() => layoutCopies(visiblePieces, folded), [visiblePieces, folded])
+  const interfacingMm = useMemo(() => estimateInterfacingMm(visiblePieces), [visiblePieces])
   const cutPieces = useMemo(() => copies.map((c) => c.cut), [copies])
   const cutCenterById = useMemo(() => {
     const m = new Map<string, XY>()
@@ -427,6 +429,12 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
             <strong style={{ color: 'var(--color-text)' }}>{formatFabricLength(usedHeight, settings.units)}</strong>{' '}
             · {(utilization * 100).toFixed(0)}% of the fabric used · dashed lines are the stitching lines
           </p>
+          {interfacingMm != null && (
+            <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+              Interfacing, {mmToUnit(INTERFACING_WIDTH_MM, settings.units).toFixed(0)} {settings.units === 'in' ? '″' : settings.units} wide, single layer: about{' '}
+              <strong style={{ color: 'var(--color-text)' }}>{formatFabricLength(interfacingMm, settings.units)}</strong>
+            </p>
+          )}
           {outOfBoundPieceIds.size > 0 && (
             <p className="text-small" style={{ color: 'var(--color-warning)', marginTop: 'var(--space-1)' }}>
               {outOfBoundPieceIds.size === 1 ? 'One piece is' : `${outOfBoundPieceIds.size} pieces are`} wider than the fabric. Use wider fabric, rotate the piece, or move it.
@@ -695,7 +703,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   >
                     <tspan x={lx} dy={-fs * 0.6}>{p.name || 'Piece'}</tspan>
                     <tspan x={lx} dy={fs * 1.25} fontWeight={400} fontSize={fs * 0.8} fill="var(--color-text-muted)">
-                      {`Cut ${p.cutCount ?? 1}${p.cutOnFold ? ' on fold' : ''}`}
+                      {cutText(p)}
                     </tspan>
                   </text>
                 </g>
