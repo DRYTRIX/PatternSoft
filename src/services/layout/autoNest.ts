@@ -75,7 +75,32 @@ interface PieceWithOrientations {
  * grain axis) and never mirrored, regardless of what the global options allow — a piece
  * marked "must stay on-grain" must never be silently auto-rotated 90°/270° or mirrored.
  */
-function buildPiecesWithOrientations(pieces: PatternPiece[], rotationAllowed: boolean, mirrorAllowed: boolean): PieceWithOrientations[] {
+/**
+ * Rotation (degrees, same sense as `rotatePt`) that turns the piece's grainline parallel to
+ * the fabric length (the layout's y axis), after an optional horizontal mirror. Null when the
+ * piece has no usable grainline.
+ */
+export function grainAlignRotationDeg(p: PatternPiece, mirror: boolean): number | null {
+  const g = p.grainLine
+  if (!g) return null
+  let dx = g.to.x - g.from.x
+  const dy = g.to.y - g.from.y
+  if (Math.hypot(dx, dy) < 1e-6) return null
+  if (mirror) dx = -dx
+  const a = (Math.atan2(dy, dx) * 180) / Math.PI
+  let r = 90 - a
+  r = ((r % 360) + 360) % 360
+  // Snap tiny float error so on-grain pieces report exactly 0/90/180/270.
+  const snapped = Math.round(r * 1000) / 1000
+  return snapped % 360
+}
+
+function buildPiecesWithOrientations(
+  pieces: PatternPiece[],
+  rotationAllowed: boolean,
+  mirrorAllowed: boolean,
+  respectGrain = false
+): PieceWithOrientations[] {
   const allOrientations: { rotationDeg: number; mirror: boolean }[] = [{ rotationDeg: 0, mirror: false }]
   if (rotationAllowed) {
     allOrientations.push({ rotationDeg: 90, mirror: false }, { rotationDeg: 180, mirror: false }, { rotationDeg: 270, mirror: false })
@@ -91,9 +116,20 @@ function buildPiecesWithOrientations(pieces: PatternPiece[], rotationAllowed: bo
     const defaultB = getBoundsForPieces([p])
     const defaultW = Math.max(1, defaultB.maxX - defaultB.minX)
     const defaultH = Math.max(1, defaultB.maxY - defaultB.minY)
-    const orientations = p.grainLineLocked
+    let orientations = p.grainLineLocked
       ? allOrientations.filter((o) => !o.mirror && (o.rotationDeg === 0 || o.rotationDeg === 180))
       : allOrientations
+    if (respectGrain && grainAlignRotationDeg(p, false) != null) {
+      // Grain-true placement: the grainline must run along the fabric length. Only the
+      // aligning rotation (and its 180° flip, which keeps the grain axis) is allowed.
+      const mirrors = p.grainLineLocked || !mirrorAllowed ? [false] : [false, true]
+      orientations = []
+      for (const mirror of mirrors) {
+        const r0 = grainAlignRotationDeg(p, mirror)!
+        orientations.push({ rotationDeg: r0, mirror })
+        orientations.push({ rotationDeg: (r0 + 180) % 360, mirror })
+      }
+    }
     const variants = orientations.map(({ rotationDeg, mirror }) => {
       const b = getRotatedBounds(p, rotationDeg, mirror)
       const w = Math.max(1, b.maxX - b.minX)
@@ -147,10 +183,12 @@ export function autoNestBottomLeft(opts: {
   gapMm?: number
   rotationAllowed?: boolean
   mirrorAllowed?: boolean
+  /** Keep every grainline parallel to the fabric length (overrides `rotationAllowed` for pieces with a grainline). */
+  respectGrain?: boolean
 }): Placement[] {
   const gap = opts.gapMm ?? 10
   const sheetW = Math.max(50, opts.sheetWidthMm)
-  const piecesWithOrientations = buildPiecesWithOrientations(opts.pieces, opts.rotationAllowed ?? false, opts.mirrorAllowed ?? false)
+  const piecesWithOrientations = buildPiecesWithOrientations(opts.pieces, opts.rotationAllowed ?? false, opts.mirrorAllowed ?? false, opts.respectGrain ?? false)
   const sorted = [...piecesWithOrientations].sort((a, b) => Math.max(b.defaultW, b.defaultH) - Math.max(a.defaultW, a.defaultH))
   return placeSorted(sorted, sheetW, gap).placements
 }
@@ -169,10 +207,12 @@ export function autoNestBest(opts: {
   gapMm?: number
   rotationAllowed?: boolean
   mirrorAllowed?: boolean
+  /** Keep every grainline parallel to the fabric length (overrides `rotationAllowed` for pieces with a grainline). */
+  respectGrain?: boolean
 }): Placement[] {
   const gap = opts.gapMm ?? 10
   const sheetW = Math.max(50, opts.sheetWidthMm)
-  const piecesWithOrientations = buildPiecesWithOrientations(opts.pieces, opts.rotationAllowed ?? false, opts.mirrorAllowed ?? false)
+  const piecesWithOrientations = buildPiecesWithOrientations(opts.pieces, opts.rotationAllowed ?? false, opts.mirrorAllowed ?? false, opts.respectGrain ?? false)
 
   const sortOrders: ((a: PieceWithOrientations, b: PieceWithOrientations) => number)[] = [
     (a, b) => Math.max(b.defaultW, b.defaultH) - Math.max(a.defaultW, a.defaultH), // longest side desc (autoNestBottomLeft's default)

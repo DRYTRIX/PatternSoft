@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PatternRecord } from '../services/repository'
 import type { PatternPiece, GradingTable } from '../types/visual'
 import { getBounds, getPieceAreaMm, pieceToPathD } from '../services/visualEngine'
-import { autoNestBest, type Placement } from '../services/layout/autoNest'
+import { pieceLabelPlacement } from '../services/pieceRendering'
+import { applyPlacement, centerOf } from '../services/layout/placement'
+import { type Placement } from '../services/layout/autoNest'
+import { formatFabricLength, layoutCopies, layoutWidthMm, nestForCutting, sourceIdOf } from '../services/layout/cutting'
 import { findOverlappingPieces } from '../services/layout/collision'
 import { ExportDialog } from '../components/ExportDialog'
 import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
@@ -10,44 +13,12 @@ import { EmptyState } from '../components/EmptyState'
 import { SINGLE_SIZE_GRADING } from '../services/visualDefaults'
 import { useSettings } from '../context/SettingsContext'
 import { useLayoutUndoContext } from '../context/LayoutUndoContext'
-import { mmToUnit, unitToMm } from '../utils/units'
+import { mmToUnit } from '../utils/units'
+import { LengthInput } from '../ui/LengthInput'
 
 const LAYOUT_UNDO_MAX_HISTORY = 20
 
 type XY = { x: number; y: number }
-
-function rotatePt(p: XY, c: XY, angleDeg: number): XY {
-  const a = (angleDeg * Math.PI) / 180
-  const cos = Math.cos(a)
-  const sin = Math.sin(a)
-  const dx = p.x - c.x
-  const dy = p.y - c.y
-  return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos }
-}
-
-function applyPlacement(piece: PatternPiece, placement: Placement): PatternPiece {
-  const b = getBounds(piece)
-  const c = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }
-  const mirror = (pt: XY) => (placement.mirror ? { x: 2 * c.x - pt.x, y: pt.y } : pt)
-  const angle = placement.rotationDeg
-  const rot = (pt: XY) => rotatePt(pt, c, angle)
-  const transform = (pt: XY) => {
-    const m = mirror(pt)
-    const r = rot(m)
-    return { x: r.x + placement.x, y: r.y + placement.y }
-  }
-  return {
-    ...piece,
-    points: piece.points.map((pt) => {
-      const t = transform({ x: pt.x, y: pt.y })
-      const curve = pt.curve ? { in: transform(pt.curve.in), out: transform(pt.curve.out) } : undefined
-      return { ...pt, x: t.x, y: t.y, curve }
-    }),
-    grainLine: piece.grainLine
-      ? { from: transform(piece.grainLine.from), to: transform(piece.grainLine.to) }
-      : piece.grainLine,
-  }
-}
 
 export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | null }) {
   const { settings } = useSettings()
@@ -55,11 +26,24 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   const pieces = useMemo<PatternPiece[]>(() => (Array.isArray(visual?.pieces) ? (visual?.pieces as PatternPiece[]) : []), [visual?.pieces])
   const [hiddenPieceIds, setHiddenPieceIds] = useState<Set<string>>(() => new Set())
   const visiblePieces = useMemo(() => pieces.filter((p) => !hiddenPieceIds.has(p.id)), [pieces, hiddenPieceIds])
+  // Folded selvedge to selvedge (the usual way) or a single layer.
+  const [folded, setFolded] = useState(true)
+  const copies = useMemo(() => layoutCopies(visiblePieces, folded), [visiblePieces, folded])
+  const cutPieces = useMemo(() => copies.map((c) => c.cut), [copies])
+  const cutCenterById = useMemo(() => {
+    const m = new Map<string, XY>()
+    for (const c of cutPieces) m.set(c.id, centerOf(c))
+    return m
+  }, [cutPieces])
 
-  const [sheetWidthMm, setSheetWidthMm] = useState<number>(1400)
+  // Typical home-sewing fabric: 60″ in imperial regions, 150 cm elsewhere.
+  const [sheetWidthMm, setSheetWidthMm] = useState<number>(() => (settings.units === 'in' ? 1524 : 1500))
+  /** Width pieces are laid on: half the fabric when it is folded (x = 0 is the fold). */
+  const layWidth = layoutWidthMm(sheetWidthMm, folded)
   const [gapMm, setGapMm] = useState<number>(10)
   const [rotationAllowed, setRotationAllowed] = useState(true)
   const [mirrorAllowed, setMirrorAllowed] = useState(false)
+  const [respectGrain, setRespectGrain] = useState(true)
   const [snapToFabricEdge, setSnapToFabricEdge] = useState(true)
   const SNAP_EDGE_THRESHOLD_MM = 20
   const [placements, setPlacements] = useState<Placement[]>([])
@@ -67,6 +51,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null)
   const [dragging, setDragging] = useState<null | { id: string; start: XY; initial: Placement }>(null)
   const svgRef = useRef<SVGSVGElement | null>(null)
+  const movedRef = useRef(false)
 
   const [exportOpen, setExportOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
@@ -160,52 +145,41 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   }, [])
 
   const runAutoPlace = useCallback(() => {
-    if (!visiblePieces.length) {
+    if (!cutPieces.length) {
       clearLayoutHistory()
       setPlacements([])
       return
     }
     clearLayoutHistory()
     setPlacements((prev) => {
-      const result = autoNestBest({
-        pieces: visiblePieces,
-        sheetWidthMm,
-        gapMm,
-        rotationAllowed,
-        mirrorAllowed,
-      })
+      const result = nestForCutting(copies, { widthMm: layWidth, gapMm, rotationAllowed, mirrorAllowed, respectGrain })
       return result.map((np) => {
-        if (lockedPieceIds.has(np.pieceId)) {
+        if (lockedPieceIds.has(sourceIdOf(np.pieceId))) {
           const old = prev.find((p) => p.pieceId === np.pieceId)
           if (old) return old
         }
         return np
       })
     })
-  }, [gapMm, visiblePieces, sheetWidthMm, lockedPieceIds, clearLayoutHistory, rotationAllowed, mirrorAllowed])
+  }, [gapMm, cutPieces, copies, layWidth, lockedPieceIds, clearLayoutHistory, rotationAllowed, mirrorAllowed, respectGrain])
 
   useEffect(() => {
-    if (!visiblePieces.length) {
+    if (!cutPieces.length) {
       setPlacements([])
       return
     }
     setPlacements((prev) => {
-      const result = autoNestBest({
-        pieces: visiblePieces,
-        sheetWidthMm,
-        gapMm,
-        rotationAllowed,
-        mirrorAllowed,
-      })
+      const result = nestForCutting(copies, { widthMm: layWidth, gapMm, rotationAllowed, mirrorAllowed, respectGrain })
       return result.map((np) => {
-        if (lockedPieceIds.has(np.pieceId)) {
+        if (lockedPieceIds.has(sourceIdOf(np.pieceId))) {
           const old = prev.find((p) => p.pieceId === np.pieceId)
           if (old) return old
         }
         return np
       })
     })
-  }, [gapMm, visiblePieces, sheetWidthMm, rotationAllowed, mirrorAllowed])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- locks only matter on a manual re-nest
+  }, [gapMm, cutPieces, copies, layWidth, rotationAllowed, mirrorAllowed, respectGrain])
 
   const placementById = useMemo(() => {
     const m = new Map<string, Placement>()
@@ -213,19 +187,39 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     return m
   }, [placements])
 
+  /** Real pieces (stitch line, notches, grain…) in layout coordinates — what gets exported/printed. */
   const placedPieces = useMemo(() => {
-    return visiblePieces.map((p) => {
-      const pl = placementById.get(p.id) ?? { pieceId: p.id, x: 0, y: 0, rotationDeg: 0 }
-      return applyPlacement(p, pl)
+    return copies.map((c) => {
+      const pl = placementById.get(c.id) ?? { pieceId: c.id, x: 0, y: 0, rotationDeg: 0 }
+      return applyPlacement(c.piece, pl, cutCenterById.get(c.id))
     })
-  }, [visiblePieces, placementById])
+  }, [copies, placementById, cutCenterById])
+
+  /** Other halves of fold pieces laid out unfolded (single layer). */
+  const placedOtherHalves = useMemo(() => {
+    const out: PatternPiece[] = []
+    for (const c of copies) {
+      if (!c.otherHalf) continue
+      const pl = placementById.get(c.id) ?? { pieceId: c.id, x: 0, y: 0, rotationDeg: 0 }
+      out.push(applyPlacement(c.otherHalf, pl, cutCenterById.get(c.id)))
+    }
+    return out
+  }, [copies, placementById, cutCenterById])
+
+  /** Cutting outlines in layout coordinates — used for bounds, overlap and fabric usage. */
+  const placedCut = useMemo(() => {
+    return cutPieces.map((p) => {
+      const pl = placementById.get(p.id) ?? { pieceId: p.id, x: 0, y: 0, rotationDeg: 0 }
+      return applyPlacement(p, pl, cutCenterById.get(p.id))
+    })
+  }, [cutPieces, placementById, cutCenterById])
 
   const layoutBounds = useMemo(() => {
     let minX = 0
     let minY = 0
-    let maxX = sheetWidthMm
+    let maxX = layWidth
     let maxY = 500
-    for (const p of placedPieces) {
+    for (const p of placedCut) {
       const b = getBounds(p)
       minX = Math.min(minX, b.minX)
       minY = Math.min(minY, b.minY)
@@ -233,42 +227,42 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
       maxY = Math.max(maxY, b.maxY)
     }
     return { minX, minY, maxX, maxY }
-  }, [placedPieces, sheetWidthMm])
+  }, [placedCut, layWidth])
 
   const usedHeight = useMemo(() => {
     let maxY = 0
-    for (const p of placedPieces) {
+    for (const p of placedCut) {
       const b = getBounds(p)
       maxY = Math.max(maxY, b.maxY)
     }
     return Math.max(1, maxY + gapMm)
-  }, [gapMm, placedPieces])
+  }, [gapMm, placedCut])
 
   const utilization = useMemo(() => {
-    const sheetArea = sheetWidthMm * usedHeight
+    const sheetArea = layWidth * usedHeight
     // True polygon area (rotation/mirror-invariant), not each piece's bounding-box
     // area — bbox area overstates fabric usage for anything that isn't a rectangle.
     let piecesArea = 0
-    for (const p of placedPieces) {
+    for (const p of placedCut) {
       piecesArea += getPieceAreaMm(p)
     }
     if (sheetArea <= 0) return 0
     return Math.max(0, Math.min(1, piecesArea / sheetArea))
-  }, [placedPieces, sheetWidthMm, usedHeight])
+  }, [placedCut, layWidth, usedHeight])
 
   const outOfBoundPieceIds = useMemo(() => {
     const ids: string[] = []
-    for (const p of placedPieces) {
+    for (const p of placedCut) {
       const b = getBounds(p)
-      if (b.minX < 0 || b.maxX > sheetWidthMm || b.minY < 0) ids.push(p.id)
+      if (b.minX < -1.5 || b.maxX > layWidth + 0.5 || b.minY < -0.5) ids.push(p.id)
     }
     return new Set(ids)
-  }, [placedPieces, sheetWidthMm])
+  }, [placedCut, layWidth])
 
   // Auto-nest can't produce overlaps (shelf packing avoids them by construction),
   // but manual dragging can — surface it so a bad manual placement doesn't
   // silently make it into an export.
-  const overlappingPieceIds = useMemo(() => findOverlappingPieces(placedPieces), [placedPieces])
+  const overlappingPieceIds = useMemo(() => findOverlappingPieces(placedCut), [placedCut])
 
   const onPointerDown = (e: React.PointerEvent<SVGElement>, pieceId: string) => {
     const svg = svgRef.current
@@ -281,7 +275,8 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     const p = pt.matrixTransform(ctm.inverse())
     const pl = placementById.get(pieceId)
     if (!pl) return
-    pushLayoutSnapshot()
+    // The undo step is taken on the first real move, so a click that only selects adds none.
+    movedRef.current = false
     setSelectedPieceId(pieceId)
     setDragging({ id: pieceId, start: { x: p.x, y: p.y }, initial: pl })
     ;(e.target as Element).setPointerCapture(e.pointerId)
@@ -299,18 +294,26 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     const p = pt.matrixTransform(ctm.inverse())
     const dx = p.x - dragging.start.x
     const dy = p.y - dragging.start.y
+    if (!movedRef.current) {
+      if (Math.hypot(dx, dy) < 1) return
+      movedRef.current = true
+      pushLayoutSnapshot()
+    }
     let newX = dragging.initial.x + dx
     let newY = dragging.initial.y + dy
     if (snapToFabricEdge) {
-      const piece = placedPieces.find((p) => p.id === dragging.id)
-      if (piece) {
-        const b = getBounds(piece)
+      const piece = placedCut.find((p) => p.id === dragging.id)
+      const cur = placementById.get(dragging.id)
+      if (piece && cur) {
+        // Bounds with the translation taken out, so `b + newX` is where the piece would land.
+        const pb = getBounds(piece)
+        const b = { minX: pb.minX - cur.x, maxX: pb.maxX - cur.x, minY: pb.minY - cur.y, maxY: pb.maxY - cur.y }
         const left = b.minX + newX
         const right = b.maxX + newX
         const top = b.minY + newY
         const bottom = b.maxY + newY
         if (Math.abs(left) <= SNAP_EDGE_THRESHOLD_MM) newX = -b.minX
-        else if (Math.abs(right - sheetWidthMm) <= SNAP_EDGE_THRESHOLD_MM) newX = sheetWidthMm - b.maxX
+        else if (Math.abs(right - layWidth) <= SNAP_EDGE_THRESHOLD_MM) newX = layWidth - b.maxX
         if (Math.abs(top) <= SNAP_EDGE_THRESHOLD_MM) newY = -b.minY
         else if (Math.abs(bottom - usedHeight) <= SNAP_EDGE_THRESHOLD_MM) newY = usedHeight - b.maxY
       }
@@ -320,10 +323,11 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
 
   const onPointerUp = () => {
     if (dragging && snapToFabricEdge) {
-      const piece = placedPieces.find((p) => p.id === dragging.id)
+      const piece = placedCut.find((p) => p.id === dragging.id)
       const pl = placementById.get(dragging.id)
       if (piece && pl) {
-        const b = getBounds(piece)
+        const pb = getBounds(piece)
+        const b = { minX: pb.minX - pl.x, maxX: pb.maxX - pl.x, minY: pb.minY - pl.y, maxY: pb.maxY - pl.y }
         let x = pl.x
         let y = pl.y
         const left = b.minX + x
@@ -331,7 +335,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
         const top = b.minY + y
         const bottom = b.maxY + y
         if (Math.abs(left) <= SNAP_EDGE_THRESHOLD_MM) x = -b.minX
-        else if (Math.abs(right - sheetWidthMm) <= SNAP_EDGE_THRESHOLD_MM) x = sheetWidthMm - b.maxX
+        else if (Math.abs(right - layWidth) <= SNAP_EDGE_THRESHOLD_MM) x = layWidth - b.maxX
         if (Math.abs(top) <= SNAP_EDGE_THRESHOLD_MM) y = -b.minY
         else if (Math.abs(bottom - usedHeight) <= SNAP_EDGE_THRESHOLD_MM) y = usedHeight - b.maxY
         if (x !== pl.x || y !== pl.y) {
@@ -343,6 +347,61 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   }
 
   const selectedPlacement = selectedPieceId ? (placementById.get(selectedPieceId) ?? null) : null
+
+  // Arrow keys nudge the selected piece (Shift: 10×), R turns it a quarter, Esc lets go.
+  useEffect(() => {
+    if (!selectedPieceId) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as Element | null
+      if (t?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const step = e.shiftKey ? 10 : 1
+      const move: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
+      if (move[e.key]) {
+        e.preventDefault()
+        const [dx, dy] = move[e.key]
+        setPlacementsWithUndo((prev) => prev.map((pl) => (pl.pieceId === selectedPieceId ? { ...pl, x: pl.x + dx, y: pl.y + dy } : pl)))
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault()
+        setPlacementsWithUndo((prev) => prev.map((pl) => (pl.pieceId === selectedPieceId ? { ...pl, rotationDeg: (pl.rotationDeg + 90) % 360 } : pl)))
+      } else if (e.key === 'Escape') {
+        setSelectedPieceId(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedPieceId, setPlacementsWithUndo])
+
+  // Name labels go where they clear the grainline, darts and inner lines. The spot only
+  // depends on how a piece is turned, not where it sits, so it is cached per turn and moved
+  // along with the piece while dragging.
+  const labelCache = useRef(new Map<string, { dx: number; dy: number; fs: number }>())
+  useEffect(() => {
+    labelCache.current.clear()
+  }, [copies])
+  const minFs = Math.max(10, (layoutBounds.maxY - layoutBounds.minY + 40) / 70)
+  const labelSpots = placedPieces.map((p, i) => {
+    const pl = placementById.get(p.id)
+    const cut = placedCut[i]
+    const b = getBounds(cut)
+    const key = `${p.id}|${pl?.rotationDeg ?? 0}|${pl?.mirror ? 1 : 0}|${Math.round(minFs)}`
+    let hit = labelCache.current.get(key)
+    if (!hit) {
+      // Readable on screen (the view scales with the fabric) but never wider than the piece.
+      const name = p.name || 'Piece'
+      const fits = ((b.maxX - b.minX) * 0.85) / (name.length * 0.6 + 0.4)
+      let fs = Math.max(10, Math.min(Math.max(minFs, 28), fits, (b.maxY - b.minY) * 0.15))
+      let spot = pieceLabelPlacement(p, name.length * fs * 0.6 + fs * 0.4, fs * 2.4)
+      // Smaller text rather than text across the grainline or a dart.
+      for (let k = 0; k < 4 && !spot.clear && fs * 0.8 >= 8; k++) {
+        fs *= 0.8
+        spot = pieceLabelPlacement(p, name.length * fs * 0.6 + fs * 0.4, fs * 2.4)
+      }
+      hit = { dx: spot.x - b.minX, dy: spot.y - b.minY, fs }
+      labelCache.current.set(key, hit)
+    }
+    return { x: b.minX + hit.dx, y: b.minY + hit.dy, fs: hit.fs }
+  })
 
   if (!openedPattern || openedPattern.type !== 'visual') {
     return (
@@ -356,21 +415,24 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
   }
 
   return (
-    <div className="flex flex-col h-full min-h-0" style={{ gap: 'var(--space-3)' }}>
+    <div className="@container flex flex-col h-full min-h-0 overflow-auto" style={{ gap: 'var(--space-3)' }}>
       <div className="flex items-center justify-between flex-wrap" style={{ gap: 'var(--space-3)' }}>
         <div>
-          <h2 className="text-window-title" style={{ color: 'var(--color-text)' }}>Layout / Marker</h2>
+          <h2 className="text-window-title" style={{ color: 'var(--color-text)' }}>Cutting layout</h2>
           <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-            Sheet width: {mmToUnit(sheetWidthMm, settings.units).toFixed(settings.units === 'in' ? 2 : 0)} {settings.units} · Used height: {mmToUnit(usedHeight, settings.units).toFixed(settings.units === 'in' ? 2 : 0)} {settings.units} · Utilization: {(utilization * 100).toFixed(0)}%
+            Fabric {mmToUnit(sheetWidthMm, settings.units).toFixed(0)} {settings.units === 'in' ? '″' : settings.units} wide,{' '}
+            {folded ? 'folded in half' : 'single layer'} · you need{' '}
+            <strong style={{ color: 'var(--color-text)' }}>{formatFabricLength(usedHeight, settings.units)}</strong>{' '}
+            · {(utilization * 100).toFixed(0)}% of the fabric used · dashed lines are the stitching lines
           </p>
           {outOfBoundPieceIds.size > 0 && (
             <p className="text-small" style={{ color: 'var(--color-warning)', marginTop: 'var(--space-1)' }}>
-              {outOfBoundPieceIds.size} piece(s) extend outside sheet bounds. Adjust position or sheet width.
+              {outOfBoundPieceIds.size === 1 ? 'One piece is' : `${outOfBoundPieceIds.size} pieces are`} wider than the fabric. Use wider fabric, rotate the piece, or move it.
             </p>
           )}
           {overlappingPieceIds.size > 0 && (
             <p className="text-small" role="alert" style={{ color: 'var(--color-error)', marginTop: 'var(--space-1)' }}>
-              {overlappingPieceIds.size} piece(s) overlap. Move them apart before exporting.
+              {overlappingPieceIds.size} pieces overlap. Drag them apart before you print or cut.
             </p>
           )}
         </div>
@@ -404,52 +466,89 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)]" style={{ gap: 'var(--space-3)' }}>
-        <div className="panel-chrome overflow-auto flex flex-col" style={{ padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
+      {/* Side by side when the view is wide enough; otherwise the layout goes first, full width,
+          with the fabric options under it (the page scrolls). */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 @[820px]:grid-cols-[300px_minmax(0,1fr)]" style={{ gap: 'var(--space-3)' }}>
+        <div className="panel-chrome overflow-auto flex flex-col order-2 @[820px]:order-1" style={{ padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
           <section>
-            <h3 className="text-small font-medium" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Fabric setup</h3>
+            <h3 className="text-small font-medium" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Your fabric</h3>
+            <div className="flex flex-wrap" style={{ gap: 6, marginBottom: 'var(--space-2)' }} role="group" aria-label="Common fabric widths">
+              {(settings.units === 'in'
+                ? [{ mm: 1143, label: '45″' }, { mm: 1372, label: '54″' }, { mm: 1524, label: '60″' }]
+                : [{ mm: 1120, label: '112 cm' }, { mm: 1400, label: '140 cm' }, { mm: 1500, label: '150 cm' }]
+              ).map((w) => (
+                <button
+                  key={w.mm}
+                  type="button"
+                  className="toggle-chip"
+                  aria-pressed={Math.abs(sheetWidthMm - w.mm) < 1}
+                  onClick={() => setSheetWidthMm(w.mm)}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap" style={{ gap: 6, marginBottom: 'var(--space-2)' }} role="group" aria-label="How the fabric is laid out">
+              <button type="button" className="toggle-chip" aria-pressed={folded} onClick={() => setFolded(true)}>
+                Folded in half
+              </button>
+              <button type="button" className="toggle-chip" aria-pressed={!folded} onClick={() => setFolded(false)}>
+                Single layer
+              </button>
+            </div>
+            <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
+              {folded
+                ? 'Selvedges together, cut through both layers: pairs come out mirrored, fold pieces go on the fold.'
+                : 'For slippery fabric, big prints or one-way designs. Every copy is laid out; fold pieces are opened out.'}
+            </p>
             <div className="grid grid-cols-2" style={{ gap: 'var(--space-2)' }}>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Width ({settings.units})</span>
-                <input
-                  type="number"
-                  min={1}
-                  step={settings.units === 'in' ? 0.5 : 1}
-                  value={mmToUnit(sheetWidthMm, settings.units)}
-                  onChange={(e) => setSheetWidthMm(Math.max(1, unitToMm(Number(e.target.value) || 0, settings.units)))}
-                  className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
-                  aria-label={`Sheet width in ${settings.units}`}
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Fabric width ({settings.units})</span>
+                <LengthInput
+                  valueMm={sheetWidthMm}
+                  units={settings.units}
+                  minMm={100}
+                  width="100%"
+                  ariaLabel="Fabric width"
+                  onCommit={setSheetWidthMm}
                 />
               </label>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Buffer ({settings.units})</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={settings.units === 'in' ? 0.1 : 1}
-                  value={mmToUnit(gapMm, settings.units)}
-                  onChange={(e) => setGapMm(Math.max(0, unitToMm(Number(e.target.value) || 0, settings.units)))}
-                  className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
-                  aria-label={`Gap/buffer in ${settings.units}`}
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Space between ({settings.units})</span>
+                <LengthInput
+                  valueMm={gapMm}
+                  units={settings.units}
+                  width="100%"
+                  ariaLabel="Space between pieces"
+                  onCommit={setGapMm}
                 />
               </label>
             </div>
             <div className="flex flex-col" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+              <label className="flex items-start text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                <input type="checkbox" className="checkbox-ds mt-0.5" checked={respectGrain} onChange={(e) => setRespectGrain(e.target.checked)} aria-label="Keep grainlines along the fabric" />
+                <span>
+                  Keep grainlines along the fabric
+                  <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                    Recommended — pieces only turn end-over-end, so they hang straight.
+                  </span>
+                </span>
+              </label>
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
                 <input type="checkbox" className="checkbox-ds" checked={rotationAllowed} onChange={(e) => setRotationAllowed(e.target.checked)} aria-label="Rotation allowed" />
-                Rotation allowed
+                {respectGrain ? 'Turn pieces without a grainline' : 'Allow turning pieces'}
               </label>
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
                 <input type="checkbox" className="checkbox-ds" checked={mirrorAllowed} onChange={(e) => setMirrorAllowed(e.target.checked)} aria-label="Mirror allowed" />
-                Mirror allowed
+                Allow flipping pieces over
               </label>
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
                 <input type="checkbox" className="checkbox-ds" checked={snapToFabricEdge} onChange={(e) => setSnapToFabricEdge(e.target.checked)} aria-label="Snap to fabric edge" />
                 Snap to fabric edge
               </label>
             </div>
-            <button type="button" className="btn-primary w-full px-3 py-2 text-small focus-outline" style={{ marginTop: 'var(--space-2)' }} onClick={runAutoPlace} aria-label="Auto place pieces">
-              Auto Place
+            <button type="button" className="btn-primary w-full px-3 py-2 text-small focus-outline" style={{ marginTop: 'var(--space-2)' }} onClick={runAutoPlace} aria-label="Arrange pieces again">
+              Arrange again
             </button>
           </section>
           <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
@@ -461,7 +560,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   type="button"
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setLockedPieceIds((prev) => { const next = new Set(prev); if (next.has(p.id)) next.delete(p.id); else next.add(p.id); return next })}
-                  title={lockedPieceIds.has(p.id) ? 'Unlock piece' : 'Lock piece (excluded from Auto Place)'}
+                  title={lockedPieceIds.has(p.id) ? 'Unlock piece' : 'Lock piece (stays put when you arrange again)'}
                   aria-label={lockedPieceIds.has(p.id) ? 'Unlock piece' : 'Lock piece'}
                 >
                   {lockedPieceIds.has(p.id) ? 'Locked' : 'Lock'}
@@ -478,18 +577,154 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
               </div>
             ))}
           </div>
-          <button
-            type="button"
-            className="btn-secondary px-3 py-2 text-small w-full focus-outline"
-            onClick={runAutoPlace}
-            aria-label="Re-nest pieces"
-          >
-            Re-nest
-          </button>
 
+        </div>
+
+        <div className="panel-chrome p-2 overflow-hidden flex flex-col min-h-[460px] @[820px]:min-h-0 order-1 @[820px]:order-2">
+          <svg
+            ref={svgRef}
+            className="w-full flex-1 min-h-0"
+            viewBox={`${layoutBounds.minX - 20} ${layoutBounds.minY - 20} ${(layoutBounds.maxX - layoutBounds.minX) + 40} ${(layoutBounds.maxY - layoutBounds.minY) + 40}`}
+            onPointerDown={(e) => {
+              if (!(e.target as Element).closest('[data-piece-id]')) setSelectedPieceId(null)
+            }}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            style={{ touchAction: 'none' }}
+          >
+            <defs>
+              <marker id="layout-grain-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 1 L9 5 L0 9" fill="none" stroke="var(--color-text-muted)" strokeWidth="1.5" />
+              </marker>
+            </defs>
+            <rect
+              x={0}
+              y={0}
+              width={layWidth}
+              height={usedHeight}
+              fill="color-mix(in srgb, var(--color-accent) 6%, transparent)"
+              stroke="var(--color-accent)"
+              strokeWidth={1.2}
+              strokeDasharray="8 5"
+              vectorEffect="non-scaling-stroke"
+            />
+            {folded && (
+              <g pointerEvents="none">
+                <line x1={0} y1={0} x2={0} y2={usedHeight} stroke="var(--color-accent)" strokeWidth={3} vectorEffect="non-scaling-stroke" />
+                <text
+                  x={-8}
+                  y={usedHeight / 2}
+                  transform={`rotate(-90 -8 ${usedHeight / 2})`}
+                  textAnchor="middle"
+                  fontSize={Math.max(12, layWidth * 0.022)}
+                  fontWeight={600}
+                  fill="var(--color-accent)"
+                  style={{ fontFamily: 'Inter, system-ui, sans-serif', letterSpacing: '0.12em' }}
+                >
+                  FOLD
+                </text>
+                <text
+                  x={layWidth + 8}
+                  y={usedHeight / 2}
+                  transform={`rotate(90 ${layWidth + 8} ${usedHeight / 2})`}
+                  textAnchor="middle"
+                  fontSize={Math.max(10, layWidth * 0.018)}
+                  fill="var(--color-text-muted)"
+                  style={{ fontFamily: 'Inter, system-ui, sans-serif' }}
+                >
+                  selvedges
+                </text>
+              </g>
+            )}
+            {placedPieces.map((p, i) => {
+              const cut = placedCut[i]
+              const isSel = selectedPieceId === p.id
+              const isOverlapping = overlappingPieceIds.has(p.id)
+              const { x: lx, y: ly, fs } = labelSpots[i]
+              return (
+                <g key={p.id} data-piece-id={p.id} onPointerDown={(e) => onPointerDown(e, p.id)} style={{ cursor: "grab" }}>
+                  <path
+                    d={pieceToPathD(cut)}
+                    fill={isOverlapping ? 'var(--color-error)' : isSel ? 'var(--color-accent)' : 'var(--color-surface)'}
+                    fillOpacity={isOverlapping ? 0.14 : isSel ? 0.1 : 0.9}
+                    stroke={isOverlapping ? 'var(--color-error)' : isSel ? 'var(--color-accent)' : 'var(--color-drawing)'}
+                    strokeWidth={isOverlapping || isSel ? 2.4 : 1.6}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  {copies[i].cut.points !== copies[i].piece.points && (
+                    <path
+                      d={pieceToPathD(p)}
+                      fill="none"
+                      stroke="var(--color-text-muted)"
+                      strokeWidth={1}
+                      strokeDasharray="5 4"
+                      vectorEffect="non-scaling-stroke"
+                      pointerEvents="none"
+                    />
+                  )}
+                  {p.grainLine && (
+                    <line
+                      x1={p.grainLine.from.x}
+                      y1={p.grainLine.from.y}
+                      x2={p.grainLine.to.x}
+                      y2={p.grainLine.to.y}
+                      stroke="var(--color-text-muted)"
+                      strokeWidth={1.2}
+                      vectorEffect="non-scaling-stroke"
+                      markerStart="url(#layout-grain-arrow)"
+                      markerEnd="url(#layout-grain-arrow)"
+                      pointerEvents="none"
+                    />
+                  )}
+                  <text
+                    x={lx}
+                    y={ly}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fontSize={fs}
+                    fontWeight={600}
+                    fill="var(--color-text)"
+                    stroke="var(--color-surface)"
+                    strokeWidth={fs * 0.25}
+                    paintOrder="stroke"
+                    pointerEvents="none"
+                    style={{ fontFamily: 'Inter, system-ui, sans-serif' }}
+                  >
+                    <tspan x={lx} dy={-fs * 0.6}>{p.name || 'Piece'}</tspan>
+                    <tspan x={lx} dy={fs * 1.25} fontWeight={400} fontSize={fs * 0.8} fill="var(--color-text-muted)">
+                      {`Cut ${p.cutCount ?? 1}${p.cutOnFold ? ' on fold' : ''}`}
+                    </tspan>
+                  </text>
+                </g>
+              )
+            })}
+            {placedOtherHalves.map((h) => (
+              <path
+                key={`half-${h.id}`}
+                d={pieceToPathD(h)}
+                fill="none"
+                stroke="var(--color-text-muted)"
+                strokeWidth={1}
+                strokeDasharray="5 4"
+                vectorEffect="non-scaling-stroke"
+                pointerEvents="none"
+              />
+            ))}
+          </svg>
           {selectedPlacement && (
-            <div className="panel-chrome flex flex-col" style={{ padding: 'var(--space-3)', gap: 'var(--space-2)' }}>
-              <div className="text-small font-medium" style={{ color: 'var(--color-text)' }}>Selected</div>
+            <div
+              className="flex items-center flex-wrap shrink-0"
+              style={{ padding: 'var(--space-2) var(--space-2) 0', gap: 'var(--space-2)', borderTop: '1px solid var(--color-border)' }}
+              role="group"
+              aria-label="Selected piece"
+            >
+              <div className="text-small font-medium" style={{ color: 'var(--color-text)' }}>
+                {placedPieces.find((p) => p.id === selectedPlacement.pieceId)?.name || 'Selected piece'}
+              </div>
+              <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                Arrow keys nudge (Shift: more) · R turns · Esc lets go
+              </span>
               <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
                 <button
                   type="button"
@@ -521,52 +756,12 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setPlacementsWithUndo((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, x: gapMm, y: gapMm } : pl)))}
                 >
-                  Move to origin
+                  Move to top corner
                 </button>
               </div>
             </div>
           )}
-        </div>
 
-        <div className="panel-chrome p-2 overflow-hidden">
-          <svg
-            ref={svgRef}
-            className="w-full h-full"
-            viewBox={`${layoutBounds.minX - 20} ${layoutBounds.minY - 20} ${(layoutBounds.maxX - layoutBounds.minX) + 40} ${(layoutBounds.maxY - layoutBounds.minY) + 40}`}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-            style={{ touchAction: 'none' }}
-          >
-            <rect x={0} y={0} width={sheetWidthMm} height={usedHeight} fill="none" stroke="var(--color-border)" strokeWidth={1} />
-            {placedPieces.map((p) => {
-              const pl = placementById.get(p.id)
-              if (!pl) return null
-              const b = getBounds(p)
-              const cx = (b.minX + b.maxX) / 2
-              const cy = (b.minY + b.maxY) / 2
-              const isSel = selectedPieceId === p.id
-              const isOverlapping = overlappingPieceIds.has(p.id)
-              return (
-                <g
-                  key={p.id}
-                  transform={`translate(${pl.x} ${pl.y})`}
-                  onPointerDown={(e) => onPointerDown(e, p.id)}
-                  style={{ cursor: 'grab' }}
-                >
-                  <g transform={`rotate(${pl.rotationDeg} ${cx} ${cy})`}>
-                    <path
-                      d={pieceToPathD(p)}
-                      fill={isOverlapping ? 'var(--color-error)' : 'none'}
-                      fillOpacity={isOverlapping ? 0.12 : undefined}
-                      stroke={isOverlapping ? 'var(--color-error)' : isSel ? 'var(--color-accent)' : 'var(--color-ink)'}
-                      strokeWidth={isOverlapping ? 2 : 1.2}
-                    />
-                  </g>
-                </g>
-              )
-            })}
-          </svg>
         </div>
       </div>
 
@@ -574,19 +769,19 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         title={`${openedPattern.name} layout`}
-        pieces={placedPieces}
+        pieces={[...placedPieces, ...placedOtherHalves]}
         grading={(visual as { grading?: GradingTable })?.grading ?? SINGLE_SIZE_GRADING}
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}
         defaultIncludeSeamAllowance={true}
-        sheetWidthMm={sheetWidthMm}
+        sheetWidthMm={layWidth}
         gapMm={gapMm}
       />
       <PrintPreviewDialog
         open={printOpen}
         onClose={() => setPrintOpen(false)}
         title={`${openedPattern.name} layout`}
-        pieces={placedPieces}
+        pieces={[...placedPieces, ...placedOtherHalves]}
         grading={SINGLE_SIZE_GRADING}
         sizeName="One"
         defaultPaperSize={settings.export.paperSize}

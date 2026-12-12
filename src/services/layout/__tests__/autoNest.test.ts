@@ -100,3 +100,56 @@ describe('autoNestBest — tries multiple sort orders', () => {
     expect(locked.mirror).toBeFalsy()
   })
 })
+
+describe('respectGrain', () => {
+  const rect = (id: string, w: number, h: number, grain: 'v' | 'h' | 'none') => ({
+    id,
+    name: id,
+    closed: true,
+    notches: [],
+    points: [
+      { id: `${id}-0`, x: 0, y: 0 },
+      { id: `${id}-1`, x: w, y: 0 },
+      { id: `${id}-2`, x: w, y: h },
+      { id: `${id}-3`, x: 0, y: h },
+    ],
+    grainLine:
+      grain === 'v'
+        ? { from: { x: w / 2, y: 10 }, to: { x: w / 2, y: h - 10 } }
+        : grain === 'h'
+          ? { from: { x: 10, y: h / 2 }, to: { x: w - 10, y: h / 2 } }
+          : null,
+  })
+
+  it('never turns a vertical-grain piece sideways, even when that would pack tighter', () => {
+    // A tall piece on a narrow sheet: rotating 90° would fit, but breaks the grain.
+    const placements = autoNestBest({
+      pieces: [rect('a', 100, 600, 'v') as never],
+      sheetWidthMm: 1000,
+      rotationAllowed: true,
+      respectGrain: true,
+    })
+    expect([0, 180]).toContain(placements[0].rotationDeg)
+  })
+
+  it('turns a horizontal-grain piece so its grain runs along the fabric length', () => {
+    const placements = autoNestBest({
+      pieces: [rect('b', 300, 100, 'h') as never],
+      sheetWidthMm: 1000,
+      rotationAllowed: false,
+      respectGrain: true,
+    })
+    expect([90, 270]).toContain(placements[0].rotationDeg)
+  })
+
+  it('leaves pieces without a grainline free to rotate', () => {
+    const placements = autoNestBest({
+      pieces: [rect('c', 100, 600, 'none') as never],
+      sheetWidthMm: 1000,
+      rotationAllowed: true,
+      respectGrain: true,
+    })
+    // Lying down is shorter on a wide sheet, and nothing forbids it without a grainline.
+    expect([90, 270]).toContain(placements[0].rotationDeg)
+  })
+})

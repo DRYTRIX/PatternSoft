@@ -98,7 +98,7 @@ describe('LayoutView overlap highlight', () => {
   it('highlights both pieces with the error stroke once a manual drag makes them overlap', () => {
     const { container } = renderLayout(makePattern())
     const svg = container.querySelector('svg') as SVGSVGElement
-    const pieceGroups = svg.querySelectorAll('g[transform^="translate"]')
+    const pieceGroups = svg.querySelectorAll('g[data-piece-id]')
     expect(pieceGroups.length).toBe(2)
 
     // Auto-nest's shelf packer places same-size squares side by side along one row (with the
