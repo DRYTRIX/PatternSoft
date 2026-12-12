@@ -192,9 +192,9 @@ fn ps_pick_workspace_dir(app: tauri::AppHandle) -> Result<Option<String>, String
 }
 
 #[tauri::command]
-fn ps_write_binary_file(path: String, bytesBase64: String) -> Result<(), String> {
+fn ps_write_binary_file(path: String, bytes_base64: String) -> Result<(), String> {
     let bytes = general_purpose::STANDARD
-        .decode(bytesBase64.as_bytes())
+        .decode(bytes_base64.as_bytes())
         .map_err(|e| format!("Invalid base64: {e}"))?;
     let path_buf = PathBuf::from(&path);
     let parent = path_buf.parent().ok_or_else(|| "Invalid path".to_string())?;
