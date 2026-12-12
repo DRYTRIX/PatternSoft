@@ -23,7 +23,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=20.12.0"
+    "node": "^22.22.2 || >=24.15.0"
   },
   "scripts": {
     "dev": "vite",
@@ -40,6 +40,7 @@
     "tauri:build": "node scripts/sync-version.mjs && tauri build",
     "version:sync": "node scripts/sync-version.mjs",
     "version:check": "node scripts/check-versions.mjs",
+    "release:prepare": "node scripts/prepare-release.mjs",
     "version": "node scripts/sync-version.mjs"
   },
   "dependencies": {

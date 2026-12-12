@@ -1,79 +1,194 @@
-name: Release (Windows)
+name: Release
+
+# Push a tag like v0.4.0 to build every platform and publish a GitHub Release.
+# Run it by hand (Actions → Release → Run workflow) for a dry run: everything is built and
+# checked, the bundles are kept as workflow artifacts, and nothing is published.
 
 on:
-  workflow_dispatch:
   push:
     tags:
-      - "v*.*.*"
+      - 'v*.*.*'
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
+env:
+  IS_TAG: ${{ github.ref_type == 'tag' }}
+
 jobs:
-  release-windows:
-    runs-on: windows-latest
+  prepare:
+    name: Check and draft the release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release_id: ${{ steps.draft.outputs.release_id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: windows
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Read version
+        id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
       - name: Check versions are in sync
         run: npm run version:check
 
-      - name: Ensure tag version matches package version
-        shell: pwsh
+      - name: Tag must match package.json
+        if: env.IS_TAG == 'true'
         run: |
-          $tag = $env:GITHUB_REF_NAME -replace '^v',''
-          $pkg = node -e "const fs=require('fs');process.stdout.write(JSON.parse(fs.readFileSync('package.json','utf8')).version)"
-          if ($tag -ne $pkg) {
-            Write-Error "Tag version ($tag) does not match package.json version ($pkg)."
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$tag" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version ${{ steps.version.outputs.version }}"
             exit 1
-          }
+          fi
 
-      - name: Build desktop app
-        run: npm run tauri:build
+      - name: Release notes from CHANGELOG
+        run: node scripts/extract-changelog-section.mjs "${{ steps.version.outputs.version }}" release-notes.md
 
-      - name: Extract release notes from CHANGELOG
-        id: changelog
-        shell: pwsh
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check and build the web app
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Draft the GitHub Release
+        id: draft
+        if: env.IS_TAG == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $ver = $env:GITHUB_REF_NAME -replace '^v',''
-          node scripts/extract-changelog-section.mjs $ver release-notes.md
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n1)
+          if [ -n "$existing" ]; then
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$existing" --jq .draft)" != "true" ]; then
+              echo "::error::Release $GITHUB_REF_NAME is already published. Bump the version for a new release."
+              exit 1
+            fi
+            echo "Re-using draft release $existing"
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
+            id="$existing"
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag $prerelease \
+              --title "PatternSoft $VERSION" --notes-file release-notes.md
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+              --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n1)
+          fi
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
 
-      - name: Generate checksums
-        shell: pwsh
+  build:
+    name: Build (${{ matrix.name }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            args: ''
+            rust-targets: ''
+          - name: macOS Apple silicon
+            os: macos-latest
+            args: --target aarch64-apple-darwin
+            rust-targets: aarch64-apple-darwin
+          - name: macOS Intel
+            os: macos-latest
+            args: --target x86_64-apple-darwin
+            rust-targets: x86_64-apple-darwin
+          - name: Linux x64
+            # The oldest supported Ubuntu runner, so the .deb and AppImage run on older glibc too.
+            os: ubuntu-22.04
+            args: ''
+            rust-targets: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
         run: |
-          $ver = $env:GITHUB_REF_NAME -replace '^v',''
-          $out = "patternsoft-$ver-checksums.txt"
-          Get-ChildItem -Path src-tauri/target/release/patternsoft.exe, src-tauri/target/release/bundle -Recurse -File | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            $rel = $_.FullName -replace [regex]::Escape((Get-Location).Path + '\'), ''
-            "$hash  $rel"
-          } | Set-Content -Path $out -Encoding utf8
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
-      - name: Create GitHub Release + upload assets
-        uses: softprops/action-gh-release@v2
+      - uses: actions/setup-node@v4
         with:
-          generate_release_notes: false
-          body_path: release-notes.md
-          files: |
-            src-tauri/target/release/patternsoft.exe
-            src-tauri/target/release/bundle/**/*
-            patternsoft-*-checksums.txt
+          node-version-file: .nvmrc
+          cache: npm
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: release-${{ matrix.os }}-${{ matrix.rust-targets }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and attach installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          args: ${{ matrix.args }}
+
+      - name: Attach the portable Windows exe
+        if: runner.os == 'Windows' && env.IS_TAG == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="PatternSoft_${{ needs.prepare.outputs.version }}_x64_portable.exe"
+          cp src-tauri/target/release/patternsoft.exe "$out"
+          gh release upload "$GITHUB_REF_NAME" "$out" --clobber
+
+      - name: Keep the bundles (dry run)
+        if: env.IS_TAG != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: patternsoft-${{ needs.prepare.outputs.version }}-${{ matrix.os }}-${{ matrix.rust-targets || 'x64' }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/**/release/bundle/**
+            src-tauri/target/release/patternsoft.exe
+            !src-tauri/target/**/release/bundle/appimage/*.AppDir/**
+
+  publish:
+    name: Checksums and publish
+    needs: [prepare, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add SHA-256 checksums and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir assets && cd assets
+          gh release download "$GITHUB_REF_NAME"
+          sum="patternsoft-$VERSION-checksums.txt"
+          sha256sum -- * > "../$sum"
+          cat "../$sum"
+          gh release upload "$GITHUB_REF_NAME" "../$sum" --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false

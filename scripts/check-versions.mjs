@@ -47,19 +47,25 @@ const paths = {
   packageJson: path.join(repoRoot, "package.json"),
   tauriConf: path.join(repoRoot, "src-tauri", "tauri.conf.json"),
   cargoToml: path.join(repoRoot, "src-tauri", "Cargo.toml"),
+  packageLock: path.join(repoRoot, "package-lock.json"),
 };
 
-const [packageJsonText, tauriConfText, cargoTomlText] = await Promise.all([
+const [packageJsonText, tauriConfText, cargoTomlText, packageLockText] = await Promise.all([
   readText(paths.packageJson),
   readText(paths.tauriConf),
   readText(paths.cargoToml),
+  readText(paths.packageLock),
 ]);
 
 const pkgVersion = getPackageJsonVersion(packageJsonText);
 const tauriVersion = getTauriConfigVersion(tauriConfText);
 const cargoVersion = getCargoTomlPackageVersion(cargoTomlText);
 
+const packageLock = JSON.parse(packageLockText);
+const lockVersions = [packageLock.version, packageLock.packages?.[""]?.version];
+
 const mismatches = [];
+if (lockVersions.some((v) => v !== pkgVersion)) mismatches.push(`package-lock.json (${lockVersions.join(" / ")})`);
 if (tauriVersion !== pkgVersion) mismatches.push(`tauri.conf.json (${tauriVersion})`);
 if (cargoVersion !== pkgVersion) mismatches.push(`Cargo.toml (${cargoVersion})`);
 
@@ -67,7 +73,7 @@ if (mismatches.length > 0) {
   // eslint-disable-next-line no-console
   console.error(
     `Version mismatch: package.json (${pkgVersion}) vs ${mismatches.join(", ")}\n` +
-      "Fix by running: npm run version:sync"
+      "Fix by running: npm run version:sync (and npm install for package-lock.json)"
   );
   process.exit(1);
 }
