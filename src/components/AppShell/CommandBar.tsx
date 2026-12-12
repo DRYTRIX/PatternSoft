@@ -32,6 +32,7 @@ import {
   tauriWriteBinaryFile,
 } from '../../services/tauriBinary'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
+import { markUsed } from '../../services/census'
 
 export function CommandBar() {
   const {
@@ -422,6 +423,7 @@ export function CommandBar() {
           newDocument('generator')
           break
         case 'blank':
+          markUsed('garments', 'drawn')
           newDocument('visual')
           break
         case 'sample':

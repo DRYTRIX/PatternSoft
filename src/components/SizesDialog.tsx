@@ -12,6 +12,7 @@ import {
   type NewSize,
 } from '../services/blocks'
 import { DialogShell } from './DialogShell'
+import { markUsed } from '../services/census'
 
 /**
  * Sizes for a pattern drafted from measurements: add standard sizes or someone's saved
@@ -75,6 +76,7 @@ export function SizesDialog({
     const sizes = candidates.filter((c) => picked.has(c.key)).map((c) => c.size)
     if (!sizes.length) return
     const { grading: next, skippedPieces } = addDraftedSizes(pieces, grading, sizes)
+    markUsed('features', 'grading')
     const added = sizes.map((s) => s.name).join(', ')
     onApply(
       next,

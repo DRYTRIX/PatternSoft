@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import earcut from 'earcut'
 import type { PatternPiece, Seam } from '../types/visual'
 import { isTauri, writeProjectFile } from '../services/repository'
+import { markUsed } from '../services/census'
 
 type V3 = { x: number; y: number; z: number }
 
@@ -292,6 +293,7 @@ export function ThreeDPreviewDialog({
   useEffect(() => {
     if (!open) return
     previousActiveRef.current = document.activeElement as HTMLElement | null
+    markUsed('features', 'preview_3d')
   }, [open])
 
   // Latest onClose in a ref, so the key listener is registered once per open (re-registering

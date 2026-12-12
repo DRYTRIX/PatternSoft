@@ -6,6 +6,7 @@ import { formatFabricLength } from '../services/layout/cutting'
 import { useSettings } from '../context/SettingsContext'
 import { LengthInput } from '../ui/LengthInput'
 import { DialogShell } from './DialogShell'
+import { markUsed } from '../services/census'
 
 const PAPERS: { id: PrintPaperSize; label: string; hint: string }[] = [
   { id: 'Letter', label: 'Letter', hint: 'Home printer' },
@@ -143,6 +144,7 @@ export function PrintPreviewDialog({
     try {
       setPrintError(null)
       printPatternTiledFromPieces({ ...options, title })
+      markUsed('exports', 'print')
     } catch (e) {
       setPrintError(e instanceof Error ? e.message : 'Could not open the print window.')
     }

@@ -152,6 +152,7 @@ import {
 import { VersionHistoryPanel } from '../components/VersionHistory'
 import { ToolButton } from '../components/AppShell/ToolButton'
 import type { ReactElement } from 'react'
+import { markUsed } from '../services/census'
 
 function eventToPatternCoords(
   e: React.PointerEvent<SVGSVGElement> | React.MouseEvent<SVGSVGElement>
@@ -5750,6 +5751,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   setImportError(null)
                   const file = e.target.files?.[0]
                   if (!file) return
+                  markUsed('features', 'trace_photo')
                   const isPdf = file.type === 'application/pdf'
                   if (isPdf) {
                     try {

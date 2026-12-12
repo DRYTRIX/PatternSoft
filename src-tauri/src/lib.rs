@@ -10,6 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_dialog::FilePath;
 
 mod api_server;
+mod census;
 mod kv_store;
 mod net;
 
@@ -269,6 +270,8 @@ pub fn run() {
             ps_list_dir_files,
             ps_log_client_error,
             net::ps_http_request,
+            census::ps_census_env,
+            census::ps_census_send,
             api_server::ps_api_server_start,
             api_server::ps_api_server_stop,
             api_server::ps_api_server_status,

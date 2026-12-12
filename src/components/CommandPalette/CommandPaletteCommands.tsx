@@ -135,6 +135,12 @@ export function CommandPaletteCommands() {
         run: () => openDocument({ id: 'measurement-manager', type: 'measurementManager', name: 'My measurements' }),
       },
       {
+        id: 'settings',
+        label: 'Settings',
+        keywords: ['preferences', 'options', 'privacy', 'usage statistics', 'paper size', 'grid'],
+        run: () => openDocument({ id: 'settings', type: 'settings', name: 'Settings' }),
+      },
+      {
         id: 'units',
         label: settings.units === 'in' ? 'Show lengths in centimetres' : 'Show lengths in inches',
         keywords: ['units', 'inches', 'cm', 'centimetres', 'metric', 'imperial'],

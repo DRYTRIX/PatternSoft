@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { GradingTable, PatternPiece } from '../types/visual'
 import { applyGradingToPiece } from '../services/visualEngine'
 import { seamMatches, sleeveCapFit, type CapFitStatus, type SeamMatch } from '../services/fit/seamFit'
 import { formatLengthMm } from '../utils/units'
 import type { Units } from '../context/SettingsContext'
+import { markUsed } from '../services/census'
 
 const STATUS_TEXT: Record<CapFitStatus, { label: string; tone: 'ok' | 'warn' }> = {
   short: { label: 'too short', tone: 'warn' },
@@ -18,6 +19,7 @@ const STATUS_TEXT: Record<CapFitStatus, { label: string; tone: 'ok' | 'warn' }> 
  * size — the measurement sewists check by walking the seams with a tape measure.
  */
 export function SeamFitSummary({ pieces, grading, units }: { pieces: PatternPiece[]; grading: GradingTable; units: Units }) {
+  useEffect(() => markUsed('features', 'seam_check'), [])
   const { rows, seams, offIn } = useMemo(() => {
     const sizes = grading.sizes?.length ? grading.sizes : [grading.baseSize]
     const sizedBy = new Map(sizes.map((size) => [size, size === grading.baseSize ? pieces : pieces.map((p) => applyGradingToPiece(p, grading, size))]))

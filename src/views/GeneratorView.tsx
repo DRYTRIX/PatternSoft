@@ -20,6 +20,7 @@ import { PrintPreviewDialog } from '../components/PrintPreviewDialog'
 import { PatternPreview } from '../components/PatternPreview'
 import { LengthInput } from '../ui/LengthInput'
 import { formatLengthMm } from '../utils/units'
+import { markUsed } from '../services/census'
 
 export type GeneratorKind = 'flounce' | 'circleSkirt' | 'biasStrip' | 'waistband' | 'sleeve' | 'pocket'
 
@@ -225,6 +226,8 @@ export function GeneratorView() {
 
   const saveToRepository = useCallback(async (): Promise<{ record?: PatternRecord; message?: string }> => {
     if (!piece) return { message: 'Nothing to save.' }
+    if (kind === 'circleSkirt') markUsed('garments', 'circle_skirt')
+    else if (kind === 'flounce') markUsed('garments', 'flounce')
     const id = `gen-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
     const projectPath = await defaultProjectPathForRecord({
       workspaceDir: settings.workspaceDir,

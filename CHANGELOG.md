@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Anonymous usage statistics**, the same install census as TimeTracker and the Jullix
+  integration: a random install ID, the app version, OS, units, a rough pattern count and which
+  garments, exports and tools were used in the last 30 days. Never patterns, measurements or file
+  names. On by default in the desktop app; turn it off under Settings → Privacy. Details in
+  [docs/privacy.md](docs/privacy.md).
+
 ## [0.4.0] – 2026-12-12
 
 ### Added

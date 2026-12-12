@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppLayout, isPatternEditorDocument } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
+import { CENSUS_CHECK_INTERVAL_MS, syncCensus } from './services/census'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -49,6 +50,19 @@ function HighContrastSync() {
   useEffect(() => {
     document.documentElement.setAttribute('data-high-contrast', settings.highContrast ? 'true' : 'false')
   }, [settings.highContrast])
+  return null
+}
+
+/** Keeps the anonymous install census in step with Settings → Privacy (desktop app only). */
+function CensusSync() {
+  const { settings } = useSettings()
+  useEffect(() => {
+    const opts = { enabled: settings.shareUsageStats, units: settings.units }
+    void syncCensus(opts)
+    if (!opts.enabled) return
+    const t = window.setInterval(() => void syncCensus(opts), CENSUS_CHECK_INTERVAL_MS)
+    return () => window.clearInterval(t)
+  }, [settings.shareUsageStats, settings.units])
   return null
 }
 
@@ -268,6 +282,7 @@ export default function App() {
       )}
       <ThemeSync />
       <HighContrastSync />
+      <CensusSync />
       <KioskEscape />
       <DropdownDismiss />
       <QuitGuard />

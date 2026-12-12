@@ -15,6 +15,9 @@ small studios doing precision drafting and small-batch production.
 - **Local-first**: patterns live in a local SQLite database (or your browser's storage in the web
   build), with autosave, version history, and one-click full-library backups. No account, no cloud
   dependency.
+- **Anonymous usage statistics**: the desktop app sends a small anonymous census once a day
+  (on by default, off under Settings → Privacy). See [docs/privacy.md](docs/privacy.md) for exactly
+  what is and isn't sent.
 
 ## Getting the app
 

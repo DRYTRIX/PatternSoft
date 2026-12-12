@@ -22,6 +22,7 @@ import { useSettings } from '../context/SettingsContext'
 import { PromptDialog } from './PromptDialog'
 import { DialogShell } from './DialogShell'
 import { mmToUnit, unitToMm } from '../utils/units'
+import { markUsed } from '../services/census'
 
 type ExportFormat = 'pdf' | 'pdf-graded' | 'svg' | 'dxf' | 'dxf-clo3d' | 'png' | 'eps' | 'obj' | 'hpgl' | 'techpack'
 
@@ -201,6 +202,13 @@ export function ExportDialog({
                   : format === 'hpgl' ? 'plt'
                     : 'obj'
       const filename = `${safe}.${ext}`
+      markUsed(
+        'exports',
+        format === 'pdf' ? (tiled ? 'pdf_tiled' : 'pdf')
+          : format === 'pdf-graded' ? 'pdf'
+            : format === 'dxf-clo3d' ? 'dxf'
+              : format,
+      )
 
       if (format === 'pdf-graded' && grading) {
         const piecesToGrade = (basePieces ?? pieces).filter((p) => (p.points?.length ?? 0) > 0)

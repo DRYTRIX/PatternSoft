@@ -15,6 +15,7 @@ import { useSettings } from '../context/SettingsContext'
 import { useLayoutUndoContext } from '../context/LayoutUndoContext'
 import { mmToUnit } from '../utils/units'
 import { LengthInput } from '../ui/LengthInput'
+import { markUsed } from '../services/census'
 
 const LAYOUT_UNDO_MAX_HISTORY = 20
 
@@ -22,6 +23,7 @@ type XY = { x: number; y: number }
 
 export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | null }) {
   const { settings } = useSettings()
+  useEffect(() => markUsed('features', 'cutting_layout'), [])
   const visual = (openedPattern?.visual ?? null) as { pieces?: unknown } | null
   const pieces = useMemo<PatternPiece[]>(() => (Array.isArray(visual?.pieces) ? (visual?.pieces as PatternPiece[]) : []), [visual?.pieces])
   const [hiddenPieceIds, setHiddenPieceIds] = useState<Set<string>>(() => new Set())

@@ -928,6 +928,54 @@ export function SettingsView() {
 
         <section
           className="panel-chrome"
+          style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}
+          aria-labelledby="settings-privacy"
+        >
+          <h3
+            id="settings-privacy"
+            className="text-panel-title"
+            style={{
+              color: 'var(--color-text)',
+              marginBottom: 'var(--space-3)',
+            }}
+          >
+            Privacy
+          </h3>
+          <label
+            className="flex items-start text-small cursor-pointer"
+            style={{ gap: 'var(--space-2)' }}
+          >
+            <input
+              type="checkbox"
+              className="checkbox-ds"
+              style={{ marginTop: 2 }}
+              checked={settings.shareUsageStats}
+              onChange={(e) => updateSettings({ shareUsageStats: e.target.checked })}
+              aria-label="Share anonymous usage statistics"
+            />
+            <span>
+              <span style={{ color: 'var(--color-text)' }}>Share anonymous usage statistics</span>
+              <span className="block" style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-1)' }}>
+                Once a day the desktop app sends a random install number, the app version, your
+                operating system, your units, roughly how many patterns you have, and which
+                garments, exports and tools you used this month. Never your patterns,
+                measurements, names or files. It helps decide what to improve next.{' '}
+                <a
+                  href="https://github.com/DRYTRIX/PatternSoft/blob/main/docs/privacy.md"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="focus-outline"
+                  style={{ color: 'var(--color-accent)' }}
+                >
+                  Exactly what is sent
+                </a>
+              </span>
+            </span>
+          </label>
+        </section>
+
+        <section
+          className="panel-chrome"
           style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-8)' }}
         >
           <h3

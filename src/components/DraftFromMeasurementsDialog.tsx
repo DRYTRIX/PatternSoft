@@ -25,6 +25,7 @@ import {
   type BodyProfile,
 } from '../services/blocks'
 import { formatLengthForInput, parseLengthToMm } from '../utils/lengthInput'
+import { garmentsForBlock, markUsed } from '../services/census'
 
 export interface DraftFromMeasurementsDialogProps {
   open: boolean
@@ -258,6 +259,8 @@ export function DraftFromMeasurementsDialog({
       setProfileId(id)
     }
     const sizeName = (profileName.trim() || 'Mine').slice(0, 24)
+    for (const g of garmentsForBlock(block.id)) markUsed('garments', g)
+    markUsed('features', 'measurements')
     const drafted = createDraftedPattern(block.id, sizeName, m, {
       seamMm,
       hemMm: Math.max(seamMm, 30),

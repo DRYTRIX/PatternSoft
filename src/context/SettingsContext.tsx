@@ -23,6 +23,8 @@ export interface AppSettings {
   }
   /** High contrast mode for accessibility. */
   highContrast: boolean
+  /** Anonymous install census (on by default; see src/services/census.ts and docs/privacy.md). */
+  shareUsageStats: boolean
   export: {
     paperSize: PaperSize
     scalePercent: number
@@ -59,6 +61,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     snapSensitivity: 1,
   },
   highContrast: false,
+  shareUsageStats: true,
   export: {
     paperSize: IMPERIAL ? 'Letter' : 'A4',
     scalePercent: 100,
@@ -98,6 +101,7 @@ function parseSettings(raw: unknown): AppSettings {
   const showRulers = typeof canvasRaw.showRulers === 'boolean' ? canvasRaw.showRulers : DEFAULT_SETTINGS.canvas.showRulers
   const snapSensitivity = Math.max(0.5, Math.min(2, Number(canvasRaw.snapSensitivity) || DEFAULT_SETTINGS.canvas.snapSensitivity))
   const highContrast = typeof r.highContrast === 'boolean' ? r.highContrast : DEFAULT_SETTINGS.highContrast
+  const shareUsageStats = typeof r.shareUsageStats === 'boolean' ? r.shareUsageStats : DEFAULT_SETTINGS.shareUsageStats
 
   const exportRaw = (r.export && typeof r.export === 'object') ? (r.export as Partial<AppSettings['export']>) : {}
   const paperSize =
@@ -116,6 +120,7 @@ function parseSettings(raw: unknown): AppSettings {
     templateLocations: normalizedTemplateLocations,
     canvas: { defaultSnapToGrid, gridSize, showRulers, snapSensitivity },
     highContrast,
+    shareUsageStats,
     export: { paperSize, scalePercent },
   }
 }
