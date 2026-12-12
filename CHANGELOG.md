@@ -8,6 +8,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Draft from your measurements**: bodice, straight skirt, sleeve and darted dress drafted from one
+  set of body measurements, with standard sizes graded and nested at centre front/back, a full bust
+  adjustment, a "My measurements" page, and a new home page to start from.
+- **Seams that sew together**: the Check tab compares matching seams (side, shoulder, dress waist)
+  in every size, darts closed, and warns when one side is longer — e.g. after lengthening only the
+  skirt front.
+- **Cutting layout**: fabric width and fold options, grain-aware arranging, arrow-key nudging (Shift
+  for more), `R` to turn, `Esc` to let go, click on empty fabric to deselect; stacks vertically on
+  narrow windows.
+- **Command palette**: ranked search over labels and keywords, plus tools, views, units, light/dark
+  and sizes commands.
+- Library: rename, notes and folder in one dialog, and "Make a copy".
+- Lengths can be typed in cm, mm or inches, including fractions (`1 1/2"`).
+- Trace a photo or PDF from the editor's More menu, with calibration that scales about the line.
+- Releases are now built for Windows, macOS (Apple silicon and Intel) and Linux (.deb, .rpm,
+  AppImage), with SHA-256 checksums; `npm run release:prepare -- X.Y.Z` cuts the changelog and
+  bumps every version file.
+
+### Fixed
+
+- **PDF export drew no lines** (paths were flipped twice). Pages now show a solid cutting line, a
+  dashed stitching line, darts, internal lines, notes and double-headed grainlines.
+- **DXF and HPGL output was mirrored** top to bottom. DXF gains an internal-lines layer for darts.
+- The darted dress's bodice waist was ~1.2 cm longer than its skirt waist in every size.
+- Tech pack thumbnails were misplaced, and emoji or ½ in names broke PDF export.
+- 3D preview showed pieces upside down, framed poorly, and ignored Escape.
+- Piece labels on the preview and cutting layout no longer cross grainlines or darts.
+
+### Added
+
 - **Opt-in upgrade to the new parametric model**: opening a visual pattern saved in today's format
   now offers a one-time "Track this pattern's parametric formulas?" prompt (Visual editor).
   Declining just dismisses it — nothing changes, and it won't ask again for that pattern. Confirming

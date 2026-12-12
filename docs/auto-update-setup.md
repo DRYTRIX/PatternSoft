@@ -87,20 +87,21 @@ In the repo's Settings → Secrets and variables → Actions, add:
 
 ## 6. Sign release artifacts and publish `latest.json` in CI
 
-`.github/workflows/release.yml` currently runs `npm run tauri:build` directly and attaches the
-resulting installers to a GitHub Release (see [release-checklist.md](release-checklist.md)) — it
-does not yet produce the signed `latest.json` manifest the updater's `endpoints` URL expects.
-Two ways to add that, in increasing order of effort:
+`.github/workflows/release.yml` already builds every platform with
+[`tauri-apps/tauri-action`](https://github.com/tauri-apps/tauri-action) and uploads to the draft
+release. Once the updater plugin is configured (steps 2–4), add the two secrets as `env` on the
+"Build and attach installers" step:
 
-- **Switch the build step to [`tauri-apps/tauri-action`](https://github.com/tauri-apps/tauri-action)**,
-  which builds, signs, and generates `latest.json` automatically when
-  `TAURI_SIGNING_PRIVATE_KEY`/`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` are present as env vars on the
-  step. This replaces the current "Build desktop app" step and is the path Tauri's own docs
-  recommend — but it's a real change to a currently-working, tested release pipeline, so treat it
-  as its own reviewed change, not a drive-by edit.
-- **Keep the current build step** and add `npm run tauri signer sign` on each output artifact plus
-  a small script that writes `latest.json` (version, `pub_date`, per-platform URL + signature) by
-  hand. More control, more to maintain yourself.
+```yaml
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+```
+
+tauri-action then signs the bundles and uploads `latest.json` to the release, which is what
+`https://github.com/DRYTRIX/PatternSoft/releases/latest/download/latest.json` serves once the
+release is published.
 
 Verify end-to-end on a real (test) release before relying on it: tag a pre-release, confirm
 `latest.json` is attached and reachable at the configured endpoint URL, and confirm an older

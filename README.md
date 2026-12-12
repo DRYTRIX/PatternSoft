@@ -19,15 +19,25 @@ small studios doing precision drafting and small-batch production.
 ## Getting the app
 
 Download the latest build for your platform from
-[GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases). Windows builds are produced by
-CI on every tagged release (see [docs/release-checklist.md](docs/release-checklist.md)).
+[GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases):
+
+| Platform | Download |
+| --- | --- |
+| Windows 10/11 | `PatternSoft_X.Y.Z_x64-setup.exe` (or the `.msi`, or the portable `.exe`) |
+| macOS, Apple silicon | `PatternSoft_X.Y.Z_aarch64.dmg` |
+| macOS, Intel | `PatternSoft_X.Y.Z_x64.dmg` |
+| Linux | `.AppImage` (any distribution), `.deb` (Debian/Ubuntu) or `.rpm` (Fedora/openSUSE) |
+
+The macOS and Windows builds are not code-signed yet. On macOS, right-click the app and choose
+**Open** the first time; on Windows, choose **More info → Run anyway** in SmartScreen.
 
 ## Development
 
 ### Prerequisites
 
-- **Node.js** 20+ and npm
+- **Node.js** 22.22+ or 24.15+ (see `.nvmrc`) and npm
 - **Rust** (for building the Tauri desktop app): [rustup](https://rustup.rs/)
+- **Linux only**: `sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`
 
 ### Run locally
 
@@ -44,17 +54,21 @@ npm run build
 npm run tauri:build
 ```
 
-On Windows, this produces:
-
-- **Standalone executable**: `src-tauri/target/release/patternsoft.exe`
-- **Installers**: `src-tauri/target/release/bundle/` (e.g. `msi/` and/or `nsis/`)
+This produces installers for the platform you build on in `src-tauri/target/release/bundle/`
+(`msi/` and `nsis/` on Windows, `dmg/` and `macos/` on macOS, `deb/`, `rpm/` and `appimage/` on
+Linux). On Windows there is also a standalone `src-tauri/target/release/patternsoft.exe`.
 
 Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` all share the same version.
 
 ### GitHub Actions builds
 
-- **CI artifact build**: runs on PRs and pushes to `main` via `.github/workflows/build-windows.yml` and uploads the `.exe` + installers as workflow artifacts.
-- **Release build**: push a tag like `v0.4.0` to trigger `.github/workflows/release.yml`, which builds and attaches the `.exe` + installers to a GitHub Release. See [docs/release-checklist.md](docs/release-checklist.md).
+- **CI** (`.github/workflows/ci.yml`): on pull requests and pushes to `main`, lints, type-checks
+  and tests, then builds Windows, macOS (Apple silicon and Intel) and Linux and keeps the
+  installers as workflow artifacts.
+- **Release** (`.github/workflows/release.yml`): pushing a tag like `v0.4.0` checks the tag matches
+  the version, drafts a GitHub Release with the CHANGELOG notes, builds every platform, attaches the
+  installers and a checksum file, and then publishes the release. Running it by hand from the
+  Actions tab is a dry run that publishes nothing. See [docs/release-checklist.md](docs/release-checklist.md).
 - **Auto-update**: not wired up yet — see [docs/auto-update-setup.md](docs/auto-update-setup.md) for the one-time setup.
 
 ### Tech stack
