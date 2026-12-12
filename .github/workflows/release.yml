@@ -73,8 +73,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          prerelease=""
-          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          prerelease=false
+          case "$VERSION" in *-*) prerelease=true ;; esac
           existing=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
             --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n1)
           if [ -n "$existing" ]; then
@@ -83,13 +83,18 @@ jobs:
               exit 1
             fi
             echo "Re-using draft release $existing"
-            gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$existing" -F body=@release-notes.md >/dev/null
             id="$existing"
           else
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag $prerelease \
-              --title "PatternSoft $VERSION" --notes-file release-notes.md
-            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-              --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n1)
+            # Take the id from the create response: listing releases right after creating one
+            # can lag and come back without it.
+            id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$GITHUB_REF_NAME" -f name="PatternSoft $VERSION" \
+              -F draft=true -F prerelease="$prerelease" -F body=@release-notes.md --jq .id)
+          fi
+          if [ -z "$id" ]; then
+            echo "::error::Could not get the id of the draft release for $GITHUB_REF_NAME"
+            exit 1
           fi
           echo "release_id=$id" >> "$GITHUB_OUTPUT"
 
@@ -144,6 +149,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: A tag build must have a release to attach to
+        if: env.IS_TAG == 'true' && needs.prepare.outputs.release_id == ''
+        run: |
+          echo "::error::No draft release id from the prepare job; installers would not be uploaded."
+          exit 1
+
       - name: Build and attach installers
         uses: tauri-apps/tauri-action@v0
         env:
@@ -187,6 +198,16 @@ jobs:
         run: |
           mkdir assets && cd assets
           gh release download "$GITHUB_REF_NAME"
+          ls -l
+          # Every platform must have attached its installers before anything is published.
+          missing=""
+          for pattern in '*x64-setup.exe' '*.msi' '*_portable.exe' '*aarch64.dmg' '*x64.dmg' '*.AppImage' '*.deb' '*.rpm'; do
+            ls $pattern >/dev/null 2>&1 || missing="$missing $pattern"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::The draft release is missing:$missing. It stays a draft."
+            exit 1
+          fi
           sum="patternsoft-$VERSION-checksums.txt"
           sha256sum -- * > "../$sum"
           cat "../$sum"
