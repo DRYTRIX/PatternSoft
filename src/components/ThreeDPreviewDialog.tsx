@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { PatternPiece } from '../types/visual'
 import type { BodyMeasurements } from '../services/blocks/bodyMeasurements'
-import { buildBodyMesh, buildBodyModel, buildGarment3D, garmentObj, type CutShape, type Mesh3 } from '../services/garment3d'
+import { buildBodyMesh, buildBodyModel, dressGarment, garmentObj, type CutShape, type Mesh3 } from '../services/garment3d'
 import { isTauri, writeProjectFile } from '../services/repository'
 import { markUsed } from '../services/census'
 import { safeFileStem } from '../utils/fileName'
@@ -111,8 +111,19 @@ export function ThreeDPreviewDialog({
   const [fabric, setFabric] = useState(FABRICS[0].color)
   const [showBody, setShowBody] = useState(true)
 
-  // The mannequin takes a moment to build: once per body, not on every change to the pieces.
-  const bodyModel = useMemo(() => buildBodyModel(measurements), [measurements])
+  const dressed = useMemo(() => {
+    try {
+      return dressGarment(pieces, measurements)
+    } catch (e) {
+      console.error(e)
+      return null
+    }
+  }, [pieces, measurements])
+  const garment = dressed?.garment ?? null
+  const armSpread = dressed?.armSpreadDeg ?? 15
+  // The mannequin takes a moment to build: once per body (and pose), not on every change to
+  // the pieces.
+  const bodyModel = useMemo(() => buildBodyModel(measurements, { armSpreadDeg: armSpread }), [measurements, armSpread])
   const bodyMesh = useMemo(() => {
     try {
       return buildBodyMesh(bodyModel)
@@ -120,14 +131,6 @@ export function ThreeDPreviewDialog({
       return null
     }
   }, [bodyModel])
-  const garment = useMemo(() => {
-    try {
-      return buildGarment3D(pieces, measurements, bodyModel)
-    } catch (e) {
-      console.error(e)
-      return null
-    }
-  }, [pieces, measurements, bodyModel])
   const recognised = (garment?.used.length ?? 0) > 0
 
   const exportObj = useCallback(async () => {

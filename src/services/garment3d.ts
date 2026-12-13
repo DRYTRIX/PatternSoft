@@ -61,6 +61,8 @@ export interface Garment3D {
   used: string[]
   inside: string[]
   skipped: string[]
+  /** How much cloth had to go over the hands (none: the hands are clear of it). */
+  handsCovered: number
 }
 
 const TAU = Math.PI * 2
@@ -341,7 +343,7 @@ function armAt(arm: Arm, t: number): { c: V3; d: V3; r: number } {
   return { c, d, r }
 }
 
-export function buildBodyModel(m: BodyMeasurements): BodyModel {
+export function buildBodyModel(m: BodyMeasurements, opts: { armSpreadDeg?: number } = {}): BodyModel {
   const ankleY = 85
   const waistY = ankleY + clamp(m.outseam, 700, 1300)
   const hipY = waistY - clamp(m.waistToHip, 100, 330)
@@ -475,7 +477,7 @@ export function buildBodyModel(m: BodyMeasurements): BodyModel {
   const rUpper = m.upperArm / TAU
   for (const s of [-1, 1]) {
     const joint = v3(s * (shoulderX - rUpper * 0.45), shoulderY - rUpper * 0.85, -6)
-    const a1 = (15 * Math.PI) / 180
+    const a1 = ((opts.armSpreadDeg ?? 15) * Math.PI) / 180
     const d1 = unit(v3(s * Math.sin(a1), -Math.cos(a1), -0.02))
     const a2 = (9 * Math.PI) / 180
     const d2 = unit(v3(s * Math.sin(a2), -Math.cos(a2), 0.24))
@@ -530,6 +532,20 @@ function sdEllipsoid(px: number, py: number, pz: number, c: V3, r: V3): number {
 }
 
 /** Signed distance (mm, roughly) to the mannequin's surface: negative inside. */
+/** Distance to the forearms and hands only (what can press into a wide skirt). */
+function handSdf(b: BodyModel, x: number, y: number, z: number): number {
+  let d = Infinity
+  for (const a of b.arms) {
+    if (y > a.elbow.y + 20) continue
+    const mid = add(a.elbow, mul(a.d2, a.fore * 0.3))
+    let da = sdRoundCone(x, y, z, { a: a.elbow, b: mid, ra: a.rElbow, rb: a.rFore })
+    da = Math.min(da, sdRoundCone(x, y, z, { a: mid, b: a.wrist, ra: a.rFore, rb: a.rWrist }))
+    da = Math.min(da, sdEllipsoid(x, y, z, add(a.wrist, mul(a.d2, 82)), v3(22, 84, 44)))
+    d = Math.min(d, da)
+  }
+  return d
+}
+
 export function bodySdf(b: BodyModel, x: number, y: number, z: number): number {
   const st = b.stations
   let d: number
@@ -712,7 +728,16 @@ interface Draped {
  * One ring of cloth: on the body (`hull`), hanging from the ring above (`prev`), and as long
  * round as the pattern (`T`): narrower pulls in toward the body, wider flares and folds.
  */
-function drapeRing(hull: Float64Array, prev: Float64Array | null, T: number | null, flareOK: number, style: FoldStyle, gather = 0): Draped {
+function drapeRing(
+  hull: Float64Array,
+  prev: Float64Array | null,
+  T: number | null,
+  flareOK: number,
+  style: FoldStyle,
+  gather = 0,
+  /** The most the cloth can stand out from what it hangs from (mm): it hangs, it doesn't fly. */
+  maxOut = Infinity,
+): Draped {
   const M = hull.length
   const ones = new Float64Array(M).fill(1)
   const base = new Float64Array(M)
@@ -774,33 +799,34 @@ function drapeRing(hull: Float64Array, prev: Float64Array | null, T: number | nu
   const aMax = ((TAU * meanR) / lerp(style.n, fine.n, gather)) * 0.48
   const r = new Float64Array(M)
   const build = (flare: number, a: number) => {
-    for (let i = 0; i < M; i++) r[i] = base[i] * (1 + flare) + a * mod[i] * prof[i]
+    // (Folds deeper than usual go in, not out: the ridges stay where the cloth hangs.)
+    const inset = Math.max(0, a - aMax)
+    for (let i = 0; i < M; i++) r[i] = Math.max(hull[i], base[i] * (1 + flare) - inset + a * mod[i] * prof[i])
     return polarPerimeter(r)
   }
-  let flare = (flareOK * 0.45 * (T - PbRoomy)) / PbRoomy
+  const maxFlare = maxOut / meanR
+  let flare = Math.min(maxFlare, (flareOK * 0.45 * (T - PbRoomy)) / PbRoomy)
   let a = aMax
-  if (build(flare, aMax) >= T) {
-    let lo = 0
-    let hi = aMax
-    for (let k = 0; k < 22; k++) {
+  const solve = (lo: number, hi: number, f: (v: number) => number) => {
+    for (let k = 0; k < 24; k++) {
       const mid = (lo + hi) / 2
-      if (build(flare, mid) < T) lo = mid
+      if (f(mid) < T) lo = mid
       else hi = mid
     }
-    a = lo
-  } else if (flareOK > 0) {
-    let lo = flare
-    let hi = flare + 4
-    for (let k = 0; k < 26; k++) {
-      const mid = (lo + hi) / 2
-      if (build(mid, aMax) < T) lo = mid
-      else hi = mid
+    return lo
+  }
+  if (build(flare, aMax) >= T) a = solve(0, aMax, (v) => build(flare, v))
+  else {
+    // Wider still: it stands out further (as far as it may), then the folds deepen.
+    if (flareOK > 0 && flare < maxFlare) {
+      const top = Math.min(flare + 4, maxFlare)
+      flare = build(top, aMax) >= T ? solve(flare, top, (v) => build(v, aMax)) : top
     }
-    flare = lo
+    if (build(flare, aMax) < T && flare >= maxFlare - 1e-9) a = solve(aMax, aMax * 2.2, (v) => build(flare, v))
   }
   build(flare, a)
   const ao = new Float64Array(M)
-  const depth = a / Math.max(1, aMax)
+  const depth = Math.min(1, a / Math.max(1, aMax))
   const fold = new Float64Array(M)
   for (let i = 0; i < M; i++) {
     ao[i] = 1 - 0.42 * depth * ((1 - prof[i]) / 2) * mod[i]
@@ -1261,16 +1287,27 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
   const ease = 6
 
   // Skirts: measured from the waist seam down (circle skirts too).
+  // Each piece's lowest levels (its width at the hem, steady over the last few samples).
+  const tailSamples = new Map<PatternPiece, { y: number; w: number }[]>()
+  const track = (p: PatternPiece, y: number, w: number) => {
+    const list = tailSamples.get(p) ?? []
+    list.push({ y, w })
+    tailSamples.set(p, list)
+  }
   for (const p of skirts) {
     const anchor = edgePolyline(p, ['Waist', 'Casing'])
     const widths = widthsFromEdge(p, anchor, 10)
     const mult = multiplicity(p)
     const lap = wrapOverlap(p)
-    widths.forEach((w, k) => torso.add(B.waistY - (k + 0.5) * 10, Math.max(0, w - lap) * mult))
+    widths.forEach((w, k) => {
+      torso.add(B.waistY - (k + 0.5) * 10, Math.max(0, w - lap) * mult)
+      track(p, B.waistY - (k + 0.5) * 10, Math.max(0, w - lap) * mult)
+    })
     torsoTop = Math.max(torsoTop, B.waistY)
   }
 
   // Bodices and tops stand upright: measure across, level by level.
+
   const upperInfo: { p: PatternPiece; anchorY: number; anchorBodyY: number }[] = []
   for (const p of uppers) {
     const role = roles.get(p)
@@ -1302,6 +1339,7 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     for (let y = bb.minY + 1; y < bb.maxY; y += 10) {
       const w = widthAtY(poly, y, xMax) - wedges.reduce((s2, wd) => s2 + widthAtY(wd, y), 0)
       torso.add(anchorBodyY + (anchorY - y), Math.max(0, w) * multiplicity(p))
+      track(p, anchorBodyY + (anchorY - y), Math.max(0, w) * multiplicity(p))
     }
     torsoTop = Math.max(torsoTop, anchorBodyY + (anchorY - bb.minY))
     upperInfo.push({ p, anchorY, anchorBodyY })
@@ -1339,16 +1377,31 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     torsoTop = Math.max(torsoTop, B.waistY)
   }
 
+  // Pieces that end higher than the others (a front cut longer for the bust, a curved hem):
+  // carry their last width down to the lowest hem, or the round halves there.
+  const tails = new Map<PatternPiece, { y: number; w: number }>()
+  for (const [p, list] of tailSamples) {
+    const low = [...list].sort((a, b) => a.y - b.y).slice(0, 3)
+    if (low.length) tails.set(p, { y: low[0].y, w: Math.max(...low.map((q) => q.w)) })
+  }
+  if (!trousers.length && tails.size > 1) {
+    const lowest = Math.min(...[...tails.values()].map((t) => t.y))
+    for (const t of tails.values())
+      for (let y = t.y - 10; y > lowest - 5; y -= 10) torso.add(y, t.w * (1 - smooth(0, 120, t.y - y) * 0.15))
+  }
   if (!trousers.length) torso.fixTail(3)
   torso.smooth(3)
   const range = torso.range()
   const cloth: ClothPart[] = []
   const buttons: Garment3D['buttons'] = []
   const cut: CutShape = { neck: null, armhole: null }
-  if (!range) return { cloth, buttons, cut, centreY: B.waistY, heightMm: B.topY, span: { top: B.napeY, bottom: B.crotchY }, used, inside, skipped }
+  if (!range) return { cloth, buttons, cut, centreY: B.waistY, heightMm: B.topY, span: { top: B.napeY, bottom: B.crotchY }, used, inside, skipped, handsCovered: 0 }
   const reachesShoulders = torsoTop > B.underarmY + 20
   const topY = reachesShoulders ? B.napeY + 5 : Math.min(torsoTop, B.napeY)
-  const hemY = trousers.length ? B.crotchY : Math.max(range[0], B.ankleY + 20)
+  // Trouser legs split off a little above the crotch: the turn in under the seat then falls
+  // inside each leg's own smooth start, not on the join.
+  const legTopY = B.crotchY + 60
+  const hemY = trousers.length ? legTopY : Math.max(range[0], B.ankleY + 20)
 
   // ── Seams, darts and stitching pressed into the cloth ──
   const vertical = (t: number, depth = 0.9, width = 2.2, from = topY, to = hemY): Groove => ({
@@ -1474,13 +1527,77 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     // Gathered (much wider than the body at the waist): fine folds under the band.
     if (gatherRatio == null && T != null && y <= B.waistY + 5 && y < hangStart) gatherRatio = T / polarPerimeter(hull)
     const gather = gatherRatio == null ? 0 : clamp((gatherRatio - 1.12) / 0.25, 0, 1) * (1 - smooth(0, 200, B.waistY - y))
-    const res = drapeRing(hull, y < hangStart ? prev : null, T, flareOK, torsoStyle, gather)
+    // Hanging from the waist (or the bust), the cloth swings out at most about 22°.
+    const hangFrom = skirts.length && y < B.waistY ? B.waistY : hangStart
+    const maxOut = y < hangFrom ? 0.33 * (hangFrom - y) + 25 : Infinity
+    // Trousers: under the seat the crotch seam draws the cloth in; it does not hang straight down.
+    const hangs = y < hangStart && !(trousers.length && y < B.hipY - 20)
+    const res = drapeRing(hull, hangs ? prev : null, T, flareOK, torsoStyle, gather, maxOut)
     prev = res.base
     draped.push(res)
     hulls.push(hull)
   }
   // Cloth does not change shape ring by ring: even it out up and down (never inside the body).
-  smoothRings(draped, hulls)
+  smoothRings(draped, hulls, 0, 20)
+  // Where the hands hang into wide cloth, it goes behind them (the hand rests on it); over
+  // them only where the body leaves no room. Around the hand it eases in and out again: above
+  // and below it, and to either side.
+  const elbowY = Math.max(...B.arms.map((a) => a.elbow.y))
+  let handsCovered = 0
+  const behind: { y: number; i: number; r: number }[] = []
+  draped.forEach((res, k) => {
+    const y = ys[k]
+    if (y > elbowY + 20) return
+    const clear = (rr: number, t: number) => handSdf(B, rr * Math.cos(t), y, rr * Math.sin(t)) >= 6
+    for (let i = 0; i < M; i++) {
+      const t = (TAU * i) / M
+      // Is there a hand between the body and the cloth (or through the cloth)?
+      let hit = -1
+      for (let rr = hulls[k][i]; rr <= res.r[i] + 6; rr += 4)
+        if (!clear(rr, t)) {
+          hit = rr
+          break
+        }
+      if (hit < 0) continue
+      const inn = hit - 4
+      if (inn >= hulls[k][i] && clear(inn, t)) behind.push({ y, i, r: Math.min(res.r[i], inn) })
+      else {
+        let out = hit
+        while (!clear(out, t) && out < hit + 200) out += 3
+        res.r[i] = Math.max(res.r[i], out)
+        handsCovered++
+      }
+    }
+  })
+  if (behind.length) {
+    const span = M / 4
+    draped.forEach((res, k) => {
+      const y = ys[k]
+      let moved = false
+      const eff = new Float64Array(M).fill(Infinity)
+      for (const h of behind) {
+        const dy = h.y - y
+        // Falls past the hand nearly straight, then swings out; eases in from above more quickly.
+        const base = h.r + (dy > 0 ? 0.45 * dy : -1.1 * dy)
+        if (base > 1e5) continue
+        for (let d = -span; d <= span; d++) {
+          const i = (h.i + d + M) % M
+          const v = base + 0.7 * Math.abs(d) * (TAU / M) * h.r
+          if (v < eff[i]) eff[i] = v
+        }
+      }
+      for (let i = 0; i < M; i++)
+        if (res.r[i] > eff[i]) {
+          res.r[i] = Math.max(hulls[k][i], eff[i])
+          moved = true
+        }
+      if (moved)
+        for (let pass = 0; pass < 3; pass++) {
+          const c = res.r.slice()
+          for (let i = 0; i < M; i++) res.r[i] = Math.max(hulls[k][i], (c[(i - 1 + M) % M] + 2 * c[i] + c[(i + 1) % M]) / 4)
+        }
+    })
+  }
   draped.forEach((res, k) => {
     const y = ys[k]
     for (let i = 0; i < M; i++) res.r[i] -= grooveAt(grooves, (TAU * i) / M, y, res.r[i])
@@ -1627,7 +1744,9 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
       if (hasFly) legGrooves.push(vertical(Math.PI / 2, -0.9, 1.6, B.crotchY - 60, legHemY))
       if (!has(trousers[0], 'Casing')) legGrooves.push(horizontal(legHemY + 25, 0.45, 1.4))
       const legYs: number[] = []
-      for (let y = B.crotchY; y > legHemY + 8; y -= 8) legYs.push(y)
+      // (The first ring tucks just inside the torso's lowest one: no gap shows at the join.)
+      legYs.push(legTopY + 6)
+      for (let y = legTopY; y > legHemY + 8; y -= 8) legYs.push(y)
       for (let y = legHemY + 8; y > legHemY; y -= 2) legYs.push(y)
       legYs.push(legHemY)
       const lr: Ring[] = []
@@ -1637,13 +1756,15 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
       let prevL: Float64Array | null = null
       for (const y of legYs) {
         const l = legAt(B, side, Math.min(y, B.crotchY + 50)) ?? { c: { x: s * 60, y: 0 }, r: 40 }
-        const t = smooth(0, 120, B.crotchY - y)
+        // (Down to the crotch the legs are still one: the inner sides meet on the centre line.)
+        const t = smooth(B.crotchY - 15, B.crotchY - 135, y)
         const dShape = polarRadii(halfHull, LM, l.c.x, l.c.y)
         const hull = new Float64Array(LM)
         for (let i = 0; i < LM; i++) hull[i] = Math.max(l.r + ease, lerp(dShape[i], l.r + ease, t))
         // From the seat into the leg over the first 12 cm, not in one step.
-        const Tleg = Math.max(legWidthAt(y), lerp(polarPerimeter(dShape), legWidthAt(y), smooth(0, 120, B.crotchY - y)))
-        const res = drapeRing(hull, prevL, Tleg, smooth(0, 200, B.crotchY - y), style)
+        // (At the crotch line the pattern is widest, but that width goes between the legs.)
+        const Tleg = lerp(polarPerimeter(dShape), legWidthAt(y), smooth(0, 220, legTopY - y))
+        const res = drapeRing(hull, prevL, Tleg, smooth(0, 260, legTopY - y), style)
         prevL = res.base
         legDraped.push(res)
         legHulls.push(hull)
@@ -1652,7 +1773,8 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
       smoothRings(legDraped, legHulls, 1)
       legDraped.forEach((res, k) => {
         const y = legYs[k]
-        for (let i = 0; i < LM; i++) res.r[i] -= grooveAt(legGrooves, (TAU * i) / LM, y, res.r[i])
+        const tuck = 1.5 * smooth(legTopY - 8, legTopY + 4, y)
+        for (let i = 0; i < LM; i++) res.r[i] -= grooveAt(legGrooves, (TAU * i) / LM, y, res.r[i]) + tuck
         lr.push(ringFromPolar(res.r, y, legCentres[k].x, legCentres[k].y, res.ao))
       })
       cloth.push({ name: side ? 'Left leg' : 'Right leg', mesh: buildShell(lr, { rimStart: false }), cut: false })
@@ -2089,10 +2211,133 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
 
   const lowest = trousers.length ? legHemY : hemY
   const spanTop = Math.max(topY, B.waistY + 40) + (byRole('hood').length || byRole('collar').length ? 60 : 0)
-  return { cloth, buttons, cut, centreY: (spanTop + lowest) / 2, heightMm: B.topY, span: { top: spanTop, bottom: lowest }, used, inside, skipped }
+  shareNormals(cloth.map((c) => c.mesh))
+  return { cloth, buttons, cut, centreY: (spanTop + lowest) / 2, heightMm: B.topY, span: { top: spanTop, bottom: lowest }, used, inside, skipped, handsCovered }
 }
 
 /** The garment surfaces as an OBJ file (metres), for other 3D programs. */
+/** Smooth (area-weighted) vertex normals of a mesh. */
+function vertexNormals(m: Mesh3): Float32Array {
+  const P = m.positions
+  const I = m.indices
+  const N = new Float32Array(P.length)
+  for (let t = 0; t < I.length; t += 3) {
+    const a = 3 * I[t]
+    const b = 3 * I[t + 1]
+    const c = 3 * I[t + 2]
+    const ux = P[b] - P[a]
+    const uy = P[b + 1] - P[a + 1]
+    const uz = P[b + 2] - P[a + 2]
+    const vx = P[c] - P[a]
+    const vy = P[c + 1] - P[a + 1]
+    const vz = P[c + 2] - P[a + 2]
+    const nx = uy * vz - uz * vy
+    const ny = uz * vx - ux * vz
+    const nz = ux * vy - uy * vx
+    for (const k of [a, b, c]) {
+      N[k] += nx
+      N[k + 1] += ny
+      N[k + 2] += nz
+    }
+  }
+  for (let k = 0; k < N.length; k += 3) {
+    const l = Math.hypot(N[k], N[k + 1], N[k + 2]) || 1
+    N[k] /= l
+    N[k + 1] /= l
+    N[k + 2] /= l
+  }
+  return N
+}
+
+/**
+ * Where two parts of the cloth meet (body and legs, sleeve and cuff) their edges lie on top of
+ * each other; shaded each from its own side they show a line. Average the normals of vertices
+ * of different parts that lie within a few millimetres of each other and face the same way.
+ */
+export function shareNormals(meshes: Mesh3[], within = 2.5) {
+  const normals = meshes.map(vertexNormals)
+  const cell = within
+  // (A numeric hash of the cell: collisions only cost a distance check.)
+  const grid = new Map<number, number[]>()
+  const key = (i: number, j: number, l: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(l, 83492791)) | 0
+  const offsets: number[] = []
+  for (let mi = 0; mi < meshes.length; mi++) offsets.push(mi === 0 ? 0 : offsets[mi - 1] + meshes[mi - 1].positions.length)
+  const owner = (g: number) => {
+    let mi = meshes.length - 1
+    while (offsets[mi] > g) mi--
+    return mi
+  }
+  meshes.forEach((m, mi) => {
+    const P = m.positions
+    for (let k = 0; k < P.length; k += 3) {
+      const id = key(Math.floor(P[k] / cell), Math.floor(P[k + 1] / cell), Math.floor(P[k + 2] / cell))
+      const list = grid.get(id)
+      if (list) list.push(offsets[mi] + k)
+      else grid.set(id, [offsets[mi] + k])
+    }
+  })
+  const out = normals.map((n) => n.slice())
+  meshes.forEach((m, mi) => {
+    const P = m.positions
+    const n = normals[mi]
+    for (let k = 0; k < P.length; k += 3) {
+      const ci = Math.floor(P[k] / cell)
+      const cj = Math.floor(P[k + 1] / cell)
+      const cl = Math.floor(P[k + 2] / cell)
+      let x = n[k]
+      let y = n[k + 1]
+      let z = n[k + 2]
+      let found = false
+      for (let di = -1; di <= 1; di++)
+        for (let dj = -1; dj <= 1; dj++)
+          for (let dl = -1; dl <= 1; dl++) {
+            const list = grid.get(key(ci + di, cj + dj, cl + dl))
+            if (!list) continue
+            for (const g of list) {
+              const fm = owner(g)
+              if (fm === mi) continue
+              const fk = g - offsets[fm]
+              const Q = meshes[fm].positions
+              const dx = Q[fk] - P[k]
+              const dy = Q[fk + 1] - P[k + 1]
+              const dz = Q[fk + 2] - P[k + 2]
+              if (dx * dx + dy * dy + dz * dz > within * within) continue
+              const o = normals[fm]
+              if (o[fk] * n[k] + o[fk + 1] * n[k + 1] + o[fk + 2] * n[k + 2] < 0.3) continue
+              x += o[fk]
+              y += o[fk + 1]
+              z += o[fk + 2]
+              found = true
+            }
+          }
+      if (!found) continue
+      const l = Math.hypot(x, y, z) || 1
+      out[mi][k] = x / l
+      out[mi][k + 1] = y / l
+      out[mi][k + 2] = z / l
+    }
+  })
+  meshes.forEach((m, i) => (m.normals = out[i]))
+}
+
+/**
+ * The garment on a dress form. Over a wide skirt the arms hang a little further out, so that
+ * the hands rest beside the cloth rather than inside it.
+ */
+export function dressGarment(pieces: PatternPiece[], m: BodyMeasurements): { garment: Garment3D; armSpreadDeg: number } {
+  let armSpreadDeg = 15
+  let garment = buildGarment3D(pieces, m, buildBodyModel(m))
+  for (const deg of [22, 29]) {
+    if (garment.handsCovered < 10) break
+    const g = buildGarment3D(pieces, m, buildBodyModel(m, { armSpreadDeg: deg }))
+    if (g.handsCovered < garment.handsCovered) {
+      garment = g
+      armSpreadDeg = deg
+    }
+  }
+  return { garment, armSpreadDeg }
+}
+
 export function garmentObj(g: Garment3D): string {
   const out: string[] = ['# PatternSoft 3D preview (garment)']
   let offset = 1
