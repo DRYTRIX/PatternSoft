@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BLOCKS, DEFAULT_BODY_MEASUREMENTS } from '../blocks'
-import { buildBodyMesh, buildBodyModel, buildGarment3D, ellipseCircumference, ellipseFor, roleOf, torsoGirth, widthAtY } from '../garment3d'
+import { buildBodyMesh, buildBodyModel, buildGarment3D, ellipseCircumference, ellipseFor, roleOf, shareNormals, torsoGirth, widthAtY, type Mesh3 } from '../garment3d'
 
 const m = DEFAULT_BODY_MEASUREMENTS
 const draft = (id: string) => BLOCKS.find((b) => b.id === id)!.draft(m, {} as never)
@@ -75,5 +75,51 @@ describe('garment3d', () => {
     expect(buildGarment3D(draft('tank'), m, body).cut.armhole).not.toBeNull()
     expect(buildGarment3D(draft('tee'), m, body).cut.armhole).toBeNull()
     expect(buildGarment3D(draft('tee'), m, body).cut.neck).not.toBeNull()
+  })
+
+  /** Mean distance from the centre line of the body cloth at about height y. */
+  const radiusAt = (id: string, y: number) => {
+    const P = buildGarment3D(draft(id), m, body).cloth.find((c) => c.name === 'Body')!.mesh.positions
+    let sum = 0
+    let n = 0
+    for (let i = 0; i < P.length; i += 3)
+      if (Math.abs(P[i + 1] - y) < 4) {
+        sum += Math.hypot(P[i], P[i + 2])
+        n++
+      }
+    return sum / n
+  }
+
+  it('keeps the hem full where the front is cut longer than the back', () => {
+    // The shift dress front runs lower than the back; its hem must not pull in to half width.
+    const P = buildGarment3D(draft('dress-shift'), m, body).cloth.find((c) => c.name === 'Body')!.mesh.positions
+    let hem = Infinity
+    for (let i = 1; i < P.length; i += 3) hem = Math.min(hem, P[i])
+    expect(radiusAt('dress-shift', hem + 30)).toBeGreaterThan(radiusAt('dress-shift', body.hipY) * 0.85)
+  })
+
+  it('a full circle skirt hangs, rather than standing straight out', () => {
+    const hem = radiusAt('skirt-circle-full', body.waistY - 450)
+    expect(hem).toBeLessThan(radiusAt('skirt-circle-full', body.hipY) + 0.4 * 450 + 60)
+  })
+
+  it('the hands rest beside wide skirts, not inside them', () => {
+    for (const id of ['skirt-circle-full', 'skirt-circle', 'dress-swing', 'skirt-gathered'])
+      expect(buildGarment3D(draft(id), m, body).handsCovered, id).toBe(0)
+  })
+
+  it('shares normals where two parts of the cloth meet', () => {
+    // Two quads meeting along x = 0, one tilted: their shared edge gets one, averaged normal.
+    const quad = (tilt: number): Mesh3 => ({
+      positions: new Float32Array([0, 0, 0, 0, 10, 0, 10, 0, tilt, 10, 10, tilt].map((v, i) => (tilt < 0 && i % 3 === 0 ? -v : v))),
+      // (Mirrored, the second quad winds the other way round to face the same side.)
+      indices: new Uint32Array(tilt < 0 ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3]),
+    })
+    const a = quad(0)
+    const b = quad(-3)
+    shareNormals([a, b])
+    const na = Array.from(a.normals!.slice(0, 3))
+    const nb = Array.from(b.normals!.slice(0, 3))
+    na.forEach((v, i) => expect(v).toBeCloseTo(nb[i], 5))
   })
 })

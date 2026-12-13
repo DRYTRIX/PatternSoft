@@ -10,10 +10,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **3D view on a dress form**: a new **3D view** button next to Check pattern shows the garment on
   a dress form made to the size on screen. Skirts flare and fold by their real hem width, gathered
-  and elastic waists show fine gathers, and wrap skirts count their overlap once. Trousers, set-in
-  and kimono sleeves, bands, cuffs, collars, hoods, pockets and buttons are shown too. You can turn
-  it to the front, side or back, look close up or at the whole figure, pick a fabric colour, hide
-  the form, and export it as OBJ. It replaces the experimental flat-piece preview.
+  and elastic waists show fine gathers, wrap skirts count their overlap once, and circle skirts hang
+  in deep folds with the hands resting beside them. Trousers and leggings follow the seat, and a
+  front cut longer than the back no longer pulls the hem in. Set-in and kimono sleeves, bands,
+  cuffs, collars, hoods, pockets and buttons are shown too. You can turn it to the front, side or
+  back, look close up or at the whole figure, pick a fabric colour, hide the form, and export it
+  as OBJ. It replaces the experimental flat-piece preview.
 - **Darts that work like a pattern maker's**:
   - Clicking a dart opens a **Dart** card where you set its width, length, position along the edge,
     tilt, and which way it is pressed.
