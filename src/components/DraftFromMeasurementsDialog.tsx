@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DialogShell } from './DialogShell'
 import { PatternPreview } from './PatternPreview'
 import { CupNote } from './CupNote'
@@ -20,6 +20,7 @@ import {
   loadBodyProfiles,
   upsertBodyProfile,
   withMeasurement,
+  type BlockCategory,
   type BlockId,
   type BodyMeasurementKey,
   type BodyMeasurements,
@@ -143,6 +144,22 @@ export function DraftFromMeasurementsDialog({
   const { setMessage } = useStatusBarActions()
 
   const [blockId, setBlockId] = useState<BlockId>(initialBlock ?? 'skirt-aline')
+  const [category, setCategory] = useState<BlockCategory | 'All'>('All')
+  const garmentListRef = useRef<HTMLDivElement>(null)
+  // Opened on a garment further down the list (from the home page): show all garments and
+  // bring it into view. Runs after the dialog has rendered its list.
+  useEffect(() => {
+    if (open) setCategory('All')
+  }, [open])
+  useEffect(() => {
+    if (!open) return
+    const id = requestAnimationFrame(() =>
+      garmentListRef.current
+        ?.querySelector('[aria-checked="true"]')
+        ?.scrollIntoView({ block: 'nearest' })
+    )
+    return () => cancelAnimationFrame(id)
+  }, [open, blockId])
   const [profiles, setProfiles] = useState<BodyProfile[]>(() =>
     loadBodyProfiles()
   )
@@ -333,66 +350,96 @@ export function DraftFromMeasurementsDialog({
         >
           <span className="section-label">1 · Garment</span>
           <div
+            className="flex flex-wrap"
+            style={{ gap: 4 }}
+            role="group"
+            aria-label="Show garments"
+          >
+            {(['All', ...BLOCK_CATEGORIES] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="toggle-chip"
+                aria-pressed={category === c}
+                onClick={() => {
+                  setCategory(c)
+                  const first =
+                    c === 'All' ? null : BLOCKS.find((b) => b.category === c)
+                  if (first && getBlock(blockId).category !== c)
+                    setBlockId(first.id)
+                }}
+              >
+                {c === 'Tops & bodices' ? 'Tops' : c}
+              </button>
+            ))}
+          </div>
+          <div
+            ref={garmentListRef}
             className="flex flex-col overflow-auto min-h-0"
             style={{ gap: 'var(--space-2)' }}
             role="radiogroup"
             aria-label="Garment"
           >
-            {BLOCK_CATEGORIES.flatMap((cat) => [
-              <span
-                key={cat}
-                className="text-xs font-medium"
-                style={{
-                  color: 'var(--color-text-muted)',
-                  marginTop: cat === BLOCK_CATEGORIES[0] ? 0 : 'var(--space-2)',
-                }}
-              >
-                {cat}
-              </span>,
-              ...BLOCKS.filter((b) => b.category === cat).map((b) => {
-                const active = b.id === blockId
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setBlockId(b.id)}
-                    className="flex items-center text-left focus-outline transition-colors"
-                    style={{
-                      gap: 'var(--space-3)',
-                      padding: 'var(--space-2)',
-                      borderRadius: 'var(--input-radius)',
-                      border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
-                      background: active
-                        ? 'var(--color-accent-subtle)'
-                        : 'var(--color-panel)',
-                    }}
-                  >
-                    <PatternPreview
-                      pieces={thumbs[b.id]}
-                      detailed={false}
-                      style={{ width: 52, height: 44, flexShrink: 0 }}
-                      label={`${b.name} thumbnail`}
-                    />
-                    <span className="min-w-0">
-                      <span
-                        className="block text-small font-medium"
-                        style={{ color: 'var(--color-text)' }}
-                      >
-                        {b.name}
+            {(category === 'All' ? BLOCK_CATEGORIES : [category]).flatMap(
+              (cat) => [
+                <span
+                  key={cat}
+                  className="text-xs font-medium"
+                  style={{
+                    color: 'var(--color-text-muted)',
+                    marginTop:
+                      cat === BLOCK_CATEGORIES[0] || category !== 'All'
+                        ? 0
+                        : 'var(--space-2)',
+                  }}
+                >
+                  {cat}
+                </span>,
+                ...BLOCKS.filter((b) => b.category === cat).map((b) => {
+                  const active = b.id === blockId
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setBlockId(b.id)}
+                      className="flex items-center text-left focus-outline transition-colors"
+                      style={{
+                        gap: 'var(--space-3)',
+                        padding: 'var(--space-2)',
+                        borderRadius: 'var(--input-radius)',
+                        border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
+                        background: active
+                          ? 'var(--color-accent-subtle)'
+                          : 'var(--color-panel)',
+                      }}
+                    >
+                      <PatternPreview
+                        pieces={thumbs[b.id]}
+                        detailed={false}
+                        style={{ width: 52, height: 44, flexShrink: 0 }}
+                        label={`${b.name} thumbnail`}
+                      />
+                      <span className="min-w-0">
+                        <span
+                          className="block text-small font-medium"
+                          style={{ color: 'var(--color-text)' }}
+                        >
+                          {b.name}
+                        </span>
+                        <span
+                          className="block text-xs"
+                          style={{ color: 'var(--color-text-muted)' }}
+                        >
+                          {b.pieces.join(' · ')}
+                        </span>
                       </span>
-                      <span
-                        className="block text-xs"
-                        style={{ color: 'var(--color-text-muted)' }}
-                      >
-                        {b.pieces.join(' · ')}
-                      </span>
-                    </span>
-                  </button>
-                )
-              }),
-            ])}
+                    </button>
+                  )
+                }),
+              ]
+            )}
           </div>
         </div>
 

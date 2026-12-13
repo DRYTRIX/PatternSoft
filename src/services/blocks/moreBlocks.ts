@@ -4,12 +4,12 @@
  * the same conventions: centre front on the left (x = 0) and cut on the fold, centre back cut
  * twice with a seam for the zip, edges named, seams that sew together recorded for "Check".
  */
-import type { PatternPiece } from '../../types/visual'
+import type { PathPoint, PatternPiece } from '../../types/visual'
 import { createPointId } from '../../types/visual'
 import type { BodyMeasurements } from './bodyMeasurements'
 import { arcPoints } from '../generators/arcs'
 import { draftBodice } from './bodiceBlock'
-import { draftWaistband } from './skirtBlock'
+import { draftSkirt, draftWaistband } from './skirtBlock'
 import { buildPiece, label, notchAt, segmentLength, toPathPoints } from './draftKit'
 
 type XY = { x: number; y: number }
@@ -269,6 +269,10 @@ export function draftShellTop(m: BodyMeasurements, opts: Partial<ShellOptions> =
       curve: undefined,
     }
     const points = withHip ? [...pts.slice(0, 4), hipSide, hemSide, hemCentre] : [...pts.slice(0, 4), hemSide, hemCentre]
+    // The centre now runs straight from the hem to the neck: point the neck's incoming handle
+    // along it (the bodice's handle pointed at its old centre waist, which bent the line).
+    const neck = points[0]
+    if (neck.curve) points[0] = { ...neck, curve: { ...neck.curve, in: { x: 0, y: neck.y + (hemCentre.y - neck.y) / 3 } } }
     const sideEnd = withHip ? hipSide : hemSide
     const sideXAt = (y: number) => under.x + ((sideEnd.x - under.x) * (y - under.y)) / (sideEnd.y - under.y || 1)
     const hemI = withHip ? 5 : 4
@@ -482,4 +486,88 @@ export function draftGoredSkirt(
   const pieces = [gore]
   if (o.includeWaistband) pieces.push(draftWaistband(segmentLength(points, 0) * 6, o))
   return pieces
+}
+
+// ── Wrap skirt ─────────────────────────────────────────────────────────────
+
+/**
+ * A wrap skirt: the A-line skirt with each front half carried past the centre front so the
+ * fronts cross over, a back cut on the fold (no zip: it wraps), and a waistband with ties.
+ */
+export function draftWrapSkirt(m: BodyMeasurements, opts: Partial<SimpleOptions> = {}): PatternPiece[] {
+  const o = { seamMm: 15, hemMm: 25, ...opts }
+  const [front, back] = draftSkirt(m, {
+    seamMm: o.seamMm,
+    hemMm: o.hemMm,
+    flareMm: Math.max(50, m.skirtLength * 0.12),
+    includeWaistband: false,
+  })
+  // Front points: 0 CF waist, 1 side waist, 2 hip, 3 hem side, 4 CF hem. The overlap goes past
+  // the CF line by most of the front's width, so the skirt stays closed when walking.
+  const fp = front.points
+  const cfX = fp[0].x
+  const overlap = Math.round((fp[2].x - cfX) * 0.8)
+  const wrapX = cfX - overlap
+  const hemY = fp[4].y
+  const wrapHem: PathPoint = { id: createPointId(), x: wrapX, y: hemY }
+  const wrapTop: PathPoint = { id: createPointId(), x: wrapX, y: fp[0].y }
+  const cfHem: PathPoint = { ...fp[4], curve: fp[4].curve ? { in: fp[4].curve.in, out: { x: fp[4].x - overlap / 3, y: hemY } } : undefined }
+  const points = [...fp.slice(0, 4), cfHem, wrapHem, wrapTop]
+  // Segments: 0 waist, 1–2 side, 3 hem, 4 hem (overlap), 5 wrap edge, 6 waist (overlap).
+  const labels = front.edgeLabels ?? {}
+  const wrapFront: PatternPiece = {
+    ...front,
+    name: 'Skirt front',
+    points,
+    cutCount: 2,
+    cutOnFold: undefined,
+    edgeLabels: { ...labels, [cfHem.id]: 'Hem', [wrapHem.id]: 'Wrap edge', [wrapTop.id]: 'Waist' },
+    seamAllowance: { ...front.seamAllowance!, perSegment: { 3: o.hemMm, 4: o.hemMm, 5: 20 } },
+    pieceAnnotations: (front.pieceAnnotations ?? []).map((a) => (a.text === 'CF fold' ? { ...a, text: 'CF line' } : a)),
+    internalPaths: [
+      ...(front.internalPaths ?? []),
+      [
+        { id: createPointId(), x: cfX, y: fp[0].y },
+        { id: createPointId(), x: cfX, y: hemY },
+      ],
+    ],
+  }
+  // Back: on the fold, no zip.
+  const bp = back.points
+  const centre = bp.length - 1
+  const wrapBack: PatternPiece = {
+    ...back,
+    cutOnFold: true,
+    cutCount: 1,
+    seamAllowance: { ...back.seamAllowance!, perSegment: { ...back.seamAllowance!.perSegment, [centre]: 0 } },
+    notches: back.notches.filter((n) => n.pointId !== bp[centre].id),
+    pieceAnnotations: (back.pieceAnnotations ?? []).map((a) => (a.text === 'CB seam' ? { ...a, text: 'CB fold' } : a)),
+  }
+  // Waistband: the waist plus the overlap; ties are sewn to its ends.
+  const sewn = (p: PatternPiece, segs: number[]) =>
+    segs.reduce((sum, i) => sum + segmentLength(p.points, i), 0) - (p.darts ?? []).reduce((sum, d) => sum + d.widthMm, 0)
+  const band = draftWaistband(sewn(wrapFront, [0, 6]) * 2 + sewn(wrapBack, [0]) * 2 - 30, o)
+  const tieLen = 800
+  const tiePts = toPathPoints([
+    { x: 0, y: 0 },
+    { x: tieLen, y: 0 },
+    { x: tieLen, y: 60 },
+    { x: 0, y: 60 },
+  ])
+  const tie = buildPiece({
+    name: 'Tie',
+    edgeNames: ['Fold edge', 'Tie end', 'Long edge', 'Sewn end'],
+    points: tiePts,
+    seamMm: 10,
+    grain: { from: { x: tieLen * 0.3, y: 15 }, to: { x: tieLen * 0.7, y: 15 } },
+    annotations: [label(10, 26, 'Fold lengthwise · 3 cm wide')],
+    internal: [
+      [
+        { x: 0, y: 30 },
+        { x: tieLen, y: 30 },
+      ],
+    ],
+    cutCount: 2,
+  })
+  return [wrapFront, wrapBack, band, tie]
 }

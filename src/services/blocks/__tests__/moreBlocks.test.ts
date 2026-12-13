@@ -9,6 +9,8 @@ import {
   draftShellTop,
   draftTee,
   draftTrousers,
+  draftShirt,
+  draftWrapSkirt,
   type BlockId,
 } from '..'
 import { seamMatches, sleeveCapFit } from '../../fit/seamFit'
@@ -17,6 +19,7 @@ import { patternEdgeTotalMm, waistSeamMm } from '../../patternEdges'
 import { validateForProduction } from '../../validation'
 import { getBounds } from '../../visualEngine'
 import { segmentLength } from '../draftKit'
+import { openingSegment } from '../../opening'
 
 const m = STANDARD_SIZES.find((s) => s.id === '40')!.m
 const NEW: BlockId[] = [
@@ -38,6 +41,11 @@ const NEW: BlockId[] = [
   'trousers',
   'trousers-pull-on',
   'shorts',
+  'skirt-wrap',
+  'shirt',
+  'sweatshirt',
+  'hoodie',
+  'leggings',
 ]
 
 describe('new garments', () => {
@@ -147,6 +155,53 @@ describe('new garments', () => {
     expect(getBounds(front).maxY).toBeCloseTo(m.outseam, 0)
     const [sf] = draftTrousers(m, { style: 'pull-on', shortsInseamMm: 130 })
     expect(getBounds(sf).maxY).toBeLessThan(m.crotchDepth + 200)
+  })
+
+  it('shell top: the back can take an opening (its centre back is a straight seam)', () => {
+    expect(openingSegment(draftShellTop(m).back)).not.toBeNull()
+  })
+
+  it('shirt: buttonholes down the front, the collar is the neckline, cuffs and collar interfaced', () => {
+    const [back, front, , cuff, collar] = draftShirt(m)
+    expect(back.cutOnFold).toBe(true)
+    expect(front.cutCount).toBe(2)
+    const holes = (front.internalPaths ?? []).length
+    expect(holes).toBeGreaterThanOrEqual(5)
+    const neck = 2 * (pieceEdge(front, 'Neckline') + pieceEdge(back, 'Neckline'))
+    expect(getBounds(collar).maxX - getBounds(collar).minX).toBeGreaterThan(neck - 40)
+    expect(cuff.interfacingCount).toBe(2)
+    expect(collar.interfacingCount).toBe(1)
+  })
+
+  it('hoodie: the hood neck edge is half the neckline; the sweatshirt has rib cuffs and hem bands', () => {
+    const hoodie = getBlock('hoodie').draft(m, { seamMm: 10, hemMm: 10 })
+    const hood = hoodie.find((p) => p.name === 'Hood')!
+    const body = hoodie.filter((p) => /front|back/.test(p.name))
+    const half = body.reduce((sum, p) => sum + pieceEdge(p, 'Neckline'), 0)
+    expect(pieceEdge(hood, 'Neck edge')).toBeCloseTo(half, 0)
+    expect(hoodie.some((p) => p.name === 'Neckband')).toBe(false)
+    const sweat = getBlock('sweatshirt').draft(m, { seamMm: 10, hemMm: 10 })
+    expect(sweat.filter((p) => /^(Cuff|Hem band|Neckband)$/.test(p.name)).map((p) => p.name).sort()).toEqual(['Cuff', 'Hem band', 'Neckband'])
+  })
+
+  it('leggings: smaller than the body at the hip (negative ease), narrow at the ankle', () => {
+    const [front, back] = draftTrousers(m, { style: 'pull-on', leggings: true })
+    const hipWidth = 2 * (getBounds(front).maxX - getBounds(front).minX + getBounds(back).maxX - getBounds(back).minX)
+    const [tf, tb] = draftTrousers(m, { style: 'pull-on' })
+    const trousersWidth = 2 * (getBounds(tf).maxX - getBounds(tf).minX + getBounds(tb).maxX - getBounds(tb).minX)
+    expect(hipWidth).toBeLessThan(trousersWidth - 150)
+    expect(front.name).toBe('Leggings front')
+  })
+
+  it('wrap skirt: the fronts cross past the centre front, the back is on the fold', () => {
+    const [front, back, band, tie] = draftWrapSkirt(m)
+    expect(front.cutCount).toBe(2)
+    expect(front.cutOnFold).toBeFalsy()
+    expect(back.cutOnFold).toBe(true)
+    expect(foldSegmentIndex(back)).not.toBeNull()
+    expect(pieceEdge(front, 'Wrap edge')).toBeGreaterThan(m.skirtLength - 20)
+    expect(getBounds(band).maxX).toBeGreaterThan(m.waist * 1.3)
+    expect(tie.cutCount).toBe(2)
   })
 })
 

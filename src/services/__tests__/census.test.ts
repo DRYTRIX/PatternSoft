@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest'
+import { BLOCKS } from '../blocks'
 import {
   bucketPatternCount,
   buildCensusPayload,
+  CENSUS_DIMS,
   garmentsForBlock,
   loadCensusState,
   markUsed,
@@ -56,6 +58,15 @@ describe('census payload', () => {
     expect(garmentsForBlock('skirt-aline')).toEqual(['skirt'])
     expect(garmentsForBlock('dress')).toEqual(['dress', 'sleeve'])
     expect(garmentsForBlock('something-else')).toEqual([])
+  })
+
+  it('every garment except trousers counts as an allowlisted census garment', () => {
+    for (const b of BLOCKS) {
+      const g = garmentsForBlock(b.id)
+      if (b.category === 'Trousers') expect(g, b.id).toEqual([])
+      else expect(g.length, b.id).toBeGreaterThan(0)
+      for (const v of g) expect(CENSUS_DIMS.garments as readonly string[]).toContain(v)
+    }
   })
 
   it('builds a schema-3 ping with a v-prefixed version and only allowlisted fields', () => {
