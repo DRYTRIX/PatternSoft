@@ -20,6 +20,8 @@ export interface TrouserOptions {
   style: 'fitted' | 'pull-on'
   /** Shorts: inside leg length below the crotch, mm. Omit for full-length trousers. */
   shortsInseamMm?: number
+  /** Leggings: stretch knit, smaller than the body (negative ease), close to the leg. */
+  leggings?: boolean
 }
 
 const DEFAULT_TROUSERS: TrouserOptions = {
@@ -51,16 +53,18 @@ interface Frame {
   hemY: number
   knee: boolean
   pullOn: boolean
+  knit: boolean
 }
 
 function legShape(f: Frame, m: BodyMeasurements, kind: 'front' | 'back', tune: { sideRise: number; crotchDrop: number }): LegShape {
   const isFront = kind === 'front'
   const width = isFront ? f.H / 4 - 10 : f.H / 4 + 10
-  const ext = isFront ? f.H * 0.06 : f.H * 0.12
+  // A knit stretches round the crotch: shorter extensions.
+  const ext = isFront ? f.H * (f.knit ? 0.05 : 0.06) : f.H * (f.knit ? 0.09 : 0.12)
   const side = ext + width // side seam x at the hip
   const crease = side / 2
-  const kneeHalf = f.H * 0.105 + (isFront ? 0 : 20) + (f.pullOn ? 10 : 0)
-  const hemHalf = f.H * 0.095 + (isFront ? 0 : 20) + (f.pullOn ? 10 : 0)
+  const kneeHalf = f.knit ? f.H * 0.075 + (isFront ? 0 : 10) : f.H * 0.105 + (isFront ? 0 : 20) + (f.pullOn ? 10 : 0)
+  const hemHalf = f.knit ? f.H * 0.05 + (isFront ? 0 : 8) : f.H * 0.095 + (isFront ? 0 : 20) + (f.pullOn ? 10 : 0)
   const crotchY = f.rise + tune.crotchDrop
   const top = f.pullOn ? -CASING_MM : 0
 
@@ -157,17 +161,19 @@ function legShape(f: Frame, m: BodyMeasurements, kind: 'front' | 'back', tune: {
 export function draftTrousers(m: BodyMeasurements, opts: Partial<TrouserOptions> = {}): PatternPiece[] {
   const o: TrouserOptions = { ...DEFAULT_TROUSERS, ...opts }
   const pullOn = o.style === 'pull-on'
-  const rise = m.crotchDepth + 15
+  // Woven trousers need room to sit; leggings sit close (the knit stretches).
+  const rise = m.crotchDepth + (o.leggings ? 0 : 15)
   const fullKnee = (rise + m.outseam) / 2 - 50
   const shorts = o.shortsInseamMm != null
   const f: Frame = {
-    H: m.hip + (pullOn ? 80 : 50),
+    H: o.leggings ? m.hip - 40 : m.hip + (pullOn ? 80 : 50),
     rise,
     hipY: Math.min(m.waistToHip, rise - 40),
     kneeY: fullKnee,
     hemY: shorts ? rise + o.shortsInseamMm! : m.outseam,
     knee: !shorts,
     pullOn,
+    knit: !!o.leggings,
   }
 
   const frontShape = legShape(f, m, 'front', { sideRise: 0, crotchDrop: 0 })
@@ -226,7 +232,7 @@ export function draftTrousers(m: BodyMeasurements, opts: Partial<TrouserOptions>
       ...(f.pullOn ? [] : [notchAt(points, 1, 200)]),
     ]
     const piece = buildPiece({
-      name: `${shorts ? 'Shorts' : 'Trouser'} ${isFront ? 'front' : 'back'}`,
+      name: `${o.leggings ? 'Leggings' : shorts ? 'Shorts' : 'Trouser'} ${isFront ? 'front' : 'back'}`,
       edgeNames,
       points,
       seamMm: o.seamMm,

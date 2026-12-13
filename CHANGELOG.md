@@ -41,6 +41,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
     - **Shorts**.
 
     The back leg is tuned so its side seam and inside leg are exactly as long as the front's.
+- **Five more garments, 28 in all**:
+  - **Button-up shirt**: a button stand with buttonholes, a one-piece collar cut to the
+    neckline, and long sleeves with buttoned cuffs. Collar and cuffs are interfaced.
+  - **Sweatshirt**: roomy knit, with rib cuffs, a rib hem band and a neckband.
+  - **Hoodie**: the sweatshirt with a two-piece hood whose neck edge is exactly half the
+    neckline.
+  - **Leggings**: stretch knit with negative ease and an elastic waist.
+  - **Wrap skirt**: fronts that cross over, a back on the fold, a waistband and ties.
+- **Filter chips** above the garment list in "Draft from your measurements": All, Skirts, Tops,
+  Dresses, Trousers.
 - **Two new measurements for trousers**: body rise (waist to chair seat, sitting) and waist to
   ankle. Saved profiles get standard values until you measure.
 - The home page features the A-line skirt, the T-shirt and the trousers. In the template picker,
@@ -49,6 +59,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- "Draft from your measurements" opened from a home-page card now scrolls the garment list to
+  that garment.
+- "Opening…" could not find the centre back seam on a shell top's back: its centre line was
+  bent slightly at the neck.
+- Usage statistics: the new tops and dresses count as bodices, sleeves and dresses. Trousers are
+  not counted yet: the census has no value for them.
 - Template picker: when a search hid the selected item, the preview kept showing it. The first
   item still shown is selected now.
 - Cutting layout: pieces that are not cut on the fold no longer touch the fold line. One touching

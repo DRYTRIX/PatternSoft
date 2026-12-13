@@ -23,6 +23,12 @@ export interface TeeOptions {
   name: string
   /** A tank top: narrow shoulders, a deeper armhole and a scooped neck, no sleeves. */
   tank: boolean
+  /** Bust and hip ease, mm (default 40: a T-shirt that skims). A sweatshirt has more. */
+  easeMm?: number
+  /** Rib cuffs and a rib hem band (a sweatshirt): the sleeves and body are shortened for them. */
+  ribbed: boolean
+  /** A hood instead of a neckband. */
+  hood: boolean
 }
 
 const DEFAULT_TEE: TeeOptions = {
@@ -32,7 +38,12 @@ const DEFAULT_TEE: TeeOptions = {
   hemFlareMm: 0,
   name: 'T-shirt',
   tank: false,
+  ribbed: false,
+  hood: false,
 }
+
+/** Finished depth of rib cuffs and the hem band. */
+const RIB_MM = 60
 
 function shoulderTip(neckX: number, length: number, drop: number) {
   const run = Math.sqrt(Math.max(1, length * length - drop * drop))
@@ -45,15 +56,18 @@ function shoulderTip(neckX: number, length: number, drop: number) {
  */
 export function draftTee(m: BodyMeasurements, opts: Partial<TeeOptions> = {}): PatternPiece[] {
   const o: TeeOptions = { ...DEFAULT_TEE, ...opts }
-  const Q = (m.bust + (o.tank ? 30 : 40)) / 4
-  const hipQ = (m.hip + 40) / 4
-  const nw = m.neck / 5 + (o.tank ? 35 : 10)
+  const ease = o.easeMm ?? (o.tank ? 30 : 40)
+  const roomy = ease > 60
+  const Q = (m.bust + ease) / 4
+  const hipQ = (m.hip + Math.max(40, ease)) / 4
+  const nw = m.neck / 5 + (o.tank ? 35 : roomy ? 15 : 10)
   const backNeck = o.tank ? 45 : 20
-  const frontNeck = m.neck / 5 + (o.tank ? 85 : 22)
-  const tip = shoulderTip(nw, o.tank ? Math.max(45, m.shoulder * 0.45) : m.shoulder + 5, 40)
-  const scye = m.bust / 10 + (o.tank ? 170 : 145)
+  const frontNeck = m.neck / 5 + (o.tank ? 85 : o.hood ? 40 : 22)
+  const tip = shoulderTip(nw, o.tank ? Math.max(45, m.shoulder * 0.45) : m.shoulder + (roomy ? 20 : 5), 40)
+  const scye = m.bust / 10 + (o.tank ? 170 : roomy ? 165 : 145)
   const waistY = 20 + m.napeToWaist
-  const below = o.belowWaistMm ?? m.waistToHip + 40
+  // A rib hem band adds its depth below the body.
+  const below = (o.belowWaistMm ?? m.waistToHip + 40) - (o.ribbed ? RIB_MM : 0)
   const hemY = waistY + below
   const withHip = below > m.waistToHip + 80
   const sideX = Math.max(Q, hipQ)
@@ -149,25 +163,42 @@ export function draftTee(m: BodyMeasurements, opts: Partial<TeeOptions> = {}): P
           armLength: Math.max(200, m.armLength * 0.38),
           wrist: m.upperArm,
         }
-      : m
+      : { ...m, armLength: m.armLength - (o.ribbed ? RIB_MM - 10 : 0) }
     const s = draftSleeve(sm, armhole, {
       seamMm: o.seamMm,
-      hemMm: 20,
+      hemMm: o.ribbed ? o.seamMm : 20,
       capEaseMm: 3, // knit: the cap is (just over) the armhole length, nothing to ease
-      bicepEaseMm: 40,
-      wristEaseMm: short ? 20 : 50,
+      bicepEaseMm: roomy ? 80 : 40,
+      wristEaseMm: short ? 20 : o.ribbed ? 90 : 50,
     })
+    if (o.ribbed) s.piece.edgeLabels = relabel(s.piece, 'Hem', 'Cuff seam')
     pieces.push(s.piece)
+    if (o.ribbed) pieces.push(ribBand('Cuff', (m.wrist + 50) * 0.95, RIB_MM, o.seamMm, 2))
   }
 
-  if (!o.tank) pieces.push(neckband((segmentLength(front.points, 0) + segmentLength(back.points, 0)) * 2, o.seamMm))
+  const neckline = (segmentLength(front.points, 0) + segmentLength(back.points, 0)) * 2
+  if (o.ribbed) {
+    for (const p of [front, back]) p.edgeLabels = relabel(p, 'Hem', 'Band seam')
+    // One band for the front and one for the back, sewn into a ring at the side seams.
+    const half = segmentLength(front.points, withHip ? 5 : 4) * 2
+    pieces.push(ribBand('Hem band', half * 0.9, RIB_MM, o.seamMm, 2))
+  }
+  if (o.hood) pieces.push(draftHood(m, neckline / 2, o.seamMm))
+  else if (!o.tank) pieces.push(ribBand('Neckband', neckline * 0.85, 25, o.seamMm, 1))
   return pieces
 }
 
-/** A folded rib band for a knit neckline: 85 % of the neckline, so it pulls in and lies flat. */
-function neckband(necklineMm: number, seamMm: number): PatternPiece {
-  const len = Math.round(necklineMm * 0.85)
-  const h = 50 // 25 mm finished, folded
+function relabel(p: PatternPiece, from: string, to: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(p.edgeLabels ?? {}).map(([id, name]) => [id, name === from ? to : name]))
+}
+
+/**
+ * A folded rib band (neckband, cuff, hem band): cut a little shorter than the edge it goes on,
+ * so it pulls in and lies flat. `finishedMm` is its depth once folded.
+ */
+function ribBand(name: string, lengthMm: number, finishedMm: number, seamMm: number, cutCount: number): PatternPiece {
+  const len = Math.round(lengthMm)
+  const h = finishedMm * 2
   const points = toPathPoints([
     { x: 0, y: 0 },
     { x: len, y: 0 },
@@ -175,8 +206,8 @@ function neckband(necklineMm: number, seamMm: number): PatternPiece {
     { x: 0, y: h },
   ])
   return buildPiece({
-    name: 'Neckband',
-    edgeNames: ['Neck edge', 'Band seam', 'Neck edge', 'Band seam'],
+    name,
+    edgeNames: ['Sewn edge', 'Band seam', 'Sewn edge', 'Band seam'],
     points,
     seamMm: Math.min(seamMm, 10),
     // Most stretch goes along the band: the grain runs across it.
@@ -189,8 +220,38 @@ function neckband(necklineMm: number, seamMm: number): PatternPiece {
         { x: len, y: h / 2 },
       ],
     ],
-    cutCount: 1,
+    cutCount,
   })
+}
+
+/**
+ * A two-piece hood: two sides joined by a centre seam over the head. Its neck edge is exactly
+ * half the neckline, so each side sews from the centre front to the centre back.
+ */
+function draftHood(m: BodyMeasurements, halfNecklineMm: number, seamMm: number): PatternPiece {
+  const H = 340 + (m.neck - 370) * 0.4 // neck to crown
+  const a = (12 * Math.PI) / 180 // the neck edge rises toward the back
+  const neck = { x: halfNecklineMm * Math.cos(a), y: H - halfNecklineMm * Math.sin(a) }
+  const W = Math.max(250, neck.x + 30)
+  const points = toPathPoints([
+    { x: 0, y: 0, out: { x: W * 0.45, y: -12 } },
+    { x: W * 0.85, y: H * 0.18, in: { x: W * 0.7, y: 0 }, out: { x: W * 1.0, y: H * 0.35 } },
+    { x: neck.x, y: neck.y, in: { x: W, y: neck.y - H * 0.3 } },
+    { x: 0, y: H },
+  ])
+  // Segments: 0–1 centre seam (crown and back), 2 neck edge, 3 front edge.
+  const piece = buildPiece({
+    name: 'Hood',
+    edgeNames: ['Hood centre seam', 'Hood centre seam', 'Neck edge', 'Front edge'],
+    points,
+    seamMm,
+    seamPerSegment: { 3: 30 },
+    grain: { from: { x: W * 0.4, y: H * 0.3 }, to: { x: W * 0.4, y: H * 0.75 } },
+    notches: [notchAt(points, 2, halfNecklineMm * 0.45)],
+    annotations: [label(10, H * 0.5, 'Fold front edge 3 cm')],
+    cutCount: 2,
+  })
+  return piece
 }
 
 export interface KimonoOptions {
