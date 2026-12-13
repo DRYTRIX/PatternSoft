@@ -22,7 +22,22 @@ export interface AddPieceDialogProps {
 }
 
 /** The order shapes are offered in inside a pattern: the everyday additions first. */
-const ORDER: GeneratorKind[] = ['waistband', 'biasStrip', 'patchPocket', 'pocket', 'flounce', 'sleeve', 'circleSkirt']
+const ORDER: GeneratorKind[] = [
+  'waistband',
+  'biasStrip',
+  'patchPocket',
+  'pocket',
+  'kangarooPocket',
+  'cuff',
+  'placket',
+  'collar',
+  'hood',
+  'beltLoops',
+  'gusset',
+  'flounce',
+  'sleeve',
+  'circleSkirt',
+]
 
 const thumbs = new Map<GeneratorKind, PatternPiece>()
 function thumbFor(spec: ShapeSpec): PatternPiece | null {
@@ -52,6 +67,11 @@ function suggestFor(kind: GeneratorKind, pieces: PatternPiece[], fmt: (mm: numbe
       return { values: { length: Math.round(waist + 30) }, note: `Waist seam of this pattern: ${fmt(waist)}, plus 3 cm overlap for the button.`, sizedTo: 'waist' }
     }
     return { values: { waist: Math.round(waist) }, note: `Waist of this pattern: ${fmt(waist)}.` }
+  }
+  if (kind === 'collar' || kind === 'hood') {
+    const neck = necklineMm(pieces)
+    if (neck == null) return null
+    return { values: { neck: Math.round(neck) }, note: `Neckline of this pattern: ${fmt(neck)}.` }
   }
   if (kind === 'biasStrip') {
     const neck = necklineMm(pieces)

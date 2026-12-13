@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildTiledPrintSvgsFromPieces } from '../printPattern'
 import { getBlock, DEFAULT_BODY_MEASUREMENTS } from '../blocks'
 import { createEmptyGrading } from '../visualDefaults'
+import { createStandardSizedPattern } from '../blocks/sizes'
 
 const grading = createEmptyGrading(['40'], '40')
 const skirt = getBlock('skirt-aline').draft(DEFAULT_BODY_MEASUREMENTS, { seamMm: 15, hemMm: 25 })
@@ -76,5 +77,41 @@ describe('cover page', () => {
     const without = buildTiledPrintSvgsFromPieces({ ...base, includeCoverPage: false })
     expect(without.coverSvg).toBeNull()
     expect(without.svgs.length).toBe(withCover.svgs.length)
+  })
+
+  it('prints several sizes nested: one line style per size, a key on every page, fabric per size', () => {
+    const { pieces, grading: g } = createStandardSizedPattern('skirt-aline')
+    const base = { pieces, grading: g, sizeName: '40', paperSize: 'A4' as const, scalePercent: 100, units: 'cm' as const, title: 'Nested' }
+    const one = buildTiledPrintSvgsFromPieces(base)
+    const three = buildTiledPrintSvgsFromPieces({ ...base, sizeNames: ['44', '36', '40'] })
+    expect(three.sizes).toEqual(['36', '40', '44'])
+    expect(three.svgs.length).toBeGreaterThanOrEqual(one.svgs.length)
+    // The second and third sizes' colours appear; every page carries the key and the size list.
+    const all = three.svgs.join('')
+    expect(all).toContain('#c0392b')
+    expect(all).toContain('#1f5fbf')
+    for (const svg of three.svgs) expect(svg).toContain('Sizes 36, 40, 44')
+    expect(three.fabricBySize.map((f) => f.size)).toEqual(['36', '40', '44'])
+    expect(three.coverSvg).toContain('Your size’s line')
+    // The largest size needs at least as much fabric as the smallest.
+    const len = (i: number) => three.fabricBySize[i].fabric[1].lengthMm ?? 0
+    expect(len(2)).toBeGreaterThanOrEqual(len(0))
+  })
+
+  it('adds a page on taping the pages together, and one on laying out the fabric', () => {
+    const res = buildTiledPrintSvgsFromPieces({ pieces: skirt, grading, sizeName: '40', paperSize: 'A4', scalePercent: 100, title: 'Taped' })
+    expect(res.svgs.length).toBeGreaterThan(1)
+    expect(res.assemblySvg).toContain('Putting the pages together')
+    // Every piece is listed with the pages it is on.
+    for (const p of skirt) expect(res.assemblySvg).toContain(p.name)
+    expect(res.assemblySvg).toMatch(/A1/)
+    expect(res.cuttingLayoutSvg).toContain('Laying out the fabric')
+    expect(res.cuttingLayoutSvg).toContain('FOLD')
+    // Turned off, or on copy-shop paper: no extra pages.
+    const off = buildTiledPrintSvgsFromPieces({ pieces: skirt, grading, sizeName: '40', paperSize: 'A4', scalePercent: 100, includeAssemblyPage: false, includeCuttingLayoutPage: false })
+    expect(off.assemblySvg).toBeNull()
+    expect(off.cuttingLayoutSvg).toBeNull()
+    const a0 = buildTiledPrintSvgsFromPieces({ pieces: skirt, grading, sizeName: '40', paperSize: 'A0', scalePercent: 100 })
+    expect(a0.assemblySvg).toBeNull()
   })
 })

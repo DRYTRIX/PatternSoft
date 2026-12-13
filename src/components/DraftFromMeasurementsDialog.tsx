@@ -25,6 +25,8 @@ import {
   type BodyMeasurementKey,
   type BodyMeasurements,
   type BodyProfile,
+  type ExtraOption,
+  type ExtrasChoice,
 } from '../services/blocks'
 import { formatLengthForInput, parseLengthToMm } from '../utils/lengthInput'
 import { garmentsForBlock, markUsed } from '../services/census'
@@ -174,6 +176,8 @@ export function DraftFromMeasurementsDialog({
       loadBodyProfiles()[0]?.measurements ?? { ...DEFAULT_BODY_MEASUREMENTS }
   )
   const [seamMm, setSeamMm] = useState<number>(DEFAULT_SEAM_MM[units])
+  /** Details switched away from the garment's default (pockets, zip…), by garment. */
+  const [extrasByBlock, setExtrasByBlock] = useState<Partial<Record<BlockId, ExtrasChoice>>>({})
   const [remember, setRemember] = useState(true)
   const [patternName, setPatternName] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
@@ -199,6 +203,8 @@ export function DraftFromMeasurementsDialog({
   }, [open, initialBlock, initialProfileId])
 
   const block = getBlock(blockId)
+  const extras = extrasByBlock[block.id]
+  const extraOn = (id: ExtraOption['id']) => extras?.[id] ?? block.extras.find((e) => e.id === id)?.defaultOn ?? false
   const warnings = useMemo(() => {
     const all = checkBodyMeasurements(m)
     const map: Partial<Record<BodyMeasurementKey, string>> = {}
@@ -208,11 +214,11 @@ export function DraftFromMeasurementsDialog({
 
   const pieces = useMemo(() => {
     try {
-      return block.draft(m, { seamMm, hemMm: Math.max(seamMm, 30) })
+      return block.draft(m, { seamMm, hemMm: Math.max(seamMm, 30), extras })
     } catch {
       return []
     }
-  }, [block, m, seamMm])
+  }, [block, m, seamMm, extras])
 
   const thumbs = useMemo(
     () =>
@@ -282,6 +288,7 @@ export function DraftFromMeasurementsDialog({
     const drafted = createDraftedPattern(block.id, sizeName, m, {
       seamMm,
       hemMm: Math.max(seamMm, 30),
+      ...(extras ? { extras } : {}),
     })
     const grading = drafted.grading
     const now = new Date().toISOString()
@@ -564,6 +571,29 @@ export function DraftFromMeasurementsDialog({
                 onCommit={(mm) => setSeamMm(Math.min(50, mm))}
               />
             </fieldset>
+            {block.extras.length > 0 && (
+              <fieldset className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
+                <legend className="text-xs font-medium" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
+                  Details
+                </legend>
+                {block.extras.map((e) => (
+                  <label key={e.id} className="flex items-start text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                    <input
+                      type="checkbox"
+                      className="checkbox-ds mt-0.5"
+                      checked={extraOn(e.id)}
+                      onChange={(ev) => setExtrasByBlock((prev) => ({ ...prev, [block.id]: { ...prev[block.id], [e.id]: ev.target.checked } }))}
+                    />
+                    <span>
+                      {e.label}
+                      <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                        {e.hint}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
           </div>
         </div>
 

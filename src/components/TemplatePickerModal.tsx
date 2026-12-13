@@ -9,6 +9,27 @@ import { getBoundsForPieces } from '../services/visualEngine'
 import { useSettings } from '../context/SettingsContext'
 import { formatLengthMm } from '../utils/units'
 import { BLOCKS, DEFAULT_BODY_MEASUREMENTS, STANDARD_SIZES, getBlock, type BlockId } from '../services/blocks'
+import { SHAPES, finish, num, type GeneratorKind } from '../services/generators/catalog'
+
+/** Detail pieces worked out from your numbers (cuff, collar, pockets…), drawn with their defaults. */
+const shapeCache = new Map<GeneratorKind, PatternPiece[]>()
+function shapePieces(kind: GeneratorKind): PatternPiece[] {
+  let p = shapeCache.get(kind)
+  if (!p) {
+    const spec = SHAPES.find((s) => s.kind === kind)!
+    try {
+      const built = spec.build(spec.defaults, spec.label)
+      p = [finish(built, spec.cut === 0 ? (built.cutCount ?? 1) : spec.cut, num(spec.defaults, 'seam'))]
+    } catch {
+      p = []
+    }
+    shapeCache.set(kind, p)
+  }
+  return p
+}
+const DETAILS = 'Detail pieces'
+/** Whole garments among the shapes are offered elsewhere (draft a circle skirt from measurements). */
+const PICKER_SHAPES = SHAPES.filter((s) => s.kind !== 'circleSkirt')
 
 const garmentPiecesCache = new Map<BlockId, PatternPiece[]>()
 function garmentPieces(id: BlockId): PatternPiece[] {
@@ -25,9 +46,22 @@ export type PickerChoice =
   | { kind: 'blank' }
   | { kind: 'template'; template: TemplateManifestEntry; size?: string }
   | { kind: 'garment'; blockId: BlockId }
+  /** A detail piece from "Make a shape", opened there to enter your numbers. */
+  | { kind: 'shape'; shape: GeneratorKind }
 
 /** Simple SVG templates superseded by a garment drafted in every size. */
 const SUPERSEDED_TEMPLATES = new Set([
+  // Fixed-size drawings now worked out from your numbers, with seam allowance (Detail pieces).
+  'pocket-patch',
+  'waistband',
+  'cuff',
+  'placket',
+  'collar-peterpan',
+  'gusset-diamond',
+  'hood-basic',
+  'sleeve-basic',
+  // "Make a facing" on a piece fits the facing to that piece's neckline.
+  'neckline-facing',
   'skirt-a-line',
   'skirt-pencil',
   'skirt-circle-quarter',
@@ -38,13 +72,14 @@ const SUPERSEDED_TEMPLATES = new Set([
 ])
 const GARMENTS = 'Garments in every size'
 
-type Selection = { kind: 'garment'; id: BlockId } | { kind: 'template'; id: string }
+type Selection = { kind: 'garment'; id: BlockId } | { kind: 'template'; id: string } | { kind: 'shape'; id: GeneratorKind }
 
 const CATEGORY_HINTS: Record<string, string> = {
   Blocks: 'Basic fitted shapes to design from',
   Garments: 'Whole garments, ready to adjust',
   Details: 'Collars, cuffs, pockets and facings',
   [GARMENTS]: 'Drafted properly in every standard size, with darts, notches and seam allowance',
+  [DETAILS]: 'Cuffs, collars, pockets, hoods: worked out from your numbers',
 }
 
 /** Parsed template pieces, cached for the session (templates don't change while the app runs). */
@@ -184,7 +219,9 @@ export function TemplatePickerModal({
     const s = new Set<string>(templates.map((t) => t.category).filter(Boolean))
     const preferred = ['Blocks', 'Garments', 'Details'].filter((c) => s.has(c))
     const rest = [...s].filter((c) => !preferred.includes(c)).sort((a, b) => a.localeCompare(b))
-    return ['All', GARMENTS, ...preferred, ...rest]
+    // SVG categories left with nothing (all superseded) are not offered.
+    const live = new Set(templates.filter((t) => !SUPERSEDED_TEMPLATES.has(t.id)).map((t) => t.category))
+    return ['All', GARMENTS, DETAILS, ...[...preferred, ...rest].filter((c) => live.has(c))]
   }, [templates])
 
   const filtered = useMemo(() => {
@@ -196,6 +233,12 @@ export function TemplatePickerModal({
       .filter((t) => !q || t.name.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [templates, query, category])
+
+  const shapes = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (category !== 'All' && category !== DETAILS) return []
+    return PICKER_SHAPES.filter((s) => !q || [s.label, s.description, DETAILS].some((t) => t.toLowerCase().includes(q)))
+  }, [query, category])
 
   const garments = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -211,15 +254,18 @@ export function TemplatePickerModal({
         ? garments.some((b) => b.id === selection.id)
         : selection?.kind === 'template'
           ? filtered.some((t) => t.id === selection.id)
-          : false
+          : selection?.kind === 'shape'
+            ? shapes.some((s) => s.kind === selection.id)
+            : false
     if (visible) return
     if (garments.length) setSelection({ kind: 'garment', id: garments[0].id })
+    else if (shapes.length) setSelection({ kind: 'shape', id: shapes[0].kind })
     else if (filtered.length) {
       const t = filtered[0]
       setSelection({ kind: 'template', id: t.id })
       setSelectedSize((prev) => (prev && t.sizes?.includes(prev) ? prev : defaultSize(t)))
     } else setSelection(null)
-  }, [garments, filtered, selection])
+  }, [garments, shapes, filtered, selection])
 
   useEffect(() => {
     if (!open) return
@@ -320,7 +366,23 @@ export function TemplatePickerModal({
                 onOpen={() => onPick({ kind: 'garment', blockId: b.id })}
               />
             ))}
-            {filtered.length > 0 && garments.length > 0 && (
+            {shapes.length > 0 && (
+              <p className="section-label" style={{ gridColumn: '1 / -1', marginTop: garments.length ? 'var(--space-2)' : 0 }}>
+                {DETAILS} · your measurements
+              </p>
+            )}
+            {shapes.map((s) => (
+              <Card
+                key={s.kind}
+                title={s.label}
+                subtitle={s.fields.filter((f) => f.kind === 'length').map((f) => f.label.toLowerCase()).slice(0, 3).join(' · ')}
+                pieces={shapePieces(s.kind)}
+                selected={selection?.kind === 'shape' && selection.id === s.kind}
+                onSelect={() => setSelection({ kind: 'shape', id: s.kind })}
+                onOpen={() => onPick({ kind: 'shape', shape: s.kind })}
+              />
+            ))}
+            {filtered.length > 0 && garments.length + shapes.length > 0 && (
               <p className="section-label" style={{ gridColumn: '1 / -1', marginTop: 'var(--space-2)' }}>
                 Simple shapes
               </p>
@@ -328,7 +390,7 @@ export function TemplatePickerModal({
             {filtered.map((t) => (
               <TemplateCard key={t.id} template={t} selected={selection?.kind === 'template' && t.id === selection.id} onSelect={() => select(t)} onOpen={() => create(t, defaultSize(t))} />
             ))}
-            {!loading && !error && filtered.length === 0 && garments.length === 0 && (
+            {!loading && !error && filtered.length === 0 && garments.length === 0 && shapes.length === 0 && (
               <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
                 No templates match “{query}”.
               </p>
@@ -366,6 +428,40 @@ export function TemplatePickerModal({
                 Sewing for one person? <strong>Draft from your measurements</strong> gives a closer fit.
               </p>
             </>
+          ) : selection?.kind === 'shape' ? (
+            (() => {
+              const spec = SHAPES.find((s) => s.kind === selection.id)!
+              return (
+                <>
+                  <div>
+                    <div className="text-panel-title">{spec.label}</div>
+                    <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                      {spec.description}
+                    </div>
+                  </div>
+                  <div
+                    className="paper-grid"
+                    style={{ aspectRatio: '1 / 1', borderRadius: 'var(--input-radius)', border: '1px solid var(--color-border-subtle)' }}
+                  >
+                    <PatternPreview pieces={shapePieces(spec.kind)} style={{ width: '100%', height: '100%', display: 'block' }} label={`${spec.label} preview`} />
+                  </div>
+                  <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+                    You set: {spec.fields.map((f) => f.label.toLowerCase()).join(', ')}. Seam allowance, grainline and fold lines are added for you.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-primary px-4 py-2 text-small focus-outline"
+                    onClick={() => onPick({ kind: 'shape', shape: spec.kind })}
+                    aria-label="Create from template"
+                  >
+                    Enter my numbers
+                  </button>
+                  <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 'auto' }}>
+                    Adding it to a pattern you have open? Use <strong>+ New</strong> in its pieces list: the sizes come from that pattern.
+                  </p>
+                </>
+              )
+            })()
           ) : selected ? (
             <>
               <div>

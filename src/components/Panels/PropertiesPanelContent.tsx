@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { dartPositionMm, dartTAtMm } from '../../services/darts'
 import { useAppLayout } from '../../context/AppLayoutContext'
 import { useStatusBarActions } from '../../context/StatusBarContext'
 import { useVisualSelection } from '../../context/VisualSelectionContext'
@@ -870,6 +871,73 @@ export function PropertiesPanelContent({ onShowCheck }: PropertiesPanelContentPr
             >
               Delete notch
             </SmallButton>
+          </Card>
+        )
+      })()}
+
+      {piece && setPiece && selection.selectedDartIds?.length === 1 && (() => {
+        const dartId = selection.selectedDartIds![0]
+        const dart = piece.darts?.find((d) => d.id === dartId)
+        if (!dart) return null
+        const pos = dartPositionMm(piece, dart)
+        const edgeName = piece.edgeLabels?.[dart.pointId] ?? 'edge'
+        const updateDart = (patch: Partial<typeof dart>) =>
+          setPiece((p) => ({ ...p, darts: (p.darts ?? []).map((d) => (d.id === dartId ? { ...d, ...patch } : d)) }))
+        return (
+          <Card title="Dart">
+            <Row label="Width">
+              <LengthInput valueMm={dart.widthMm} units={units} ariaLabel="Dart width" minMm={1} onCommit={(v) => updateDart({ widthMm: v })} />
+            </Row>
+            <Row label="Length">
+              <LengthInput valueMm={dart.lengthMm} units={units} ariaLabel="Dart length" minMm={5} onCommit={(v) => updateDart({ lengthMm: v })} />
+            </Row>
+            {pos && (
+              <Row label={`Along ${edgeName.toLowerCase()}`}>
+                <LengthInput
+                  valueMm={pos.atMm}
+                  units={units}
+                  ariaLabel="Dart position along its edge"
+                  minMm={0}
+                  onCommit={(v) => updateDart({ t: dartTAtMm(piece, dart, Math.min(pos.edgeMm, v)) })}
+                />
+              </Row>
+            )}
+            <Row label="Tilt" htmlFor="pp-dart-tilt">
+              <input
+                id="pp-dart-tilt"
+                type="number"
+                step={1}
+                className="input-base text-small"
+                style={{ width: 72, padding: '4px 8px' }}
+                defaultValue={Math.round(dart.tiltDeg ?? 0)}
+                key={`${dart.id}-${dart.tiltDeg ?? 0}`}
+                onBlur={(e) => {
+                  const v = Number(e.target.value)
+                  if (Number.isFinite(v)) updateDart({ tiltDeg: Math.max(-60, Math.min(60, v)) || undefined })
+                }}
+                aria-label="Dart tilt in degrees"
+              />
+              <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>°</span>
+            </Row>
+            <Row label="Pressed" htmlFor="pp-dart-press">
+              <select
+                id="pp-dart-press"
+                className="input-base text-small"
+                style={{ padding: '4px 8px' }}
+                value={dart.press ?? 'start'}
+                onChange={(e) => updateDart({ press: e.target.value as 'start' | 'end' })}
+              >
+                <option value="start">Toward the start of the edge</option>
+                <option value="end">Toward the end of the edge</option>
+              </select>
+            </Row>
+            <Hint>The cutting line stands up in a small peak over the dart, so the edge is straight once the dart is sewn and pressed.</Hint>
+            <div className="flex flex-wrap" style={{ gap: 6 }}>
+              {actions?.startDartMove && <SmallButton onClick={() => actions.startDartMove!(dartId)}>Move dart…</SmallButton>}
+              <SmallButton danger onClick={() => setPiece((p) => ({ ...p, darts: (p.darts ?? []).filter((d) => d.id !== dartId) }))}>
+                Delete dart
+              </SmallButton>
+            </div>
           </Card>
         )
       })()}

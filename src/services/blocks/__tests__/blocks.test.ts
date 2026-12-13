@@ -95,9 +95,12 @@ describe('every block, every standard size', () => {
         for (const p of pieces) {
           expect(checkBoundarySelfIntersection(p)).toBe(false)
           const sa = getSeamAllowanceOffsetPolyline(p)
-          expect(sa).not.toBeNull()
-          // The cutting line must not cross itself (the pattern check would flag it).
-          expect(checkPolylineSelfIntersection(sa!.pts, sa!.closed)).toBe(false)
+          // Strips cut exactly to size (belt loops) have no allowance and no separate cutting line.
+          if ((p.seamAllowance?.defaultMm ?? 0) > 0) {
+            expect(sa).not.toBeNull()
+            // The cutting line must not cross itself (the pattern check would flag it).
+            expect(checkPolylineSelfIntersection(sa!.pts, sa!.closed)).toBe(false)
+          }
           for (const n of p.notches) expect(notchGeometry(p, n)).not.toBeNull()
           for (const d of p.darts ?? []) {
             const w = dartWedge(p, d)

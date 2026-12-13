@@ -10,8 +10,23 @@ import { generateWaistband } from './waistband'
 import { generateSleeve } from './sleeve'
 import { generateInSeamPocketBag, generatePatchPocket } from './pocket'
 import { interiorLabelPoint, getBounds } from '../visualEngine'
+import { generateBeltLoops, generateCuff, generateGusset, generateHood, generateKangarooPocket, generatePeterPanCollar, generatePlacket } from './details'
 
-export type GeneratorKind = 'flounce' | 'circleSkirt' | 'biasStrip' | 'waistband' | 'sleeve' | 'pocket' | 'patchPocket'
+export type GeneratorKind =
+  | 'flounce'
+  | 'circleSkirt'
+  | 'biasStrip'
+  | 'waistband'
+  | 'sleeve'
+  | 'pocket'
+  | 'patchPocket'
+  | 'cuff'
+  | 'placket'
+  | 'collar'
+  | 'gusset'
+  | 'beltLoops'
+  | 'kangarooPocket'
+  | 'hood'
 
 export type Values = Record<string, number | string>
 
@@ -175,6 +190,100 @@ export const SHAPES: ShapeSpec[] = [
         seamAllowanceMm: num(v, 'seam'),
         name,
       }),
+  },
+  {
+    kind: 'cuff',
+    label: 'Cuff',
+    description: 'A shirt cuff, folded in half lengthwise and interfaced, with the buttonhole marked.',
+    fields: [
+      { key: 'wrist', label: 'Around the wrist', kind: 'length', minMm: 100, hint: 'Wrist plus 2–3 cm ease.' },
+      { key: 'overlap', label: 'Button overlap', kind: 'length', hint: '2–3 cm.' },
+      { key: 'width', label: 'Finished width', kind: 'length', minMm: 15 },
+      SEAM,
+    ],
+    defaults: { wrist: 200, overlap: 25, width: 60, seam: 10 },
+    cut: 2,
+    build: (v) => generateCuff({ wristMm: num(v, 'wrist'), overlapMm: num(v, 'overlap'), finishedWidthMm: num(v, 'width'), seamMm: num(v, 'seam') }),
+  },
+  {
+    kind: 'placket',
+    label: 'Button placket',
+    description: 'A separate front band for buttons and buttonholes, folded in half and interfaced, buttonholes marked.',
+    fields: [
+      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'The opening it finishes, neckline to hem.' },
+      { key: 'width', label: 'Finished width', kind: 'length', minMm: 15, hint: '2.5–3.5 cm.' },
+      { key: 'buttons', label: 'Buttons', kind: 'count' },
+      SEAM,
+    ],
+    defaults: { length: 600, width: 30, buttons: 6, seam: 10 },
+    cut: 1,
+    build: (v) => generatePlacket({ lengthMm: num(v, 'length'), finishedWidthMm: num(v, 'width'), buttons: num(v, 'buttons'), seamMm: num(v, 'seam') }),
+  },
+  {
+    kind: 'collar',
+    label: 'Peter Pan collar',
+    description: 'A flat, rounded collar. Its sewn edge is as long as half the neckline; cut on the fold at the centre back.',
+    fields: [
+      { key: 'neck', label: 'Neckline', kind: 'length', minMm: 200, hint: 'The whole neckline of the garment (front + back).' },
+      { key: 'width', label: 'Collar width', kind: 'length', minMm: 20, hint: '5–8 cm.' },
+      SEAM,
+    ],
+    defaults: { neck: 420, width: 65, seam: 10 },
+    cut: 4,
+    build: (v) => generatePeterPanCollar({ neckMm: num(v, 'neck'), widthMm: num(v, 'width'), seamMm: num(v, 'seam') }),
+  },
+  {
+    kind: 'gusset',
+    label: 'Underarm gusset',
+    description: 'A diamond set into the underarm of a kimono or cut-on sleeve, so the arm can lift.',
+    fields: [
+      { key: 'length', label: 'Length', kind: 'length', minMm: 40 },
+      { key: 'width', label: 'Width', kind: 'length', minMm: 30 },
+      SEAM,
+    ],
+    defaults: { length: 120, width: 80, seam: 10 },
+    cut: 2,
+    build: (v) => generateGusset({ lengthMm: num(v, 'length'), widthMm: num(v, 'width'), seamMm: num(v, 'seam') }),
+  },
+  {
+    kind: 'beltLoops',
+    label: 'Belt loops',
+    description: 'One strip, edges folded to the middle and folded again, stitched, then cut into loops.',
+    fields: [
+      { key: 'loops', label: 'Loops', kind: 'count' },
+      { key: 'loop', label: 'Each loop', kind: 'length', minMm: 40, hint: 'Belt width plus 3–4 cm.' },
+      { key: 'width', label: 'Finished width', kind: 'length', minMm: 6, hint: '1 cm.' },
+    ],
+    defaults: { loops: 5, loop: 90, width: 10 },
+    cut: 1,
+    build: (v) => generateBeltLoops({ loops: num(v, 'loops'), loopLengthMm: num(v, 'loop'), finishedWidthMm: num(v, 'width') }),
+  },
+  {
+    kind: 'kangarooPocket',
+    label: 'Kangaroo pocket',
+    description: 'The front pocket of a hoodie: cut on the fold, hand openings on both sides.',
+    fields: [
+      { key: 'width', label: 'Width', kind: 'length', minMm: 160, hint: 'Across the front at the bottom, about two thirds of it.' },
+      { key: 'height', label: 'Height', kind: 'length', minMm: 80 },
+      SEAM,
+    ],
+    defaults: { width: 340, height: 200, seam: 10 },
+    cut: 1,
+    build: (v) => generateKangarooPocket({ halfWidthMm: num(v, 'width') / 2, heightMm: num(v, 'height'), seamMm: num(v, 'seam') }),
+  },
+  {
+    kind: 'hood',
+    label: 'Hood',
+    description: 'A two-piece hood with a centre seam. Its neck edge is half the neckline it is sewn to.',
+    fields: [
+      { key: 'neck', label: 'Neckline', kind: 'length', minMm: 300, hint: 'The whole neckline of the garment.' },
+      { key: 'height', label: 'Height', kind: 'length', minMm: 200, hint: 'Base of the neck over the head to the crown: 33–37 cm.' },
+      { key: 'depth', label: 'Depth', kind: 'length', minMm: 200, hint: 'Face to the back of the head: 24–28 cm.' },
+      SEAM,
+    ],
+    defaults: { neck: 520, height: 350, depth: 260, seam: 10 },
+    cut: 2,
+    build: (v) => generateHood({ halfNecklineMm: num(v, 'neck') / 2, heightMm: num(v, 'height'), depthMm: num(v, 'depth'), seamMm: num(v, 'seam') }),
   },
 ]
 

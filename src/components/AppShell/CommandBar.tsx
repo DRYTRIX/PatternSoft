@@ -1,4 +1,5 @@
 import { UpdateBadge } from '../UpdateNotice'
+import { setGeneratorPreset } from '../../views/generatorPreset'
 import { useAppLayout, isPatternEditorDocument } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
 import { useUndoRedoContext } from '../../context/UndoRedoContext'
@@ -1124,6 +1125,11 @@ export function CommandBar() {
           setTemplateOpen(false)
           if (choice.kind === 'blank') {
             newDocument('visual')
+            return
+          }
+          if (choice.kind === 'shape') {
+            setGeneratorPreset(choice.shape)
+            newDocument('generator')
             return
           }
           if (choice.kind === 'garment') {
