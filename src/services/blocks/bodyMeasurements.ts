@@ -21,6 +21,8 @@ export type BodyMeasurementKey =
   | 'upperArm'
   | 'wrist'
   | 'armLength'
+  | 'crotchDepth'
+  | 'outseam'
 
 export type BodyMeasurements = Record<BodyMeasurementKey, number>
 
@@ -43,6 +45,8 @@ export const BODY_MEASUREMENTS: BodyMeasurementInfo[] = [
   { key: 'neck', label: 'Neck', howTo: 'Around the base of the neck, over the collarbone notch.', minMm: 280, maxMm: 550, group: 'Around the body' },
   { key: 'waistToHip', label: 'Waist to hip', howTo: 'At the side, from the waist down to the fullest part of the hip.', minMm: 120, maxMm: 320, group: 'Lengths' },
   { key: 'skirtLength', label: 'Skirt length', howTo: 'At the side, from the waist down to where you want the hem.', minMm: 250, maxMm: 1200, group: 'Lengths' },
+  { key: 'crotchDepth', label: 'Body rise', howTo: 'Sit straight on a hard chair: at the side, from the waist down to the seat of the chair.', minMm: 200, maxMm: 400, group: 'Lengths' },
+  { key: 'outseam', label: 'Waist to ankle', howTo: 'At the side, from the waist down to the ankle bone (where trousers end).', minMm: 750, maxMm: 1250, group: 'Lengths' },
   { key: 'napeToWaist', label: 'Back waist length', howTo: 'Down the spine, from the bone at the base of the neck to the waist.', minMm: 320, maxMm: 520, group: 'Lengths' },
   { key: 'shoulder', label: 'Shoulder', howTo: 'From the base of the neck to the shoulder bone, along the top of one shoulder.', minMm: 90, maxMm: 180, group: 'Arms & shoulders' },
   { key: 'upperArm', label: 'Upper arm', howTo: 'Around the fullest part of the upper arm, arm relaxed.', minMm: 200, maxMm: 500, group: 'Arms & shoulders' },
@@ -56,12 +60,12 @@ export const BODY_MEASUREMENT_INFO: Record<BodyMeasurementKey, BodyMeasurementIn
 
 /** Standard-size starting points (EU 36–46 / UK 8–18), so nobody faces a blank form. */
 export const STANDARD_SIZES: { id: string; label: string; m: BodyMeasurements }[] = [
-  { id: '36', label: 'EU 36 · UK 8', m: { bust: 840, highBust: 790, waist: 660, hip: 900, waistToHip: 200, skirtLength: 600, napeToWaist: 400, shoulder: 118, neck: 350, upperArm: 260, wrist: 150, armLength: 580 } },
-  { id: '38', label: 'EU 38 · UK 10', m: { bust: 880, highBust: 830, waist: 700, hip: 940, waistToHip: 203, skirtLength: 600, napeToWaist: 405, shoulder: 120, neck: 360, upperArm: 272, wrist: 155, armLength: 585 } },
-  { id: '40', label: 'EU 40 · UK 12', m: { bust: 920, highBust: 870, waist: 740, hip: 980, waistToHip: 206, skirtLength: 600, napeToWaist: 410, shoulder: 122, neck: 370, upperArm: 284, wrist: 160, armLength: 590 } },
-  { id: '42', label: 'EU 42 · UK 14', m: { bust: 960, highBust: 910, waist: 780, hip: 1020, waistToHip: 209, skirtLength: 600, napeToWaist: 415, shoulder: 124, neck: 380, upperArm: 296, wrist: 165, armLength: 595 } },
-  { id: '44', label: 'EU 44 · UK 16', m: { bust: 1000, highBust: 950, waist: 820, hip: 1060, waistToHip: 212, skirtLength: 600, napeToWaist: 420, shoulder: 126, neck: 390, upperArm: 308, wrist: 170, armLength: 600 } },
-  { id: '46', label: 'EU 46 · UK 18', m: { bust: 1060, highBust: 1010, waist: 880, hip: 1120, waistToHip: 215, skirtLength: 600, napeToWaist: 425, shoulder: 128, neck: 400, upperArm: 324, wrist: 175, armLength: 600 } },
+  { id: '36', label: 'EU 36 · UK 8', m: { bust: 840, highBust: 790, waist: 660, hip: 900, waistToHip: 200, skirtLength: 600, napeToWaist: 400, shoulder: 118, neck: 350, upperArm: 260, wrist: 150, armLength: 580, crotchDepth: 265, outseam: 1000 } },
+  { id: '38', label: 'EU 38 · UK 10', m: { bust: 880, highBust: 830, waist: 700, hip: 940, waistToHip: 203, skirtLength: 600, napeToWaist: 405, shoulder: 120, neck: 360, upperArm: 272, wrist: 155, armLength: 585, crotchDepth: 270, outseam: 1005 } },
+  { id: '40', label: 'EU 40 · UK 12', m: { bust: 920, highBust: 870, waist: 740, hip: 980, waistToHip: 206, skirtLength: 600, napeToWaist: 410, shoulder: 122, neck: 370, upperArm: 284, wrist: 160, armLength: 590, crotchDepth: 275, outseam: 1010 } },
+  { id: '42', label: 'EU 42 · UK 14', m: { bust: 960, highBust: 910, waist: 780, hip: 1020, waistToHip: 209, skirtLength: 600, napeToWaist: 415, shoulder: 124, neck: 380, upperArm: 296, wrist: 165, armLength: 595, crotchDepth: 280, outseam: 1015 } },
+  { id: '44', label: 'EU 44 · UK 16', m: { bust: 1000, highBust: 950, waist: 820, hip: 1060, waistToHip: 212, skirtLength: 600, napeToWaist: 420, shoulder: 126, neck: 390, upperArm: 308, wrist: 170, armLength: 600, crotchDepth: 285, outseam: 1020 } },
+  { id: '46', label: 'EU 46 · UK 18', m: { bust: 1060, highBust: 1010, waist: 880, hip: 1120, waistToHip: 215, skirtLength: 600, napeToWaist: 425, shoulder: 128, neck: 400, upperArm: 324, wrist: 175, armLength: 600, crotchDepth: 290, outseam: 1025 } },
 ]
 
 export const DEFAULT_BODY_MEASUREMENTS: BodyMeasurements = { ...STANDARD_SIZES[2].m }
@@ -114,6 +118,8 @@ export function checkBodyMeasurements(m: BodyMeasurements): MeasurementWarning[]
   }
   if (m.waist > m.hip + 150) out.push({ key: 'waist', message: 'Waist is much larger than hip — is that right?' })
   if (m.highBust > m.bust + 20) out.push({ key: 'highBust', message: 'High bust is usually smaller than the full bust — check both.' })
+  if (m.outseam > 0 && m.crotchDepth > 0 && m.outseam < m.crotchDepth + 350)
+    out.push({ key: 'outseam', message: 'Waist to ankle is usually much longer than the body rise — check both.' })
   return out
 }
 

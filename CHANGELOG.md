@@ -21,6 +21,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
   Like the others, they grade to more sizes and follow "Measurements…".
 
+- **Thirteen more garments, 23 in all**, with **Trousers** as a new category:
+  - **Skirts**:
+    - **Full circle skirt**: cut in eight panels so it fits on 150 cm fabric.
+    - **Pull-on skirt**: elastic casing, no zip.
+    - **Six-gore skirt**: shaped by its seams, no darts.
+  - **Tops**:
+    - **T-shirt** and **Long-sleeve T-shirt**: knit, no darts, a rib neckband cut 85 % of the
+      neckline, and sleeve caps with no ease.
+    - **Tank top**.
+    - **Kimono top**: a boxy woven top with grown-on sleeves.
+  - **Dresses**:
+    - **Shift dress**.
+    - **T-shirt dress**.
+    - **Circle-skirt dress**: the skirt waist is cut to the bodice waist exactly.
+  - **Trousers**:
+    - **Trousers**: straight leg, darts, waistband and a side zip.
+    - **Pull-on trousers**.
+    - **Shorts**.
+
+    The back leg is tuned so its side seam and inside leg are exactly as long as the front's.
+- **Two new measurements for trousers**: body rise (waist to chair seat, sitting) and waist to
+  ankle. Saved profiles get standard values until you measure.
+- The home page features the A-line skirt, the T-shirt and the trousers. In the template picker,
+  the old fixed-size SVG templates for trousers, the shift dress and the quarter-circle skirt
+  give way to the drafted garments, and searching "dress" or "trousers" finds the whole category.
+
+### Fixed
+
+- Template picker: when a search hid the selected item, the preview kept showing it. The first
+  item still shown is selected now.
+- Cutting layout: pieces that are not cut on the fold no longer touch the fold line. One touching
+  it would be cut joined to its mirror copy.
+- A short sleeve's cap could not be drafted to the armhole: the cap height was limited by the
+  sleeve length.
+- "Change measurements" read "The shorts is drafted again"; it now names the pattern ("The shorts
+  pattern is drafted again").
+
 ## [0.4.2] – 2026-12-12
 
 ### Added

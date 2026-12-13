@@ -45,7 +45,7 @@ export function patternEdgeTotalMm(pieces: PatternPiece[], label: string, only?:
 
 /** The waist seam a waistband goes on: the skirt's waist if there is a skirt, else any waist. */
 export function waistSeamMm(pieces: PatternPiece[]): number | null {
-  const skirt = patternEdgeTotalMm(pieces, 'Waist', (p) => /skirt|trouser|pant/i.test(p.name))
+  const skirt = patternEdgeTotalMm(pieces, 'Waist', (p) => /skirt|trouser|pant|short/i.test(p.name))
   return skirt ?? patternEdgeTotalMm(pieces, 'Waist')
 }
 

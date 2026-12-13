@@ -63,7 +63,8 @@ export function draftSleeve(
 
   // Cap length grows monotonically with cap height → bisection.
   let lo = 40
-  let hi = Math.max(lo + 1, length * 0.45)
+  // A short sleeve still needs room for its cap: up to all but 6 cm of the length.
+  let hi = Math.max(lo + 1, length * 0.45, Math.min(length - 60, 200))
   let pts = capPoints(bicep, (lo + hi) / 2, length, wristW)
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2
@@ -84,7 +85,10 @@ export function draftSleeve(
     points: pts,
     seamMm: o.seamMm,
     seamPerSegment: { 5: o.hemMm },
-    grain: { from: { x: bicep / 2, y: capH + 40 }, to: { x: bicep / 2, y: length - 80 } },
+    grain:
+      length - capH > 180
+        ? { from: { x: bicep / 2, y: capH + 40 }, to: { x: bicep / 2, y: length - 80 } }
+        : { from: { x: bicep / 2, y: capH * 0.45 }, to: { x: bicep / 2, y: length - 20 } },
     notches: [
       // Shoulder notch at the top of the cap.
       notchAt(pts, 2, 0),

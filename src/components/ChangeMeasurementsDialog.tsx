@@ -116,7 +116,7 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
             Change measurements · {grading.baseSize}
           </h3>
           <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
-            The {block.name.toLowerCase()} is drafted again with the new numbers. Changes you made by hand
+            The {/^[A-Z]-/.test(block.name) ? block.name : block.name.toLowerCase()} pattern is drafted again with the new numbers. Changes you made by hand
             (a longer hem, moved notches, reshaped curves) are kept.
           </p>
         </div>
