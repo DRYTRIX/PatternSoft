@@ -25,6 +25,8 @@ export interface VisualActions {
   duplicatePiece: (pieceId: string, opts?: { mirror?: boolean }) => void
   /** Opens "Make a facing" for the piece. */
   requestFacing: (pieceId: string) => void
+  /** "Move dart": the next click on the outline moves the dart there (closed and reopened). */
+  startDartMove?: (dartId: string) => void
   /** Opens "Make an opening" (buttons / zip) for a piece cut on the fold. */
   requestOpening: (pieceId: string) => void
   /** Asks for confirmation, then removes the piece. */

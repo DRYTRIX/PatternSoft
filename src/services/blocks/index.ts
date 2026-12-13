@@ -2,6 +2,8 @@
  * Catalog of garments a sewist can draft from their own measurements. Each entry knows
  * which measurements it uses (so the wizard only asks for those) and how to draft itself.
  */
+import { applyExtras, extrasFor, type ExtraOption, type ExtrasChoice } from './accessories'
+export type { ExtraOption, ExtrasChoice, ExtraId } from './accessories'
 import type { PatternPiece } from '../../types/visual'
 import type { BodyMeasurementKey, BodyMeasurements } from './bodyMeasurements'
 import { draftSkirt } from './skirtBlock'
@@ -59,6 +61,8 @@ export interface BlockOptions {
   hemMm: number
   /** Skirt length override; falls back to the measurement. */
   skirtLengthMm?: number
+  /** Details on or off (pockets, zip…); missing ones take the garment's default. */
+  extras?: ExtrasChoice
 }
 
 export type BlockCategory = 'Skirts' | 'Tops & bodices' | 'Dresses' | 'Trousers'
@@ -74,6 +78,8 @@ export interface BlockDefinition {
   pieces: string[]
   uses: BodyMeasurementKey[]
   draft: (m: BodyMeasurements, o: BlockOptions) => PatternPiece[]
+  /** Details the sewist can choose (pockets, zip, fly…). */
+  extras: ExtraOption[]
 }
 
 const SKIRT_KEYS: BodyMeasurementKey[] = ['waist', 'hip', 'waistToHip', 'skirtLength']
@@ -93,7 +99,7 @@ function stackRows(top: PatternPiece[], bottom: PatternPiece[], gapMm = 80): Pat
   return [...top, ...bottom.map((p) => translatePiece(p, 0, maxY + gapMm))]
 }
 
-export const BLOCKS: BlockDefinition[] = [
+export const BLOCKS: BlockDefinition[] = ([
   {
     id: 'skirt-straight',
     category: 'Skirts',
@@ -473,7 +479,7 @@ export const BLOCKS: BlockDefinition[] = [
     id: 'trousers',
     category: 'Trousers',
     name: 'Trousers',
-    description: 'Straight-leg trousers with waist darts, a waistband and a zip in the left side seam.',
+    description: 'Straight-leg trousers with waist darts, a waistband, a fly-front zip, side pockets and belt loops.',
     pieces: ['Front ×2', 'Back ×2', 'Waistband'],
     uses: TROUSER_KEYS,
     draft: (m, o) => arrangeWithBand(draftTrousers(m, { seamMm: o.seamMm, hemMm: o.hemMm })),
@@ -513,7 +519,7 @@ export const BLOCKS: BlockDefinition[] = [
     uses: TROUSER_KEYS,
     draft: (m, o) => arrangeInRow(draftTrousers(m, { seamMm: Math.min(o.seamMm, 10), hemMm: 20, style: 'pull-on', leggings: true })),
   },
-]
+] as Omit<BlockDefinition, 'extras'>[]).map((b) => ({ ...b, extras: [] }))
 
 /** Front, back, sleeve (and hood) side by side; the rib bands (long and thin) underneath. */
 function arrangeTee(pieces: PatternPiece[]): PatternPiece[] {
@@ -530,6 +536,14 @@ function arrangeWithBand(pieces: PatternPiece[]): PatternPiece[] {
   if (!band) return row
   const b = boundsOf(band)
   return stackRows(row, [translatePiece(band, -b.minX, -b.minY)])
+}
+
+// Every garment drafts with its details (pockets, zips…), in every size alike.
+for (const b of BLOCKS) {
+  const plain = b.draft
+  b.extras = extrasFor(b.id)
+  if (b.extras.length) b.draft = (m, o) => applyExtras(b.id, plain(m, o), m, o.extras)
+  b.pieces = [...b.pieces, ...b.extras.filter((e) => e.defaultOn && e.adds).map((e) => e.adds!)]
 }
 
 export function getBlock(id: BlockId): BlockDefinition {

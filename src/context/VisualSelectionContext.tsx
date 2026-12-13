@@ -7,6 +7,8 @@ export interface VisualSelectionState {
   selectedSegmentIndex: number | null
   /** Notch IDs currently selected (multi-select). */
   selectedNotchIds: string[]
+  /** Dart IDs currently selected. */
+  selectedDartIds?: string[]
   /** Piece ID when grainline is selected. */
   selectedGrainlinePieceId: string | null
   /** Internal path key (e.g. pieceId-pathIndex) when an internal path is selected. */

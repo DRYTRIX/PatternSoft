@@ -14,6 +14,7 @@ import { autoNestBest, type Placement } from './layout/autoNest'
 import { cutText, interfacingCountOf, sizeLabelFor, sizeText } from '../utils/pieceLabel'
 import { applyPlacement, centerOf, cutOutline } from './layout/placement'
 import { commonFabricWidths, estimateFabricLengthMm, estimateInterfacingMm, formatFabricLength } from './layout/cutting'
+import { buildAssemblySvg, buildCuttingLayoutSvg, pagesForPieces } from './printPages'
 
 function openPrintWindow(html: string, title: string) {
   const win = window.open(
@@ -189,6 +190,12 @@ export interface TiledPrintOptions {
   title?: string
   /** Extra first page: cutting list, fabric needed and the page map. Default true. */
   includeCoverPage?: boolean
+  /** Several sizes printed nested on the same pages, each with its own line. */
+  sizeNames?: string[]
+  /** Extra page: how the pages tape together, and which pages each piece is on. Default true. */
+  includeAssemblyPage?: boolean
+  /** Extra page: how to lay the pieces on the fabric. Default true. */
+  includeCuttingLayoutPage?: boolean
 }
 
 export interface CuttingListRow {
@@ -214,6 +221,14 @@ export interface TiledPrintResult {
   fabric: { widthLabel: string; lengthMm: number | null }[]
   /** Interfacing to buy at 90 cm wide, or null when no piece is interfaced. */
   interfacingMm: number | null
+  /** The sizes printed (several = nested). */
+  sizes: string[]
+  /** Fabric needed for each printed size. */
+  fabricBySize: { size: string; fabric: { widthLabel: string; lengthMm: number | null }[] }[]
+  /** "How to put the pages together" page, or null (one page, copy-shop paper, or turned off). */
+  assemblySvg: string | null
+  /** "Laying out the fabric" page, or null when turned off. */
+  cuttingLayoutSvg: string | null
 }
 
 type XY = { x: number; y: number }
@@ -241,35 +256,51 @@ function piecesSvg(pieces: PatternPiece[], o: {
   baseSize: string
   /** 1 / scale, so line widths and text stay a constant size on paper. */
   k: number
+  /** Nested sizes: this size's own line (colour and dash), and which drawing to do. */
+  sizeStyle?: SizeLineStyle
+  /** 'lines' = outlines, darts, notches; 'marks' = grainlines, notes, labels. Default both. */
+  only?: 'lines' | 'marks'
 }): string {
   const k = o.k
   const out: string[] = []
+  const lines = o.only !== 'marks'
+  const marks = o.only !== 'lines'
+  const st = o.sizeStyle
+  const ink = st?.color ?? '#000'
+  const dashOf = (d: number[] | undefined) => (d && d.length ? ` stroke-dasharray="${d.map((v) => fmt(v * k)).join(' ')}"` : '')
   for (const p of pieces) {
     if (!p.points?.length) continue
-    const sa = o.includeSeamAllowance ? pieceToSeamAllowancePathD(p) : ''
-    if (sa) {
+    const sa = lines && o.includeSeamAllowance ? pieceToSeamAllowancePathD(p) : ''
+    if (lines && st) {
+      // Nested sizes: one line per size (its cutting line when allowance is included), no sewing
+      // line — the dashes tell the sizes apart.
+      out.push(`<path d="${sa || pieceToPathD(p)}" fill="none" stroke="${ink}" stroke-width="${fmt(0.45 * k)}" stroke-linejoin="round"${dashOf(st.dash)}/>`)
+    } else if (!lines) {
+      // marks only
+    } else if (sa) {
       // Home convention: cut on the bold solid line, sew on the dashed line.
       out.push(`<path d="${sa}" fill="none" stroke="#000" stroke-width="${fmt(0.6 * k)}" stroke-linejoin="round"/>`)
       out.push(`<path d="${pieceToPathD(p)}" fill="none" stroke="#000" stroke-width="${fmt(0.3 * k)}" stroke-dasharray="${fmt(4 * k)} ${fmt(2 * k)}"/>`)
     } else {
       out.push(`<path d="${pieceToPathD(p)}" fill="none" stroke="#000" stroke-width="${fmt(0.6 * k)}" stroke-linejoin="round"/>`)
     }
-    for (const path of p.internalPaths ?? []) {
+    for (const path of lines ? (p.internalPaths ?? []) : []) {
       if (path.length < 2) continue
       out.push(`<path d="${pieceToPathD({ ...p, points: path, closed: false })}" fill="none" stroke="#555" stroke-width="${fmt(0.3 * k)}" stroke-dasharray="${fmt(1.5 * k)} ${fmt(1.5 * k)}"/>`)
     }
-    for (const dart of p.darts ?? []) {
+    for (const dart of lines ? (p.darts ?? []) : []) {
       const w = dartWedge(p, dart)
       if (!w) continue
-      out.push(`<path d="M ${fmt(w.leg1.x)} ${fmt(w.leg1.y)} L ${fmt(w.dartPoint.x)} ${fmt(w.dartPoint.y)} L ${fmt(w.leg2.x)} ${fmt(w.leg2.y)}" fill="none" stroke="#000" stroke-width="${fmt(0.4 * k)}" stroke-linejoin="round"/>`)
+      out.push(`<path d="M ${fmt(w.leg1.x)} ${fmt(w.leg1.y)} L ${fmt(w.dartPoint.x)} ${fmt(w.dartPoint.y)} L ${fmt(w.leg2.x)} ${fmt(w.leg2.y)}" fill="none" stroke="${ink}" stroke-width="${fmt(0.4 * k)}" stroke-linejoin="round"/>`)
     }
-    if (o.includeNotches) {
+    if (lines && o.includeNotches) {
       for (const n of p.notches ?? []) {
         const seg = notchLine(p, n)
         if (!seg) continue
-        out.push(`<path d="M ${fmt(seg.a.x)} ${fmt(seg.a.y)} L ${fmt(seg.b.x)} ${fmt(seg.b.y)}" stroke="#000" stroke-width="${fmt(0.5 * k)}"/>`)
+        out.push(`<path d="M ${fmt(seg.a.x)} ${fmt(seg.a.y)} L ${fmt(seg.b.x)} ${fmt(seg.b.y)}" stroke="${ink}" stroke-width="${fmt(0.5 * k)}"/>`)
       }
     }
+    if (!marks) continue
     if (o.includeGrainlines && p.grainLine) {
       const { from, to } = p.grainLine
       const len = Math.hypot(to.x - from.x, to.y - from.y)
@@ -297,7 +328,7 @@ function piecesSvg(pieces: PatternPiece[], o: {
       const name = (p.name ?? '').trim() || 'Piece'
       const bits: string[] = []
       const size = o.sizeLabel ? sizeLabelFor(p, o.baseSize, o.sizeLabel) : (p.labelSize ?? '').trim()
-      if (size) bits.push(sizeText(size))
+      if (size) bits.push(/,/.test(size) ? `Sizes ${size}` : sizeText(size))
       bits.push(cutText(p))
       // Text box (Helvetica ≈ 0.55 em a character): name line plus the smaller line under it.
       const boxW = Math.max(name.length * fs * 0.6, bits.join(' · ').length * fs * 0.62 * 0.55) + fs * 0.6
@@ -318,6 +349,45 @@ function piecesSvg(pieces: PatternPiece[], o: {
 }
 
 const SQUARE_ID = '__ps_test_square__'
+
+/** How one size's line is drawn when several sizes are printed nested. */
+export interface SizeLineStyle {
+  color: string
+  /** Dash pattern on paper, mm (empty = solid). Tells sizes apart on a black-and-white printer. */
+  dash: number[]
+}
+
+const SIZE_STYLES: SizeLineStyle[] = [
+  { color: '#000000', dash: [] },
+  { color: '#c0392b', dash: [5, 1.6] },
+  { color: '#1f5fbf', dash: [1.2, 1.2] },
+  { color: '#2e8b57', dash: [5, 1.4, 1.2, 1.4] },
+  { color: '#8e44ad', dash: [2.6, 1.4] },
+  { color: '#d35400', dash: [5, 1.4, 1.2, 1.4, 1.2, 1.4] },
+  { color: '#16838f', dash: [8, 2] },
+  { color: '#7f6000', dash: [0.6, 1.6] },
+]
+
+export function sizeLineStyle(index: number): SizeLineStyle {
+  return SIZE_STYLES[index % SIZE_STYLES.length]
+}
+
+/** A small key of the sizes' lines, `width` mm wide at most, anchored at its right end. */
+function sizeLegendSvg(sizes: string[], xRight: number, y: number, fs: number): string {
+  const sample = 7
+  const items = sizes.map((s, i) => ({ s, st: sizeLineStyle(i), w: sample + 1.5 + s.length * fs * 0.6 + 4 }))
+  let x = xRight - items.reduce((a, it) => a + it.w, 0)
+  return items
+    .map((it) => {
+      const dash = it.st.dash.length ? ` stroke-dasharray="${it.st.dash.map(fmt).join(' ')}"` : ''
+      const g =
+        `<line x1="${fmt(x)}" y1="${fmt(y - fs * 0.35)}" x2="${fmt(x + sample)}" y2="${fmt(y - fs * 0.35)}" stroke="${it.st.color}" stroke-width="0.45"${dash}/>` +
+        `<text x="${fmt(x + sample + 1.5)}" y="${fmt(y)}" font-size="${fmt(fs)}" font-weight="bold" font-family="Helvetica, Arial, sans-serif" fill="${it.st.color}">${escapeHtml(it.s)}</text>`
+      x += it.w
+      return g
+    })
+    .join('')
+}
 
 /** Bounds of what actually gets printed: the cutting outlines when seam allowance is shown. */
 function printBounds(pieces: PatternPiece[], includeSeamAllowance: boolean) {
@@ -341,7 +411,13 @@ function packForPages(
     includeSeamAllowance: boolean
     squareMm: { w: number; h: number } | null
   }
-): { pieces: PatternPiece[]; square: { x: number; y: number; w: number; h: number } | null; pages: number } | null {
+): {
+  pieces: PatternPiece[]
+  square: { x: number; y: number; w: number; h: number } | null
+  pages: number
+  /** Places another version of piece i (another size) exactly where piece i went. */
+  place: (i: number, p: PatternPiece) => PatternPiece
+} | null {
   const cuts = pieces.map((p) => (o.includeSeamAllowance ? cutOutline(p) : p))
   const all = o.squareMm
     ? [
@@ -412,7 +488,11 @@ function packForPages(
       square = { x: bb.minX, y: bb.minY, w: bb.maxX - bb.minX, h: bb.maxY - bb.minY }
     }
   }
-  return { pieces: out, square, pages: best.pages }
+  const place = (i: number, p: PatternPiece) => {
+    const pl = byId.get(pieces[i]?.id)
+    return pl ? applyPlacement(p, pl, centerOf(cuts[i])) : p
+  }
+  return { pieces: out, square, pages: best.pages, place }
 }
 
 export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPrintResult {
@@ -424,9 +504,24 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
   const paper = paperSizeMm(opts.paperSize)
   const pad = 3 // mm of air around the pattern so nothing touches page A1's border
 
-  const graded = opts.pieces
-    .filter((p) => p.points.length > 0)
-    .map((p) => (opts.sizeName === opts.grading.baseSize ? p : applyGradingToPiece(p, opts.grading, opts.sizeName)))
+  const source = opts.pieces.filter((p) => p.points.length > 0)
+  const gradeTo = (size: string) => source.map((p) => (size === opts.grading.baseSize ? p : applyGradingToPiece(p, opts.grading, size)))
+  // Nested sizes in the grading table's order, smallest first.
+  const order = opts.grading.sizes.includes(opts.grading.baseSize) ? opts.grading.sizes : [opts.grading.baseSize, ...opts.grading.sizes]
+  const wanted = (opts.sizeNames ?? []).filter((sz, i, a) => a.indexOf(sz) === i)
+  const sizes =
+    wanted.length > 1 ? [...wanted].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)) : [opts.sizeName]
+  const multi = sizes.length > 1
+  const sets = sizes.map(gradeTo)
+  // Pack (and print labels and grainlines on) the biggest version of each piece.
+  const area = (p: PatternPiece) => {
+    const bb = getBoundsForPieces([includeSeamAllowance ? cutOutline(p) : p])
+    return (bb.maxX - bb.minX) * (bb.maxY - bb.minY)
+  }
+  const graded = multi ? source.map((_, i) => sets.reduce((best, set) => (area(set[i]) > area(best) ? set[i] : best), sets[0][i])) : sets[0]
+  const totalArea = (set: PatternPiece[]) => set.reduce((t, p) => t + area(p), 0)
+  const primaryIndex = multi ? sets.reduce((bi, set, i) => (totalArea(set) > totalArea(sets[bi]) ? i : bi), 0) : 0
+  const primary = sets[primaryIndex]
   const sq = testSquareSpec(opts.units ?? 'cm')
   const wantSquare = opts.includeTestSquare ?? true
   const packed = (opts.packPieces ?? true) && graded.length > 0
@@ -455,7 +550,9 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
   })()
   const usePacked = packed != null && packed.pages <= asDrawnPages
   const sizedPieces = usePacked ? packed.pieces : graded
-  const b = printBounds(sizedPieces, includeSeamAllowance)
+  const sizedSets = multi ? sets.map((set) => (usePacked ? set.map((p, i) => packed.place(i, p)) : set)) : [sizedPieces]
+  const everything = sizedSets.flat()
+  const b = printBounds(everything, includeSeamAllowance)
   if (usePacked && packed.square) {
     b.minX = Math.min(b.minX, packed.square.x)
     b.minY = Math.min(b.minY, packed.square.y)
@@ -475,21 +572,29 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
   /** Pattern mm → content mm, as an SVG transform. */
   const contentTransform = `translate(${fmt(pad)} ${fmt(pad)}) scale(${fmt(scale)}) translate(${fmt(-b.minX)} ${fmt(-b.minY)})`
 
-  const art = piecesSvg(sizedPieces, {
+  const drawOpts = {
     includeSeamAllowance,
     includeGrainlines: opts.includeGrainlines ?? true,
     includeNotches: opts.includeNotches ?? true,
     includePieceLabels: opts.includePieceLabels ?? true,
-    sizeLabel: opts.sizeName,
+    sizeLabel: multi ? sizes.join(', ') : opts.sizeName,
     baseSize: opts.grading.baseSize,
     k: 1 / scale,
-  })
+  }
+  // Nested: the biggest size underneath, so the smaller lines are drawn on top of it.
+  const art = multi
+    ? [...sizedSets.map((set, i) => ({ set, i }))]
+        .reverse()
+        .map(({ set, i }) => piecesSvg(set, { ...drawOpts, sizeStyle: sizeLineStyle(i), only: 'lines' }))
+        .join('\n') + piecesSvg(sizedPieces, { ...drawOpts, only: 'marks' })
+    : piecesSvg(sizedPieces, drawOpts)
+  const outlines = everything.map((p) => cutPolygon(p, includeSeamAllowance).map(toContent))
 
   // Test square: first free spot on A1, else on any page.
   let square: { x: number; y: number; page: string } | null = null
   const sqSize = sq.sizeMm * scale
   if (wantSquare) {
-    const obstacles = sizedPieces.map((p) => cutPolygon(p, includeSeamAllowance).map(toContent))
+    const obstacles = outlines
     outer: for (let r = 0; r < grid.rows; r++) {
       for (let c = 0; c < grid.cols; c++) {
         const o = tileOrigin(grid, r, c)
@@ -522,7 +627,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
   // Blank pages (nothing of the pattern on them) are not printed.
   const hasContent = tilesWithContent(
     grid,
-    sizedPieces.map((p) => cutPolygon(p, includeSeamAllowance).map(toContent)),
+    outlines,
     square ? [{ x: square.x, y: square.y, w: sqSize, h: sqSize + 9 }] : []
   )
   const printed = (r: number, c: number) =>
@@ -583,10 +688,11 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
       }
       if (includeTilePieceLabels && m >= 5) {
         const fs = Math.min(3, m * 0.4)
-        const header = [title, opts.sizeName ? sizeText(opts.sizeName) : '', `Page ${name} (${printedIndex[r * grid.cols + c] + 1} of ${total})`]
+        const header = [title, multi ? `Sizes ${sizes.join(', ')}` : opts.sizeName ? sizeText(opts.sizeName) : '', `Page ${name} (${printedIndex[r * grid.cols + c] + 1} of ${total})`]
           .filter(Boolean)
           .join(' · ')
         parts.push(`<text x="${fmt(m)}" y="${fmt(m - fs * 0.6)}" font-size="${fmt(fs)}" font-family="Helvetica, Arial, sans-serif" fill="#444">${escapeHtml(header)}</text>`)
+        if (multi) parts.push(sizeLegendSvg(sizes, paper.w - m, m - fs * 0.6, fs))
         const hint = (txt: string, x: number, y: number, rot = 0) =>
           `<text x="${fmt(x)}" y="${fmt(y)}" text-anchor="middle" font-size="${fmt(fs)}" font-weight="bold" font-family="Helvetica, Arial, sans-serif" fill="#444"${rot ? ` transform="rotate(${rot} ${fmt(x)} ${fmt(y)})"` : ''}>${txt}</text>`
         if (printed(r, c + 1)) parts.push(hint(`${pageName(r, c + 1)} →`, paper.w - m / 2, paper.h / 2, 90))
@@ -640,12 +746,45 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
     `</svg>`
 
   const units = opts.units ?? 'cm'
-  const cuttingList = cuttingListFor(graded)
-  const fabric = commonFabricWidths(units).map((w) => ({
-    widthLabel: w.label,
-    lengthMm: estimateFabricLengthMm(graded, w.mm, { folded: true }),
-  }))
-  const interfacingMm = estimateInterfacingMm(graded)
+  const cuttingList = cuttingListFor(primary)
+  const fabricFor = (set: PatternPiece[]) =>
+    commonFabricWidths(units).map((w) => ({
+      widthLabel: w.label,
+      lengthMm: estimateFabricLengthMm(set, w.mm, { folded: true }),
+    }))
+  const fabricBySize = sets.map((set, i) => ({ size: sizes[i], fabric: fabricFor(set) }))
+  const fabric = fabricBySize[primaryIndex].fabric
+  const interfacingMm = estimateInterfacingMm(primary)
+  const homePaper = opts.paperSize !== 'A0' && opts.paperSize !== 'A1'
+  const assemblySvg =
+    (opts.includeAssemblyPage ?? true) && total > 1 && homePaper
+      ? buildAssemblySvg({
+          paper,
+          marginMm: m,
+          grid,
+          title: title || 'Pattern',
+          printed,
+          mapArt: `<g transform="${contentTransform}">${ovArt}</g>`,
+          testSquarePage: square?.page ?? null,
+          pieces: pagesForPieces(
+            grid,
+            sizedPieces.filter((p) => p.closed && p.points.length >= 3).map((p) => ({ name: (p.name ?? '').trim() || 'Piece', poly: cutPolygon(p, includeSeamAllowance).map(toContent) })),
+            printed
+          ),
+        })
+      : null
+  const cuttingLayoutSvg =
+    (opts.includeCuttingLayoutPage ?? true) && homePaper && primary.some((p) => p.closed && p.points.length >= 3)
+      ? buildCuttingLayoutSvg({
+          paper,
+          marginMm: m,
+          title: title || 'Pattern',
+          sizeLine: multi ? `${sizeText(sizes[primaryIndex])} (the largest printed)` : sizeText(opts.sizeName),
+          pieces: primary,
+          widths: commonFabricWidths(units),
+          units,
+        })
+      : null
   const coverSvg =
     opts.includeCoverPage ?? true
       ? buildCoverSvg({
@@ -661,14 +800,17 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
           scale,
           cuttingList,
           fabric,
+          fabricBySize: multi ? fabricBySize : undefined,
+          nestedSizes: multi ? sizes : undefined,
+          extraPages: [assemblySvg ? 'how to tape the pages' : '', cuttingLayoutSvg ? 'how to lay out the fabric' : ''].filter(Boolean),
           interfacingMm,
           units,
-          seamAllowanceMm: includeSeamAllowance ? commonSeamAllowanceMm(graded) : null,
+          seamAllowanceMm: includeSeamAllowance ? commonSeamAllowanceMm(primary) : null,
           testSquarePage: square?.page ?? null,
-          mapSvg:
-            `<rect x="0" y="0" width="${fmt(ovW)}" height="${fmt(ovH)}" fill="#fff"/>` +
-            `<g transform="${contentTransform}">${ovArt}</g>` +
-            cells.join(''),
+          // The assembly page has the big map; without it, the cover carries a small one.
+          mapSvg: assemblySvg
+            ? ''
+            : `<rect x="0" y="0" width="${fmt(ovW)}" height="${fmt(ovH)}" fill="#fff"/>` + `<g transform="${contentTransform}">${ovArt}</g>` + cells.join(''),
           mapW: ovW,
           mapH: ovH,
         })
@@ -686,6 +828,10 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
     cuttingList,
     fabric,
     interfacingMm,
+    sizes,
+    fabricBySize,
+    assemblySvg,
+    cuttingLayoutSvg,
   }
 }
 
@@ -742,6 +888,11 @@ function buildCoverSvg(o: {
   scale: number
   cuttingList: CuttingListRow[]
   fabric: { widthLabel: string; lengthMm: number | null }[]
+  /** Nested sizes: fabric needed for each. */
+  fabricBySize?: { size: string; fabric: { widthLabel: string; lengthMm: number | null }[] }[]
+  nestedSizes?: string[]
+  /** Other help pages in this print ("how to tape the pages"…). */
+  extraPages?: string[]
   interfacingMm?: number | null
   units: 'mm' | 'cm' | 'in'
   seamAllowanceMm: number | null
@@ -766,7 +917,11 @@ function buildCoverSvg(o: {
 
   text(x0, y, 8, escapeHtml(o.title), 'font-weight="bold"')
   y += 7
-  const sizeLine = o.sizes.length > 1 ? `Size ${o.sizeName} (of ${o.sizes.join(', ')})` : sizeText(o.sizeName)
+  const sizeLine = o.nestedSizes
+    ? `Sizes ${o.nestedSizes.join(', ')}, nested`
+    : o.sizes.length > 1
+      ? `Size ${o.sizeName} (of ${o.sizes.join(', ')})`
+      : sizeText(o.sizeName)
   const scaleText = o.scale === 1 ? 'actual size' : `${Math.round(o.scale * 100)}% scale`
   text(
     x0,
@@ -787,13 +942,32 @@ function buildCoverSvg(o: {
   text(x0, y + 3, 3, 'Mirrored pairs: fold the fabric right sides together and cut through both layers.', 'fill="#444"')
   y += 3
 
+  if (o.nestedSizes) {
+    heading('Your size’s line')
+    text(x0, y, 3.3, 'Every size has its own line. Cut on the line of your size; the key is on every page.', 'fill="#444"')
+    y += 6
+    out.push(sizeLegendSvg(o.nestedSizes, x0 + Math.min(w, o.nestedSizes.length * 26), y, 3.6))
+    y += 3
+  }
   heading('Fabric needed')
-  o.fabric.forEach((f, i) => {
-    const x = x0 + i * 55
-    text(x, y, 3.2, escapeHtml(`${f.widthLabel} wide`), 'fill="#444"')
-    text(x, y + 5.5, 5, escapeHtml(f.lengthMm == null ? 'too narrow' : formatFabricLength(f.lengthMm, o.units)), 'font-weight="bold"')
-  })
-  y += 11
+  if (o.fabricBySize) {
+    // A small table: one row per size, one column per fabric width.
+    o.fabricBySize[0].fabric.forEach((f, j) => text(x0 + 30 + j * 40, y, 3.2, escapeHtml(`${f.widthLabel} wide`), 'fill="#444"'))
+    y += 5.5
+    for (const row of o.fabricBySize) {
+      text(x0, y, 3.6, escapeHtml(sizeText(row.size)), 'font-weight="bold"')
+      row.fabric.forEach((f, j) => text(x0 + 30 + j * 40, y, 3.6, escapeHtml(f.lengthMm == null ? 'too narrow' : formatFabricLength(f.lengthMm, o.units))))
+      y += 5
+    }
+    y += 1
+  } else {
+    o.fabric.forEach((f, i) => {
+      const x = x0 + i * 55
+      text(x, y, 3.2, escapeHtml(`${f.widthLabel} wide`), 'fill="#444"')
+      text(x, y + 5.5, 5, escapeHtml(f.lengthMm == null ? 'too narrow' : formatFabricLength(f.lengthMm, o.units)), 'font-weight="bold"')
+    })
+    y += 11
+  }
   text(x0, y, 3, 'Fabric folded selvedge to selvedge, every piece on the grain. An estimate: buy a little extra for', 'fill="#444"')
   y += 4
   text(x0, y, 3, 'shrinkage, one-way prints or matching stripes.', 'fill="#444"')
@@ -826,6 +1000,7 @@ function buildCoverSvg(o: {
         ? [`${o.skippedPages} blank ${o.skippedPages === 1 ? 'page is' : 'pages are'} left out to save paper (grey on the map).`]
         : []),
     ]
+    if (o.extraPages?.length) steps.push(`The next pages show ${o.extraPages.join(' and ')}.`)
     steps.forEach((t, i) => {
       text(x0, y, 3.3, `${i + 1}.`, 'font-weight="bold"')
       text(x0 + 5, y, 3.3, escapeHtml(t))
@@ -833,7 +1008,7 @@ function buildCoverSvg(o: {
     })
     y += 1
     const boxH = o.paper.h - o.marginMm - 4 - y
-    if (boxH > 30) {
+    if (boxH > 30 && o.mapSvg) {
       out.push(
         `<svg x="${fmt(x0)}" y="${fmt(y)}" width="${fmt(w)}" height="${fmt(boxH)}" viewBox="${fmt(-2)} ${fmt(-2)} ${fmt(o.mapW + 4)} ${fmt(o.mapH + 4)}" preserveAspectRatio="xMidYMin meet">${o.mapSvg}</svg>`
       )
@@ -844,8 +1019,8 @@ function buildCoverSvg(o: {
 }
 
 export function printPatternTiledFromPieces(opts: TiledPrintOptions & { title: string }) {
-  const { paper, svgs: patternSvgs, coverSvg } = buildTiledPrintSvgsFromPieces(opts)
-  const svgs = coverSvg ? [coverSvg, ...patternSvgs] : patternSvgs
+  const { paper, svgs: patternSvgs, coverSvg, assemblySvg, cuttingLayoutSvg } = buildTiledPrintSvgsFromPieces(opts)
+  const svgs = [coverSvg, assemblySvg, cuttingLayoutSvg, ...patternSvgs].filter((x): x is string => !!x)
   const pages = svgs.map((svg) => `\n<div class="page">\n${svg.replace(/^<\?xml[^>]*>\s*/, '')}\n</div>\n`)
   const html = `<!doctype html>\n<html>\n  <head>\n    <meta charset="utf-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1" />\n    <title>${escapeHtml(opts.title)}</title>\n    <style>\n      @page { size: ${paper.css}; margin: 0; }\n      html, body { margin: 0; padding: 0; background: #fff; }\n      .page { break-after: page; page-break-after: always; }\n      .page:last-child { break-after: auto; page-break-after: auto; }\n      svg { display: block; }\n    </style>\n  </head>\n  <body>\n    ${pages.join('')}\n    <script>\n      window.addEventListener('load', () => {\n        window.focus();\n        window.print();\n      });\n      window.addEventListener('afterprint', () => window.close());\n    </script>\n  </body>\n</html>`
   openPrintWindow(html, opts.title)

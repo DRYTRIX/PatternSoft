@@ -45,3 +45,17 @@ describe('bias strip', () => {
     expect(Math.abs(Math.abs(angle) - 45)).toBeLessThan(0.01)
   })
 })
+
+import { SHAPES, finish, num } from '../catalog'
+import { getSeamAllowanceOffsetPolyline as saOf, checkBoundarySelfIntersection as crosses } from '../../visualEngine'
+
+describe('every shape in the catalog', () => {
+  it('builds a clean piece from its defaults, with a cutting line when it has an allowance', () => {
+    for (const s of SHAPES) {
+      const p = finish(s.build(s.defaults, s.label), s.cut || 1, num(s.defaults, 'seam'))
+      expect(crosses(p), s.kind).toBe(false)
+      expect(p.grainLine, s.kind).toBeDefined()
+      if (num(s.defaults, 'seam') > 0) expect(saOf(p), s.kind).not.toBeNull()
+    }
+  })
+})

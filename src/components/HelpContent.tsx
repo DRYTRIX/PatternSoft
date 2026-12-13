@@ -168,7 +168,8 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>3D preview</h4>
-              <p>Use the <strong>3D…</strong> button in the toolbar to preview the active piece in 3D (experimental). The piece needs at least three points. Useful for visualizing how the pattern might look when sewn.</p>
+              <p><strong>3D view</strong> (next to Check pattern) shows the garment on a dress form made to the size you are looking at: drag to turn it, scroll to zoom, switch between Close-up and Whole figure, pick a fabric colour, or hide the form. The width of the pieces at each height decides how the garment hangs, so extra width falls in folds, and a gathered waist shows fine gathers. Collars, hoods, neckbands, cuffs, pockets and buttons are shown; facings, pocket bags and other pieces that sit inside are listed under Not shown. It recognises pieces by their edge names (Waist, Hem, Side seam, Armhole, Sleeve cap…), as drafted from measurements.</p>
+              <p className="mt-2">To move a dart, click it and use <strong>Move dart…</strong> in the Dart card, then click where it should go: the shaping stays the same. The Dart card also sets width, length, tilt and which way it is pressed.</p>
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Plus-size grading</h4>

@@ -50,6 +50,10 @@ export interface Dart {
   widthMm: number
   lengthMm: number
   side: 'left' | 'right'
+  /** Turns the dart away from square to the edge, degrees (to aim it at a bust point). */
+  tiltDeg?: number
+  /** Which way the sewn dart is pressed: toward the start or the end of its edge (default start). */
+  press?: 'start' | 'end'
 }
 
 /** Internal path (e.g. fold line) — array of path points, need not be closed. */
@@ -225,7 +229,7 @@ export interface GradingTable {
 
 export interface DraftSource {
   blockId: string
-  options: { seamMm: number; hemMm: number; skirtLengthMm?: number }
+  options: { seamMm: number; hemMm: number; skirtLengthMm?: number; extras?: Partial<Record<string, boolean>> }
   /** Body measurements (mm) per size name. */
   measurementsBySize: Record<string, Record<string, number>>
 }

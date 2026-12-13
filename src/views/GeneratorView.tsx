@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { takeGeneratorPreset } from './generatorPreset'
 import type { PatternPiece, GradingTable } from '../types/visual'
 import { getBounds } from '../services/visualEngine'
 import { SHAPES, finish, num, type GeneratorKind, type ShapeSpec, type Values } from '../services/generators/catalog'
@@ -35,7 +36,7 @@ export function GeneratorView() {
   const { setMessage } = useStatusBarActions()
   const { settings } = useSettings()
   const units = settings.units
-  const [kind, setKind] = useState<GeneratorKind>('circleSkirt')
+  const [kind, setKind] = useState<GeneratorKind>(() => takeGeneratorPreset() ?? 'circleSkirt')
   const [patternName, setPatternName] = useState('')
   const [values, setValues] = useState<Record<GeneratorKind, Values>>(
     () => Object.fromEntries(SHAPES.map((s) => [s.kind, { ...s.defaults, cut: s.cut } as Values])) as unknown as Record<GeneratorKind, Values>

@@ -8,6 +8,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **3D view on a dress form**: a new **3D view** button next to Check pattern shows the garment on
+  a dress form made to the size on screen. Skirts flare and fold by their real hem width, gathered
+  and elastic waists show fine gathers, and wrap skirts count their overlap once. Trousers, set-in
+  and kimono sleeves, bands, cuffs, collars, hoods, pockets and buttons are shown too. You can turn
+  it to the front, side or back, look close up or at the whole figure, pick a fabric colour, hide
+  the form, and export it as OBJ. It replaces the experimental flat-piece preview.
+- **Darts that work like a pattern maker's**:
+  - Clicking a dart opens a **Dart** card where you set its width, length, position along the edge,
+    tilt, and which way it is pressed.
+  - The cutting line now gets the proper dart cap (the shape the allowance takes when the dart is
+    sewn and pressed), so the edge sews up straight.
+  - **Move dart…** pivots the dart to anywhere on the outline (the shoulder, the armhole, the
+    neckline…) with the same shaping, keeping the seams matched.
+- **Printing every size you need**:
+  - Pick several sizes in Print & export and they print nested on the same pages. Each size has its
+    own colour and line style, with a legend on every page and fabric amounts per size on the
+    cover.
+  - **How to tape the pages together**: a page map with trim edges, page order and join arrows, and
+    which pages each piece is on.
+  - **How to lay out the fabric**: the pieces laid on 112 and 150 cm fabric (45″ and 60″), with the fold and
+    the selvedges marked.
+- **Zips, pockets and other details on the garments**: drafting from measurements now has a
+  **Details** section, and the pieces come marked up for sewing:
+  - an invisible zip in the centre back, with a stop notch;
+  - a fly-front zip on trousers, with a fly shield;
+  - side-seam pockets with pocket bags;
+  - belt loops;
+  - a chest pocket on the shirt;
+  - a kangaroo pocket on the hoodie.
+- **Detail pieces in the picker**: cuffs, a button placket, a Peter Pan collar, a gusset, belt
+  loops, a kangaroo pocket and a hood. You make them to your own numbers, and the collar and hood
+  fit your neckline.
+
 - **Five more garments to draft from your measurements**, grouped in the garment list as Skirts,
   Tops & bodices and Dresses:
   - **Gathered skirt**: two rectangles gathered into a waistband (twice the waist, never less than

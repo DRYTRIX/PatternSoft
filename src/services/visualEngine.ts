@@ -1,4 +1,5 @@
 import type { PatternPiece, PathPoint, GradingTable, PointGradingDeltas } from '../types/visual'
+import { applyDartCaps } from './darts'
 import { computeBoundRulesDeltaMm, computeSeamAllowanceDeltaMm } from './gradingRules'
 import {
   cubicAt,
@@ -523,7 +524,10 @@ export function getSeamAllowanceOffsetPolyline(
     effective.cornerMode
   )
   if (off.length < 2) return null
-  return { pts: trimLocalLoops(off, piece.closed, maxOffset), closed: piece.closed }
+  const trimmed = trimLocalLoops(off, piece.closed, maxOffset)
+  // Darts: the cutting line stands up in a cap over each one (see darts.ts).
+  const capped = piece.darts?.length ? applyDartCaps(piece, trimmed, piece.closed, getOffsetForSegment) : trimmed
+  return { pts: capped, closed: piece.closed }
 }
 
 /**

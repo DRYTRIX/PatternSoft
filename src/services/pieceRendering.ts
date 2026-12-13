@@ -114,7 +114,9 @@ export function dartWedge(piece: PatternPiece, dart: Dart): { apex: XY; dartPoin
   const uy = ty / tl
   const nLeft = { x: -uy, y: ux }
   const nRight = { x: uy, y: -ux }
-  const nn = dart.side === 'left' ? nLeft : nRight
+  const side = dart.side === 'left' ? nLeft : nRight
+  const tilt = ((dart.tiltDeg ?? 0) * Math.PI) / 180
+  const nn = tilt ? { x: side.x * Math.cos(tilt) - side.y * Math.sin(tilt), y: side.x * Math.sin(tilt) + side.y * Math.cos(tilt) } : side
   const halfW = dart.widthMm / 2
   const dartPoint = { x: apex.x + nn.x * dart.lengthMm, y: apex.y + nn.y * dart.lengthMm }
   // The dart's two legs open *along* the seam line (either side of the apex) and meet at the

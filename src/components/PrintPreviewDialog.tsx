@@ -59,7 +59,8 @@ export function PrintPreviewDialog({
   const { settings } = useSettings()
   const units = settings.units
   const [paperSize, setPaperSize] = useState<PrintPaperSize>(defaultPaperSize)
-  const [sizeName, setSizeName] = useState(initialSizeName)
+  const [sizeNames, setSizeNames] = useState<string[]>([initialSizeName])
+  const sizeName = sizeNames[sizeNames.length - 1] ?? initialSizeName
   const [scalePercent, setScalePercent] = useState<number>(defaultScalePercent)
   const [marginMm, setMarginMm] = useState(10)
   const [overlapMm, setOverlapMm] = useState(0)
@@ -69,6 +70,8 @@ export function PrintPreviewDialog({
   const [includePieceLabels, setIncludePieceLabels] = useState(true)
   const [includeTestSquare, setIncludeTestSquare] = useState(true)
   const [includeCover, setIncludeCover] = useState(true)
+  const [includeAssembly, setIncludeAssembly] = useState(true)
+  const [includeLayout, setIncludeLayout] = useState(true)
   const [includeTrimBorder, setIncludeTrimBorder] = useState(true)
   const [includeCornerMarks, setIncludeCornerMarks] = useState(true)
   const [includePageNames, setIncludePageNames] = useState(true)
@@ -79,7 +82,7 @@ export function PrintPreviewDialog({
   useEffect(() => {
     if (!open) return
     setPaperSize(defaultPaperSize)
-    setSizeName(initialSizeName)
+    setSizeNames([initialSizeName])
     setScalePercent(defaultScalePercent)
     setPageIndex(0)
     setPrintError(null)
@@ -90,6 +93,7 @@ export function PrintPreviewDialog({
       pieces,
       grading,
       sizeName,
+      sizeNames,
       paperSize,
       scalePercent,
       marginMm,
@@ -103,6 +107,8 @@ export function PrintPreviewDialog({
       includeTilePieceLabels: includePageNames,
       includeTestSquare,
       includeCoverPage: includeCover && paperSize !== 'A0' && paperSize !== 'A1',
+      includeAssemblyPage: includeAssembly,
+      includeCuttingLayoutPage: includeLayout,
       units,
       title,
     }),
@@ -110,6 +116,7 @@ export function PrintPreviewDialog({
       pieces,
       grading,
       sizeName,
+      sizeNames,
       paperSize,
       scalePercent,
       marginMm,
@@ -118,6 +125,8 @@ export function PrintPreviewDialog({
       includeGrainlines,
       includeNotches,
       includePieceLabels,
+      includeAssembly,
+      includeLayout,
       includeTrimBorder,
       includeCornerMarks,
       includePageNames,
@@ -132,12 +141,18 @@ export function PrintPreviewDialog({
   if (!open || !preview) return null
 
   const totalPages = preview.svgs.length
-  const hasCover = preview.coverSvg != null
-  const printedPages = totalPages + (hasCover ? 1 : 0)
-  // -1 = the cover page.
-  const page = Math.max(hasCover ? -1 : 0, Math.min(pageIndex, totalPages - 1))
-  const pageName = page < 0 ? 'Cover' : (preview.pageNames[page] ?? '')
-  const pageSvg = page < 0 ? preview.coverSvg! : (preview.svgs[page] ?? '')
+  // Help pages first (as printed), then the pattern pages.
+  const extras = [
+    { name: 'Cutting list', svg: preview.coverSvg },
+    { name: 'Taping the pages', svg: preview.assemblySvg },
+    { name: 'Fabric layout', svg: preview.cuttingLayoutSvg },
+  ].filter((x): x is { name: string; svg: string } => !!x.svg)
+  const printedPages = totalPages + extras.length
+  // Negative indices are the help pages: -extras.length … -1.
+  const page = Math.max(-extras.length, Math.min(pageIndex, totalPages - 1))
+  const pageName = page < 0 ? extras[extras.length + page].name : `Page ${preview.pageNames[page] ?? ''}`
+  const pageSvg = page < 0 ? extras[extras.length + page].svg : (preview.svgs[page] ?? '')
+  const multi = preview.sizes.length > 1
   const isCopyShop = paperSize === 'A0' || paperSize === 'A1'
 
   const doPrint = () => {
@@ -157,9 +172,10 @@ export function PrintPreviewDialog({
           Print your pattern
         </h2>
         <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-          {title} · {sizeText(sizeName)} · {totalPages} {paperSize} {totalPages === 1 ? 'page' : 'pages'}
+          {title} · {multi ? `Sizes ${preview.sizes.join(', ')}` : sizeText(sizeName)} · {totalPages} {paperSize}{' '}
+          {totalPages === 1 ? 'page' : 'pages'}
           {totalPages > 1 && ` (${preview.rows} rows × ${preview.cols})`}
-          {hasCover && ' + cutting list'}
+          {extras.length > 0 && ` + ${extras.length} help ${extras.length === 1 ? 'page' : 'pages'}`}
         </p>
       </div>
       <button type="button" className="btn-primary px-4 py-2 text-small focus-outline" onClick={doPrint}>
@@ -175,25 +191,34 @@ export function PrintPreviewDialog({
         <div className="flex flex-col" style={{ gap: 'var(--space-4)' }}>
           {(sizes?.length ?? 0) > 1 && (
             <section>
-              <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>Size</h3>
-              <div className="flex flex-wrap" style={{ gap: 6 }} role="radiogroup" aria-label="Size to print">
-                {sizes!.map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    role="radio"
-                    aria-checked={sz === sizeName}
-                    className="toggle-chip"
-                    aria-pressed={sz === sizeName}
-                    onClick={() => {
-                      setSizeName(sz)
-                      setPageIndex(0)
-                    }}
-                  >
-                    {sz}
-                  </button>
-                ))}
+              <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>Sizes</h3>
+              <div className="flex flex-wrap" style={{ gap: 6 }} role="group" aria-label="Sizes to print">
+                {sizes!.map((sz) => {
+                  const on = sizeNames.includes(sz)
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      className="toggle-chip"
+                      aria-pressed={on}
+                      onClick={() => {
+                        // Keep at least one size; keep the list in the pattern's size order.
+                        const next = on ? sizeNames.filter((x) => x !== sz) : sizes!.filter((x) => x === sz || sizeNames.includes(x))
+                        if (!next.length) return
+                        setSizeNames(next)
+                        setPageIndex(0)
+                      }}
+                    >
+                      {sz}
+                    </button>
+                  )
+                })}
               </div>
+              <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 6 }}>
+                {multi
+                  ? 'Printed nested: each size has its own line, with a key on every page.'
+                  : 'Pick more than one to print them nested on the same pages.'}
+              </p>
             </section>
           )}
           <section>
@@ -256,7 +281,7 @@ export function PrintPreviewDialog({
           </section>
 
           <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
-            <h3 className="section-label">Extra page</h3>
+            <h3 className="section-label">Help pages</h3>
             {isCopyShop ? (
               <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
                 Fabric needed: {preview.fabric.map((f) => (f.lengthMm == null ? `${f.widthLabel} wide: too narrow` : `${formatFabricLength(f.lengthMm, units)} of ${f.widthLabel} wide`)).join(' · ')}
@@ -268,6 +293,16 @@ export function PrintPreviewDialog({
                 hint={`Fabric needed: ${preview.fabric.map((f) => (f.lengthMm == null ? `${f.widthLabel} wide: too narrow` : `${formatFabricLength(f.lengthMm, units)} of ${f.widthLabel} wide`)).join(' · ')}`}
               >
                 Cutting list &amp; fabric needed
+              </Check>
+            )}
+            {!isCopyShop && totalPages > 1 && (
+              <Check checked={includeAssembly} onChange={setIncludeAssembly} hint="A map of the pages: which edges to trim and the order to tape them.">
+                How to tape the pages together
+              </Check>
+            )}
+            {!isCopyShop && (
+              <Check checked={includeLayout} onChange={setIncludeLayout} hint="The pieces on folded fabric, for each common width.">
+                How to lay out the fabric
               </Check>
             )}
           </section>
@@ -394,19 +429,19 @@ export function PrintPreviewDialog({
           {printedPages > 1 && (
             <div className="flex flex-col min-w-0" style={{ gap: 'var(--space-2)' }}>
               <div className="flex items-center justify-between">
-                <p className="section-label">{page < 0 ? 'Cover page' : `Page ${pageName}`}</p>
+                <p className="section-label">{pageName}</p>
                 <div className="flex items-center" style={{ gap: 4 }}>
                   <button
                     type="button"
                     className="icon-btn"
-                    disabled={page <= (hasCover ? -1 : 0)}
+                    disabled={page <= -extras.length}
                     onClick={() => setPageIndex(page - 1)}
                     aria-label="Previous page"
                   >
                     ‹
                   </button>
                   <span className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                    {page + 1 + (hasCover ? 1 : 0)}/{printedPages}
+                    {page + 1 + extras.length}/{printedPages}
                   </span>
                   <button
                     type="button"
