@@ -9,6 +9,7 @@ import { useStatusBarActions } from '../context/StatusBarContext'
 import type { PatternRecord } from '../services/repository'
 import {
   BLOCKS,
+  BLOCK_CATEGORIES,
   BODY_MEASUREMENT_INFO,
   DEFAULT_BODY_MEASUREMENTS,
   STANDARD_SIZES,
@@ -337,49 +338,61 @@ export function DraftFromMeasurementsDialog({
             role="radiogroup"
             aria-label="Garment"
           >
-            {BLOCKS.map((b) => {
-              const active = b.id === blockId
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setBlockId(b.id)}
-                  className="flex items-center text-left focus-outline transition-colors"
-                  style={{
-                    gap: 'var(--space-3)',
-                    padding: 'var(--space-2)',
-                    borderRadius: 'var(--input-radius)',
-                    border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
-                    background: active
-                      ? 'var(--color-accent-subtle)'
-                      : 'var(--color-panel)',
-                  }}
-                >
-                  <PatternPreview
-                    pieces={thumbs[b.id]}
-                    detailed={false}
-                    style={{ width: 52, height: 44, flexShrink: 0 }}
-                    label={`${b.name} thumbnail`}
-                  />
-                  <span className="min-w-0">
-                    <span
-                      className="block text-small font-medium"
-                      style={{ color: 'var(--color-text)' }}
-                    >
-                      {b.name}
+            {BLOCK_CATEGORIES.flatMap((cat) => [
+              <span
+                key={cat}
+                className="text-xs font-medium"
+                style={{
+                  color: 'var(--color-text-muted)',
+                  marginTop: cat === BLOCK_CATEGORIES[0] ? 0 : 'var(--space-2)',
+                }}
+              >
+                {cat}
+              </span>,
+              ...BLOCKS.filter((b) => b.category === cat).map((b) => {
+                const active = b.id === blockId
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setBlockId(b.id)}
+                    className="flex items-center text-left focus-outline transition-colors"
+                    style={{
+                      gap: 'var(--space-3)',
+                      padding: 'var(--space-2)',
+                      borderRadius: 'var(--input-radius)',
+                      border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
+                      background: active
+                        ? 'var(--color-accent-subtle)'
+                        : 'var(--color-panel)',
+                    }}
+                  >
+                    <PatternPreview
+                      pieces={thumbs[b.id]}
+                      detailed={false}
+                      style={{ width: 52, height: 44, flexShrink: 0 }}
+                      label={`${b.name} thumbnail`}
+                    />
+                    <span className="min-w-0">
+                      <span
+                        className="block text-small font-medium"
+                        style={{ color: 'var(--color-text)' }}
+                      >
+                        {b.name}
+                      </span>
+                      <span
+                        className="block text-xs"
+                        style={{ color: 'var(--color-text-muted)' }}
+                      >
+                        {b.pieces.join(' · ')}
+                      </span>
                     </span>
-                    <span
-                      className="block text-xs"
-                      style={{ color: 'var(--color-text-muted)' }}
-                    >
-                      {b.pieces.join(' · ')}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
+                  </button>
+                )
+              }),
+            ])}
           </div>
         </div>
 

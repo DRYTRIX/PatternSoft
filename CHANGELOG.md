@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Five more garments to draft from your measurements**, grouped in the garment list as Skirts,
+  Tops & bodices and Dresses:
+  - **Gathered skirt**: two rectangles gathered into a waistband (twice the waist, never less than
+    the hip plus room to walk), back zip.
+  - **Half-circle skirt**: quarter-circle front (on the fold) and back (centre back seam for the
+    zip), so it fits on 140–150 cm fabric; narrow hem allowance for the curved hem.
+  - **Shell top**: the bodice with more ease, no waist darts and the side seams carried below
+    the hip, keeping the bust dart; the back has a centre seam for a zip or buttons.
+  - **Top with sleeves**: the shell top with set-in sleeves drafted to fit its armhole.
+  - **Gathered dress**: the fitted bodice and sleeve over a gathered skirt.
+
+  Like the others, they grade to more sizes and follow "Measurements…".
+
 ## [0.4.2] – 2026-12-12
 
 ### Added
