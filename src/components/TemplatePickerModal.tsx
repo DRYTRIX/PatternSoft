@@ -27,7 +27,15 @@ export type PickerChoice =
   | { kind: 'garment'; blockId: BlockId }
 
 /** Simple SVG templates superseded by a garment drafted in every size. */
-const SUPERSEDED_TEMPLATES = new Set(['skirt-a-line', 'skirt-pencil', 'bodice-block', 'dart-bodice-front'])
+const SUPERSEDED_TEMPLATES = new Set([
+  'skirt-a-line',
+  'skirt-pencil',
+  'skirt-circle-quarter',
+  'bodice-block',
+  'dart-bodice-front',
+  'pants-block',
+  'dress-shift',
+])
 const GARMENTS = 'Garments in every size'
 
 type Selection = { kind: 'garment'; id: BlockId } | { kind: 'template'; id: string }
@@ -192,8 +200,26 @@ export function TemplatePickerModal({
   const garments = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (category !== 'All' && category !== GARMENTS) return []
-    return BLOCKS.filter((b) => !q || b.name.toLowerCase().includes(q) || b.description.toLowerCase().includes(q))
+    return BLOCKS.filter((b) => !q || [b.name, b.description, b.category].some((t) => t.toLowerCase().includes(q)))
   }, [query, category])
+
+  // Searching or switching category can hide what is selected: then select the first thing
+  // still shown, so the preview never describes something that isn't in the list.
+  useEffect(() => {
+    const visible =
+      selection?.kind === 'garment'
+        ? garments.some((b) => b.id === selection.id)
+        : selection?.kind === 'template'
+          ? filtered.some((t) => t.id === selection.id)
+          : false
+    if (visible) return
+    if (garments.length) setSelection({ kind: 'garment', id: garments[0].id })
+    else if (filtered.length) {
+      const t = filtered[0]
+      setSelection({ kind: 'template', id: t.id })
+      setSelectedSize((prev) => (prev && t.sizes?.includes(prev) ? prev : defaultSize(t)))
+    } else setSelection(null)
+  }, [garments, filtered, selection])
 
   useEffect(() => {
     if (!open) return

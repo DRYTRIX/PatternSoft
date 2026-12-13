@@ -7,7 +7,7 @@ import { useAppLayout } from '../context/AppLayoutContext'
 import { BLOCKS, BODY_PROFILES_CHANGED_EVENT, DEFAULT_BODY_MEASUREMENTS, loadBodyProfiles, type BlockId, type BodyProfile } from '../services/blocks'
 import { formatLengthForInput } from '../utils/lengthInput'
 
-const FEATURED: BlockId[] = ['skirt-aline', 'bodice-sleeve', 'dress']
+const FEATURED: BlockId[] = ['skirt-aline', 'tee', 'trousers']
 
 function SecondaryStart({
   icon,
@@ -132,7 +132,7 @@ export function HomeHero({ hasPatterns }: { hasPatterns: boolean }) {
             style={{ padding: '8px 16px', borderRadius: 'var(--input-radius)', fontWeight: 500, fontSize: 'var(--text-sm)' }}
             onClick={() => startPattern('measurements')}
           >
-            See all garments
+            See all {BLOCKS.length} garments
           </button>
         </div>
 

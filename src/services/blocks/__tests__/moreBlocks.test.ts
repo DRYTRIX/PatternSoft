@@ -1,18 +1,52 @@
 import { describe, expect, it } from 'vitest'
-import { STANDARD_SIZES, getBlock, createDraftedPattern, draftCircleSkirt, draftGatheredSkirt, draftShellTop, type BlockId } from '..'
+import {
+  STANDARD_SIZES,
+  getBlock,
+  createDraftedPattern,
+  draftCircleSkirt,
+  draftGatheredSkirt,
+  draftGoredSkirt,
+  draftShellTop,
+  draftTee,
+  draftTrousers,
+  type BlockId,
+} from '..'
 import { seamMatches, sleeveCapFit } from '../../fit/seamFit'
 import { foldSegmentIndex, estimateFabricLengthMm } from '../../layout/cutting'
-import { waistSeamMm } from '../../patternEdges'
+import { patternEdgeTotalMm, waistSeamMm } from '../../patternEdges'
 import { validateForProduction } from '../../validation'
 import { getBounds } from '../../visualEngine'
+import { segmentLength } from '../draftKit'
 
 const m = STANDARD_SIZES.find((s) => s.id === '40')!.m
-const NEW: BlockId[] = ['skirt-gathered', 'skirt-circle', 'top', 'top-sleeve', 'dress-gathered']
+const NEW: BlockId[] = [
+  'skirt-gathered',
+  'skirt-circle',
+  'skirt-circle-full',
+  'skirt-elastic',
+  'skirt-gored',
+  'top',
+  'top-sleeve',
+  'tee',
+  'tee-long',
+  'tank',
+  'kimono-top',
+  'dress-gathered',
+  'dress-shift',
+  'dress-tee',
+  'dress-swing',
+  'trousers',
+  'trousers-pull-on',
+  'shorts',
+]
 
 describe('new garments', () => {
   for (const id of NEW) {
     it(`${id}: fronts go on the fold, seams match, the pattern check is happy, it fits on 150 cm fabric`, () => {
-      const { pieces, grading } = createDraftedPattern(id, '40', m, { seamMm: 15, hemMm: 30 })
+      const { pieces, grading } = createDraftedPattern(id, '40', m, {
+        seamMm: 15,
+        hemMm: 30,
+      })
       for (const p of pieces.filter((q) => q.cutOnFold)) expect(foldSegmentIndex(p)).not.toBeNull()
       for (const s of seamMatches(pieces)) expect(s.status, s.seam).not.toBe('off')
       const errors = validateForProduction(pieces, grading).issues.filter((i) => i.severity === 'error')
@@ -23,7 +57,12 @@ describe('new garments', () => {
 
   it('all sizes draft with the same number of points (so they grade)', () => {
     for (const id of NEW) {
-      const counts = STANDARD_SIZES.map((s) => getBlock(id).draft(s.m, { seamMm: 15, hemMm: 30 }).map((p) => p.points.length).join(','))
+      const counts = STANDARD_SIZES.map((s) =>
+        getBlock(id)
+          .draft(s.m, { seamMm: 15, hemMm: 30 })
+          .map((p) => p.points.length)
+          .join(',')
+      )
       expect(new Set(counts).size, id).toBe(1)
     }
   })
@@ -56,4 +95,65 @@ describe('new garments', () => {
     const fit = sleeveCapFit(pieces)!
     expect(['good', 'tight', 'full']).toContain(fit.status)
   })
+
+  it('every seam that sews together is recorded on both sides', () => {
+    for (const id of NEW) {
+      const pieces = getBlock(id).draft(m, { seamMm: 15, hemMm: 30 })
+      const names = new Set(pieces.flatMap((p) => (p.namedEdges ?? []).filter((e) => e.kind === 'seam').map((e) => e.seam)))
+      const matched = new Set(seamMatches(pieces).map((s) => s.seam))
+      // A skirt's waist seam is matched only in a dress (and a gathered skirt is gathered to fit).
+      for (const n of names)
+        if (n !== 'Waist seam' || (/dress/.test(id) && id !== 'dress-gathered')) expect(matched.has(n ?? ''), `${id}: ${n}`).toBe(true)
+    }
+  })
+
+  it('full circle skirt: twice as full at the same waist', () => {
+    const half = draftCircleSkirt(m)
+    const full = draftCircleSkirt(m, { full: true })
+    const skirt = (p: typeof half) => p.filter((q) => q.name !== 'Waistband')
+    expect(waistSeamMm(skirt(full))).toBeCloseTo(m.waist + 10, 0)
+    expect(waistSeamMm(skirt(half))).toBeCloseTo(m.waist + 10, 0)
+    expect(patternEdgeTotalMm(skirt(full), 'Hem')!).toBeGreaterThan(patternEdgeTotalMm(skirt(half), 'Hem')! * 1.5)
+  })
+
+  it('six-gore skirt: six gores make the waist, no darts', () => {
+    const [gore, band] = draftGoredSkirt(m)
+    expect(gore.cutCount).toBe(6)
+    expect(gore.darts ?? []).toHaveLength(0)
+    expect(getBounds(band).maxX - getBounds(band).minX).toBeCloseTo(m.waist + 10 + 30, -1)
+  })
+
+  it('T-shirt: the neckband is shorter than the neckline, knit sleeves have no cap ease', () => {
+    const pieces = draftTee(m)
+    const band = pieces.find((p) => p.name === 'Neckband')!
+    const neck = pieces.filter((p) => /front|back/.test(p.name)).reduce((s, p) => s + 2 * pieceEdge(p, 'Neckline'), 0)
+    expect(getBounds(band).maxX).toBeLessThan(neck)
+    const fit = sleeveCapFit(pieces)!
+    expect(Math.abs(fit.easeMm)).toBeLessThan(5)
+  })
+
+  it('trousers: side seams and inside legs match, the back covers the seat', () => {
+    for (const style of ['fitted', 'pull-on'] as const) {
+      const [front, back] = draftTrousers(m, { style })
+      for (const s of seamMatches([front, back])) expect(Math.abs(s.diffMm), `${style} ${s.seam}`).toBeLessThan(1)
+      // The back crotch extension is longer and the centre back rises above the front.
+      expect(getBounds(back).maxX - getBounds(back).minX).toBeGreaterThan(getBounds(front).maxX - getBounds(front).minX)
+      expect(getBounds(back).minY).toBeLessThan(getBounds(front).minY)
+    }
+  })
+
+  it('trousers: the legs reach the ankle, shorts stop above the knee', () => {
+    const [front] = draftTrousers(m)
+    expect(getBounds(front).maxY).toBeCloseTo(m.outseam, 0)
+    const [sf] = draftTrousers(m, { style: 'pull-on', shortsInseamMm: 130 })
+    expect(getBounds(sf).maxY).toBeLessThan(m.crotchDepth + 200)
+  })
 })
+
+function pieceEdge(p: ReturnType<typeof draftTee>[number], name: string): number {
+  let len = 0
+  p.points.forEach((pt, i) => {
+    if (p.edgeLabels && p.edgeLabels[pt.id] === name) len += segmentLength(p.points, i)
+  })
+  return len
+}

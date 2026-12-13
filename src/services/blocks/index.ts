@@ -7,7 +7,9 @@ import type { BodyMeasurementKey, BodyMeasurements } from './bodyMeasurements'
 import { draftSkirt } from './skirtBlock'
 import { draftBodice } from './bodiceBlock'
 import { draftSleeve } from './sleeveBlock'
-import { draftCircleSkirt, draftGatheredSkirt, draftShellTop } from './moreBlocks'
+import { draftCircleSkirt, draftElasticSkirt, draftGatheredSkirt, draftGoredSkirt, draftShellTop } from './moreBlocks'
+import { draftKimonoTop, draftTee } from './topBlocks'
+import { draftTrousers } from './trouserBlock'
 import { arrangeInRow, boundsOf, translatePiece } from './draftKit'
 import { sewnEdgeLength } from '../fit/seamFit'
 
@@ -15,7 +17,9 @@ export * from './bodyMeasurements'
 export { draftSkirt } from './skirtBlock'
 export { draftBodice } from './bodiceBlock'
 export { draftSleeve } from './sleeveBlock'
-export { draftCircleSkirt, draftGatheredSkirt, draftShellTop } from './moreBlocks'
+export { draftCircleSkirt, draftElasticSkirt, draftGatheredSkirt, draftGoredSkirt, draftShellTop } from './moreBlocks'
+export { draftKimonoTop, draftTee } from './topBlocks'
+export { draftTrousers } from './trouserBlock'
 export * from './sizes'
 
 export type BlockId =
@@ -23,12 +27,25 @@ export type BlockId =
   | 'skirt-aline'
   | 'skirt-gathered'
   | 'skirt-circle'
+  | 'skirt-circle-full'
+  | 'skirt-elastic'
+  | 'skirt-gored'
+  | 'tee'
+  | 'tee-long'
+  | 'tank'
+  | 'kimono-top'
   | 'top'
   | 'top-sleeve'
   | 'bodice'
   | 'bodice-sleeve'
   | 'dress'
   | 'dress-gathered'
+  | 'dress-shift'
+  | 'dress-tee'
+  | 'dress-swing'
+  | 'trousers'
+  | 'trousers-pull-on'
+  | 'shorts'
 
 export interface BlockOptions {
   seamMm: number
@@ -37,9 +54,9 @@ export interface BlockOptions {
   skirtLengthMm?: number
 }
 
-export type BlockCategory = 'Skirts' | 'Tops & bodices' | 'Dresses'
+export type BlockCategory = 'Skirts' | 'Tops & bodices' | 'Dresses' | 'Trousers'
 
-export const BLOCK_CATEGORIES: BlockCategory[] = ['Skirts', 'Tops & bodices', 'Dresses']
+export const BLOCK_CATEGORIES: BlockCategory[] = ['Skirts', 'Tops & bodices', 'Dresses', 'Trousers']
 
 export interface BlockDefinition {
   id: BlockId
@@ -55,6 +72,8 @@ export interface BlockDefinition {
 const SKIRT_KEYS: BodyMeasurementKey[] = ['waist', 'hip', 'waistToHip', 'skirtLength']
 const BODICE_KEYS: BodyMeasurementKey[] = ['bust', 'highBust', 'waist', 'neck', 'napeToWaist', 'shoulder']
 const SLEEVE_KEYS: BodyMeasurementKey[] = ['upperArm', 'wrist', 'armLength']
+const TEE_KEYS: BodyMeasurementKey[] = ['bust', 'hip', 'neck', 'shoulder', 'napeToWaist', 'waistToHip']
+const TROUSER_KEYS: BodyMeasurementKey[] = ['waist', 'hip', 'waistToHip', 'crotchDepth', 'outseam']
 
 function withLength(m: BodyMeasurements, o: BlockOptions): BodyMeasurements {
   return o.skirtLengthMm && o.skirtLengthMm > 0 ? { ...m, skirtLength: o.skirtLengthMm } : m
@@ -86,7 +105,11 @@ export const BLOCKS: BlockDefinition[] = [
     uses: SKIRT_KEYS,
     draft: (m, o) => {
       const mm = withLength(m, o)
-      return draftSkirt(mm, { seamMm: o.seamMm, hemMm: Math.min(o.hemMm, 25), flareMm: Math.max(50, mm.skirtLength * 0.12) })
+      return draftSkirt(mm, {
+        seamMm: o.seamMm,
+        hemMm: Math.min(o.hemMm, 25),
+        flareMm: Math.max(50, mm.skirtLength * 0.12),
+      })
     },
   },
   {
@@ -96,7 +119,13 @@ export const BLOCKS: BlockDefinition[] = [
     description: 'Two rectangles gathered into a waistband, with a back zip. Easy to fit and to sew.',
     pieces: ['Front (on fold)', 'Back ×2', 'Waistband'],
     uses: ['waist', 'hip', 'skirtLength'],
-    draft: (m, o) => arrangeWithBand(draftGatheredSkirt(withLength(m, o), { seamMm: o.seamMm, hemMm: o.hemMm })),
+    draft: (m, o) =>
+      arrangeWithBand(
+        draftGatheredSkirt(withLength(m, o), {
+          seamMm: o.seamMm,
+          hemMm: o.hemMm,
+        })
+      ),
   },
   {
     id: 'skirt-circle',
@@ -108,6 +137,110 @@ export const BLOCKS: BlockDefinition[] = [
     draft: (m, o) => arrangeWithBand(draftCircleSkirt(withLength(m, o), { seamMm: o.seamMm, hemMm: o.hemMm })),
   },
   {
+    id: 'skirt-circle-full',
+    category: 'Skirts',
+    name: 'Full circle skirt',
+    description: 'A whole circle that twirls and drapes in soft folds all round. Cut in eight panels so it fits on 150 cm fabric.',
+    pieces: ['Front (on fold)', 'Side panel ×4', 'Back ×2', 'Waistband'],
+    uses: ['waist', 'skirtLength'],
+    draft: (m, o) =>
+      arrangeWithBand(
+        draftCircleSkirt(withLength(m, o), {
+          seamMm: o.seamMm,
+          hemMm: o.hemMm,
+          full: true,
+        })
+      ),
+  },
+  {
+    id: 'skirt-elastic',
+    category: 'Skirts',
+    name: 'Pull-on skirt',
+    description: 'An elastic waist and no zip: the easiest skirt there is. Two rectangles on the fold.',
+    pieces: ['Front (on fold)', 'Back (on fold)'],
+    uses: ['waist', 'hip', 'skirtLength'],
+    draft: (m, o) =>
+      arrangeInRow(
+        draftElasticSkirt(withLength(m, o), {
+          seamMm: o.seamMm,
+          hemMm: o.hemMm,
+        })
+      ),
+  },
+  {
+    id: 'skirt-gored',
+    category: 'Skirts',
+    name: 'Six-gore skirt',
+    description: 'Six panels shaped by their seams, smooth over the hip and flaring to the hem. No darts.',
+    pieces: ['Gore ×6', 'Waistband'],
+    uses: ['waist', 'hip', 'waistToHip', 'skirtLength'],
+    draft: (m, o) => {
+      const [gore, band] = draftGoredSkirt(withLength(m, o), {
+        seamMm: o.seamMm,
+        hemMm: o.hemMm,
+      })
+      return stackRows(arrangeInRow([gore]), arrangeInRow([band]))
+    },
+  },
+  {
+    id: 'tee',
+    category: 'Tops & bodices',
+    name: 'T-shirt',
+    description: 'A knit T-shirt with short sleeves and a rib neckband. No darts, no opening.',
+    pieces: ['Front (on fold)', 'Back (on fold)', 'Sleeve ×2', 'Neckband'],
+    uses: [...TEE_KEYS, 'upperArm', 'armLength'],
+    draft: (m, o) =>
+      arrangeTee(
+        draftTee(m, {
+          seamMm: Math.min(o.seamMm, 10),
+          hemMm: Math.min(o.hemMm, 25),
+        })
+      ),
+  },
+  {
+    id: 'tee-long',
+    category: 'Tops & bodices',
+    name: 'Long-sleeve T-shirt',
+    description: 'The T-shirt with long sleeves, narrowing to the wrist.',
+    pieces: ['Front (on fold)', 'Back (on fold)', 'Sleeve ×2', 'Neckband'],
+    uses: [...TEE_KEYS, ...SLEEVE_KEYS],
+    draft: (m, o) =>
+      arrangeTee(
+        draftTee(m, {
+          seamMm: Math.min(o.seamMm, 10),
+          hemMm: Math.min(o.hemMm, 25),
+          sleeve: 'long',
+        })
+      ),
+  },
+  {
+    id: 'tank',
+    category: 'Tops & bodices',
+    name: 'Tank top',
+    description: 'A knit tank with narrow straps and a scooped neck. Finish the edges with binding.',
+    pieces: ['Front (on fold)', 'Back (on fold)'],
+    uses: TEE_KEYS,
+    draft: (m, o) =>
+      arrangeInRow(
+        draftTee(m, {
+          seamMm: Math.min(o.seamMm, 10),
+          hemMm: Math.min(o.hemMm, 25),
+          sleeve: 'none',
+          tank: true,
+          name: 'Tank',
+        })
+      ),
+  },
+  {
+    id: 'kimono-top',
+    category: 'Tops & bodices',
+    name: 'Kimono top',
+    description: 'A boxy woven top with the sleeves cut in one with the body. Two pieces, quick to sew.',
+    pieces: ['Front (on fold)', 'Back (on fold)'],
+    uses: ['bust', 'hip', 'neck', 'shoulder', 'napeToWaist', 'waistToHip', 'upperArm'],
+    draft: (m, o) => arrangeInRow(draftKimonoTop(m, { seamMm: o.seamMm, hemMm: Math.min(o.hemMm, 25) })),
+  },
+  {
     id: 'top',
     category: 'Tops & bodices',
     name: 'Shell top',
@@ -115,7 +248,10 @@ export const BLOCKS: BlockDefinition[] = [
     pieces: ['Front (on fold)', 'Back ×2'],
     uses: [...BODICE_KEYS, 'hip', 'waistToHip'],
     draft: (m, o) => {
-      const t = draftShellTop(m, { seamMm: o.seamMm, hemMm: Math.min(o.hemMm, 25) })
+      const t = draftShellTop(m, {
+        seamMm: o.seamMm,
+        hemMm: Math.min(o.hemMm, 25),
+      })
       return arrangeInRow([t.back, t.front])
     },
   },
@@ -127,7 +263,10 @@ export const BLOCKS: BlockDefinition[] = [
     pieces: ['Front (on fold)', 'Back ×2', 'Sleeve ×2'],
     uses: [...BODICE_KEYS, 'hip', 'waistToHip', ...SLEEVE_KEYS],
     draft: (m, o) => {
-      const t = draftShellTop(m, { seamMm: o.seamMm, hemMm: Math.min(o.hemMm, 25) })
+      const t = draftShellTop(m, {
+        seamMm: o.seamMm,
+        hemMm: Math.min(o.hemMm, 25),
+      })
       const s = draftSleeve(m, t.armholeMm, { seamMm: o.seamMm })
       return arrangeInRow([t.back, t.front, s.piece])
     },
@@ -153,7 +292,9 @@ export const BLOCKS: BlockDefinition[] = [
     uses: [...BODICE_KEYS, ...SLEEVE_KEYS],
     draft: (m, o) => {
       const b = draftBodice(m, { seamMm: o.seamMm })
-      const s = draftSleeve(m, b.frontArmholeMm + b.backArmholeMm, { seamMm: o.seamMm })
+      const s = draftSleeve(m, b.frontArmholeMm + b.backArmholeMm, {
+        seamMm: o.seamMm,
+      })
       return arrangeInRow([b.back, b.front, s.piece])
     },
   },
@@ -166,7 +307,9 @@ export const BLOCKS: BlockDefinition[] = [
     uses: [...BODICE_KEYS, ...SLEEVE_KEYS, 'hip', 'waistToHip', 'skirtLength'],
     draft: (m, o) => {
       const b = draftBodice(m, { seamMm: o.seamMm })
-      const s = draftSleeve(m, b.frontArmholeMm + b.backArmholeMm, { seamMm: o.seamMm })
+      const s = draftSleeve(m, b.frontArmholeMm + b.backArmholeMm, {
+        seamMm: o.seamMm,
+      })
       // The skirt's waist must sew to the bodice's: find the skirt waist ease that makes the
       // sewn lengths (darts closed) equal. Two corrections get it within a fraction of a mm.
       const waistOf = (pieces: PatternPiece[], side: 'a' | 'b') =>
@@ -175,7 +318,12 @@ export const BLOCKS: BlockDefinition[] = [
           return sum
         }, 0)
       const bodiceWaist = waistOf([b.front, b.back], 'a')
-      const skirtOpts = { seamMm: o.seamMm, hemMm: o.hemMm, includeWaistband: false, flareMm: 30 }
+      const skirtOpts = {
+        seamMm: o.seamMm,
+        hemMm: o.hemMm,
+        includeWaistband: false,
+        flareMm: 30,
+      }
       let waistEaseMm = 10
       let skirt = draftSkirt(withLength(m, o), { ...skirtOpts, waistEaseMm })
       for (let k = 0; k < 3; k++) {
@@ -196,19 +344,132 @@ export const BLOCKS: BlockDefinition[] = [
     uses: [...BODICE_KEYS, ...SLEEVE_KEYS, 'hip', 'skirtLength'],
     draft: (m, o) => {
       const b = draftBodice(m, { seamMm: o.seamMm })
-      const s = draftSleeve(m, b.frontArmholeMm + b.backArmholeMm, { seamMm: o.seamMm })
-      const skirt = draftGatheredSkirt(withLength(m, o), { seamMm: o.seamMm, hemMm: o.hemMm, includeWaistband: false })
+      const s = draftSleeve(m, b.frontArmholeMm + b.backArmholeMm, {
+        seamMm: o.seamMm,
+      })
+      const skirt = draftGatheredSkirt(withLength(m, o), {
+        seamMm: o.seamMm,
+        hemMm: o.hemMm,
+        includeWaistband: false,
+      })
       return stackRows(arrangeInRow([b.back, b.front, s.piece]), arrangeInRow(skirt))
     },
   },
+  {
+    id: 'dress-shift',
+    category: 'Dresses',
+    name: 'Shift dress',
+    description: 'A sleeveless dress that skims the body from the bust, with a bust dart and a back zip.',
+    pieces: ['Front (on fold)', 'Back ×2'],
+    uses: [...BODICE_KEYS, 'hip', 'waistToHip', 'skirtLength'],
+    draft: (m, o) => {
+      const mm = withLength(m, o)
+      const t = draftShellTop(mm, {
+        seamMm: o.seamMm,
+        hemMm: o.hemMm,
+        belowWaistMm: mm.skirtLength,
+        hemFlareMm: 40,
+        name: 'Dress',
+      })
+      return arrangeInRow([t.back, t.front])
+    },
+  },
+  {
+    id: 'dress-tee',
+    category: 'Dresses',
+    name: 'T-shirt dress',
+    description: 'The knit T-shirt lengthened into an easy dress, flaring a little to the hem.',
+    pieces: ['Front (on fold)', 'Back (on fold)', 'Sleeve ×2', 'Neckband'],
+    uses: [...TEE_KEYS, 'upperArm', 'armLength', 'skirtLength'],
+    draft: (m, o) => {
+      const mm = withLength(m, o)
+      return arrangeTee(
+        draftTee(mm, {
+          seamMm: Math.min(o.seamMm, 10),
+          hemMm: Math.min(o.hemMm, 25),
+          belowWaistMm: mm.skirtLength,
+          hemFlareMm: 60,
+          name: 'Dress',
+        })
+      )
+    },
+  },
+  {
+    id: 'dress-swing',
+    category: 'Dresses',
+    name: 'Circle-skirt dress',
+    description: 'The fitted bodice and sleeve over a half-circle skirt cut to fit the bodice waist exactly.',
+    pieces: ['Bodice front & back', 'Sleeve ×2', 'Skirt front & back'],
+    uses: [...BODICE_KEYS, ...SLEEVE_KEYS, 'skirtLength'],
+    draft: (m, o) => {
+      const b = draftBodice(m, { seamMm: o.seamMm })
+      const s = draftSleeve(m, b.frontArmholeMm + b.backArmholeMm, {
+        seamMm: o.seamMm,
+      })
+      const bodiceWaist = [b.front, b.back].reduce((sum, p) => {
+        for (const e of p.namedEdges ?? []) if (e.kind === 'seam' && e.seam === 'Waist seam') sum += sewnEdgeLength(p, e) ?? 0
+        return sum
+      }, 0)
+      const skirt = draftCircleSkirt(withLength(m, o), {
+        seamMm: o.seamMm,
+        hemMm: o.hemMm,
+        includeWaistband: false,
+        waistSeamMm: bodiceWaist * 2,
+      })
+      return stackRows(arrangeInRow([b.back, b.front, s.piece]), arrangeInRow(skirt))
+    },
+  },
+  {
+    id: 'trousers',
+    category: 'Trousers',
+    name: 'Trousers',
+    description: 'Straight-leg trousers with waist darts, a waistband and a zip in the left side seam.',
+    pieces: ['Front ×2', 'Back ×2', 'Waistband'],
+    uses: TROUSER_KEYS,
+    draft: (m, o) => arrangeWithBand(draftTrousers(m, { seamMm: o.seamMm, hemMm: o.hemMm })),
+  },
+  {
+    id: 'trousers-pull-on',
+    category: 'Trousers',
+    name: 'Pull-on trousers',
+    description: 'Relaxed straight-leg trousers with an elastic waist: no zip, no waistband.',
+    pieces: ['Front ×2', 'Back ×2'],
+    uses: TROUSER_KEYS,
+    draft: (m, o) => arrangeInRow(draftTrousers(m, { seamMm: o.seamMm, hemMm: o.hemMm, style: 'pull-on' })),
+  },
+  {
+    id: 'shorts',
+    category: 'Trousers',
+    name: 'Shorts',
+    description: 'Pull-on shorts with an elastic waist, ending at mid-thigh.',
+    pieces: ['Front ×2', 'Back ×2'],
+    uses: ['waist', 'hip', 'waistToHip', 'crotchDepth'],
+    draft: (m, o) =>
+      arrangeInRow(
+        draftTrousers(m, {
+          seamMm: o.seamMm,
+          hemMm: Math.min(o.hemMm, 30),
+          style: 'pull-on',
+          shortsInseamMm: 130,
+        })
+      ),
+  },
 ]
 
-/** Skirt panels side by side, the waistband (third piece) underneath them. */
+/** Front, back and sleeve side by side; the neckband (long and thin) underneath. */
+function arrangeTee(pieces: PatternPiece[]): PatternPiece[] {
+  const band = pieces.find((p) => p.name === 'Neckband')
+  const row = arrangeInRow(pieces.filter((p) => p !== band))
+  return band ? stackRows(row, [translatePiece(band, -boundsOf(band).minX, -boundsOf(band).minY)]) : row
+}
+
+/** Panels side by side, the waistband (long and thin) underneath them. */
 function arrangeWithBand(pieces: PatternPiece[]): PatternPiece[] {
-  const row = arrangeInRow(pieces.slice(0, 2))
-  if (pieces.length < 3) return row
-  const band = translatePiece(pieces[2], -boundsOf(pieces[2]).minX, 0)
-  return stackRows(row, [band])
+  const band = pieces.find((p) => p.name === 'Waistband')
+  const row = arrangeInRow(pieces.filter((p) => p !== band))
+  if (!band) return row
+  const b = boundsOf(band)
+  return stackRows(row, [translatePiece(band, -b.minX, -b.minY)])
 }
 
 export function getBlock(id: BlockId): BlockDefinition {
