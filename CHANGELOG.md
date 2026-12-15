@@ -96,6 +96,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The window's close button works**: clicking it did nothing, because the app was not
+  allowed to close its own window. It now closes, or asks first if a pattern has unsaved changes
+  ([#7](https://github.com/DRYTRIX/PatternSoft/issues/7)).
+- **Linux AppImage opens with a blank window on newer systems** (Arch, CachyOS and others, with
+  `EGL_BAD_PARAMETER` in the terminal): the AppImage no longer bundles its own Wayland libraries
+  and uses the system's ([#6](https://github.com/DRYTRIX/PatternSoft/issues/6)).
 - "Draft from your measurements" opened from a home-page card now scrolls the garment list to
   that garment.
 - "Opening…" could not find the centre back seam on a shell top's back: its centre line was

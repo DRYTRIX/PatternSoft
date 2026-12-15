@@ -175,6 +175,19 @@ jobs:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }}
 
+      - name: Let the AppImage use the system's Wayland libraries
+        # The bundled ones leave the window blank on newer systems (issue #6). The fixed AppImage
+        # replaces the one tauri-action attached.
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          img=$(ls src-tauri/target/release/bundle/appimage/*.AppImage)
+          scripts/fix-appimage.sh "$img"
+          if [ "$IS_TAG" = true ]; then
+            gh release upload "$GITHUB_REF_NAME" "$img" --clobber
+          fi
+
       - name: Attach the portable Windows exe
         if: runner.os == 'Windows' && env.IS_TAG == 'true'
         shell: bash

@@ -108,6 +108,13 @@ jobs:
         with:
           args: ${{ matrix.args }}
 
+      - name: Let the AppImage use the system's Wayland libraries
+        # The bundled ones leave the window blank on newer systems (issue #6).
+        if: runner.os == 'Linux'
+        run: |
+          img=$(ls src-tauri/target/release/bundle/appimage/*.AppImage)
+          scripts/fix-appimage.sh "$img"
+
       - name: Upload bundles
         uses: actions/upload-artifact@v7
         with:
