@@ -183,7 +183,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           img=$(ls src-tauri/target/release/bundle/appimage/*.AppImage)
-          scripts/fix-appimage.sh "$img"
+          bash scripts/fix-appimage.sh "$img"
           if [ "$IS_TAG" = true ]; then
             gh release upload "$GITHUB_REF_NAME" "$img" --clobber
           fi
