@@ -308,7 +308,7 @@ function torsoPoints(b: BodyModel, y: number, n = 120): XY[] {
 }
 
 /** A leg's section at height y (centre and radius), from its cones. */
-function legAt(b: BodyModel, side: 0 | 1, y: number): { c: XY; r: number } | null {
+function legAtSharp(b: BodyModel, side: 0 | 1, y: number): { c: XY; r: number } | null {
   const top = b.legs[side][0]
   if (y > top.a.y && y < top.a.y + top.ra) {
     // The rounded top of the thigh.
@@ -328,18 +328,50 @@ function legAt(b: BodyModel, side: 0 | 1, y: number): { c: XY; r: number } | nul
   return null
 }
 
+/**
+ * The leg's outline at a height, eased through the joins of its parts (knee, calf): straight
+ * parts meeting at an angle show as a line across close-fitting cloth.
+ */
+function legAt(b: BodyModel, side: 0 | 1, y: number): { c: XY; r: number } | null {
+  const mid = legAtSharp(b, side, y)
+  if (!mid) return null
+  // (Not at the rounded top of the thigh: that is already round.)
+  if (y > b.legs[side][0].a.y - 30) return mid
+  let w = 0
+  let r = 0
+  let cx = 0
+  let cz = 0
+  for (let d = -60; d <= 60; d += 10) {
+    const l = d === 0 ? mid : legAtSharp(b, side, y + d)
+    if (!l) continue
+    const k = Math.exp(-((d / 28) ** 2))
+    w += k
+    r += k * l.r
+    cx += k * l.c.x
+    cz += k * l.c.y
+  }
+  return { c: { x: cx / w, y: cz / w }, r: r / w }
+}
+
 /** Centre, direction and radius of an arm at distance t along it from the shoulder joint. */
 function armAt(arm: Arm, t: number): { c: V3; d: V3; r: number } {
   const blend = smooth(arm.upper - 60, arm.upper + 60, t)
   const d = unit(add(mul(arm.d1, 1 - blend), mul(arm.d2, blend)))
-  const c = t <= arm.upper ? add(arm.joint, mul(arm.d1, t)) : add(arm.elbow, mul(arm.d2, t - arm.upper))
-  let r: number
-  if (t <= 0) r = arm.rTop
-  else if (t <= arm.upper) r = lerp(arm.rTop, arm.rElbow, t / arm.upper)
-  else {
-    const u = (t - arm.upper) / arm.fore
-    r = u < 0.3 ? lerp(arm.rElbow, arm.rFore, u / 0.3) : lerp(arm.rFore, arm.rWrist, clamp((u - 0.3) / 0.7, 0, 1))
-  }
+  // Round the bend at the elbow (a curve, not a corner: a corner shows as a line across a sleeve).
+  const bend = 70
+  let c: V3
+  if (Math.abs(t - arm.upper) < bend) {
+    const s = (t - arm.upper + bend) / (2 * bend)
+    const p0 = add(arm.joint, mul(arm.d1, arm.upper - bend))
+    const p2 = add(arm.elbow, mul(arm.d2, bend))
+    c = add(add(mul(p0, (1 - s) ** 2), mul(arm.elbow, 2 * s * (1 - s))), mul(p2, s * s))
+  } else c = t <= arm.upper ? add(arm.joint, mul(arm.d1, t)) : add(arm.elbow, mul(arm.d2, t - arm.upper))
+  // Radius: tapering to the elbow, a little fuller below it, then to the wrist, eased through
+  // each change so the outline has no corners.
+  const fore = (t - arm.upper) / arm.fore
+  const rUp = lerp(arm.rTop, arm.rElbow, clamp(t / arm.upper, 0, 1))
+  const rLow = lerp(arm.rElbow, arm.rFore, smooth(0, 0.3, fore)) + (arm.rWrist - arm.rFore) * smooth(0.3, 1, fore)
+  const r = t <= 0 ? arm.rTop : lerp(rUp, rLow, smooth(arm.upper - 40, arm.upper + 40, t))
   return { c, d, r }
 }
 
@@ -382,9 +414,10 @@ export function buildBodyModel(m: BodyMeasurements, opts: { armSpreadDeg?: numbe
   const under = stations[stations.length - 1]
   stations.push(
     fixed({ y: shoulderY - 35, a: shoulderX - 20, bf: under.bf * 0.86, bb: under.bb * 0.9, n: 2.8 }),
-    fixed({ y: shoulderY, a: shoulderX - 26, bf: under.bf * 0.62, bb: under.bb * 0.7, n: 2.6 }),
+    fixed({ y: shoulderY, a: shoulderX - 26, bf: under.bf * 0.73, bb: under.bb * 0.78, n: 2.6 }),
     fixed({ y: napeY - 22, a: neckR + 34, bf: neckR + 12, bb: neckR + 16, n: 2.2 }),
-    fixed({ y: napeY + 5, a: neckR, bf: neckR * 0.95, bb: neckR * 0.95, n: 2 })
+    // (Inside the neck at the top: its edge would show as a ridge round the base of the neck.)
+    fixed({ y: napeY + 5, a: neckR * 0.8, bf: neckR * 0.72, bb: neckR * 0.8, n: 2 })
   )
   // Superellipse sections are a little longer round than the ellipse they were sized from: scale
   // each station to its tape measurement.
@@ -553,7 +586,8 @@ export function bodySdf(b: BodyModel, x: number, y: number, z: number): number {
     const s = stationAt(b, y)
     const R = torsoR(b, Math.atan2(z, x), y, s)
     d = (Math.hypot(x, z) - R) * 0.85
-    d = Math.max(d, st[0].y - y, y - st[st.length - 1].y)
+    // (The top rounded off, not cut flat: its edge would show through the neck as a ridge.)
+    d = -smin(-Math.max(d, st[0].y - y), st[st.length - 1].y - y, 28)
   }
   // Legs and feet.
   if (y < b.crotchY + 200) {
@@ -575,8 +609,9 @@ export function bodySdf(b: BodyModel, x: number, y: number, z: number): number {
     da = smin(da, sdEllipsoid(x, y, z, add(a.wrist, mul(a.d2, 82)), v3(22, 84, 44)), 18)
     d = smin(d, da, 12)
   }
-  // Neck and head.
-  if (y > b.napeY - 80) {
+  // Neck and head. (Checked from well below the neck's reach: a cut-off where the blend
+  // still acts leaves a ridge round the base of the neck.)
+  if (y > b.napeY - 170) {
     let dh = sdRoundCone(x, y, z, b.neck)
     dh = smin(dh, sdEllipsoid(x, y, z, b.head[0].c, b.head[0].r), 30)
     dh = smin(dh, sdEllipsoid(x, y, z, b.head[1].c, b.head[1].r), 34)
@@ -1002,14 +1037,21 @@ function ringFromPolar(r: ArrayLike<number>, y: number, cx = 0, cz = 0, ao?: Arr
 }
 
 /** Knit ribbing: fine lengthwise ridges on a band. */
-function ribRings(rs: Ring[], amp: number) {
+function ribRings(rs: Ring[], amp: number, taper = false) {
+  // The same number of ribs on every ring (from their average length): ribs run straight across
+  // the band, not twisting from ring to ring.
+  let per = 0
   for (const r of rs) {
     const n = r.pts.length
-    let per = 0
     for (let i = 0; i < n; i++) per += len(sub(r.pts[(i + 1) % n], r.pts[i]))
-    const ribs = Math.round(per / 5.5)
-    r.pts = r.pts.map((p, i) => add(p, mul(unit(sub(p, r.c)), amp * Math.sin((TAU * i * ribs) / n))))
   }
+  const ribs = Math.round(per / rs.length / 5.5)
+  rs.forEach((r, k) => {
+    const n = r.pts.length
+    // (Tapered: the edges of a folded band are smooth, the ribs show across its face.)
+    const a = taper ? amp * Math.sin((Math.PI * k) / Math.max(1, rs.length - 1)) : amp
+    r.pts = r.pts.map((p, i) => add(p, mul(unit(sub(p, r.c)), a * Math.sin((TAU * i * ribs) / n))))
+  })
 }
 
 /** The body's outline at a height, round the centre line (torso, legs, and the shoulders). */
@@ -1378,16 +1420,21 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
   }
 
   // Pieces that end higher than the others (a front cut longer for the bust, a curved hem):
-  // carry their last width down to the lowest hem, or the round halves there.
+  // carry their last width down to the lowest hem of the same kind of piece, or the round
+  // halves there. (A bodice ends at the waist seam: the skirt carries on below it.)
   const tails = new Map<PatternPiece, { y: number; w: number }>()
   for (const [p, list] of tailSamples) {
     const low = [...list].sort((a, b) => a.y - b.y).slice(0, 3)
     if (low.length) tails.set(p, { y: low[0].y, w: Math.max(...low.map((q) => q.w)) })
   }
-  if (!trousers.length && tails.size > 1) {
-    const lowest = Math.min(...[...tails.values()].map((t) => t.y))
-    for (const t of tails.values())
-      for (let y = t.y - 10; y > lowest - 5; y -= 10) torso.add(y, t.w * (1 - smooth(0, 120, t.y - y) * 0.15))
+  if (!trousers.length) {
+    for (const role of new Set(roles.values())) {
+      const group = [...tails].filter(([p]) => roles.get(p) === role).map(([, t]) => t)
+      if (group.length < 2) continue
+      const lowest = Math.min(...group.map((t) => t.y))
+      for (const t of group)
+        for (let y = t.y - 10; y > lowest - 5; y -= 10) torso.add(y, t.w * (1 - smooth(0, 120, t.y - y) * 0.15))
+    }
   }
   if (!trousers.length) torso.fixTail(3)
   torso.smooth(3)
@@ -1512,6 +1559,8 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
   const torsoStyle: FoldStyle = { n: foldCount(maxT, 7, 22), seed: 1.3 }
   const rings: Ring[] = []
   const radii: Float64Array[] = []
+  // (Before seams are pressed in: what collars and hoods lie on. They bridge a seam's groove.)
+  const plainRadii: Float64Array[] = []
   let prev: Float64Array | null = null
   const draped: Draped[] = []
   const hulls: Float64Array[] = []
@@ -1600,6 +1649,7 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
   }
   draped.forEach((res, k) => {
     const y = ys[k]
+    plainRadii.push(res.r.slice())
     for (let i = 0; i < M; i++) res.r[i] -= grooveAt(grooves, (TAU * i) / M, y, res.r[i])
     radii.push(res.r)
     const ring = ringFromPolar(res.r, y, 0, 0, res.ao)
@@ -1664,15 +1714,16 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     }
     return null
   }
-  const shellRadius = (t: number, y: number): number => {
+  const shellRadius = (t: number, y: number, plain = false): number => {
     if (y > ys[0] || y < ys[ys.length - 1]) return 0
     const { k, u } = ringIndex(y)
     const i = angleIndex(t, M)
-    return lerp(radii[k][i], radii[k + 1][i], u)
+    const rr = plain ? plainRadii : radii
+    return lerp(rr[k][i], rr[k + 1][i], u)
   }
   /** Keep a point outside the torso shell (collars and hoods lie on it). */
   const onShell = (q: V3, gap: number): V3 => {
-    const minR = shellRadius(Math.atan2(q.z, q.x), q.y) + gap
+    const minR = shellRadius(Math.atan2(q.z, q.x), q.y, true) + gap
     const rq = Math.hypot(q.x, q.z)
     return minR > gap && rq < minR ? v3((q.x * minR) / rq, q.y, (q.z * minR) / rq) : q
   }
@@ -1738,14 +1789,42 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
       // The seat's last ring, cut down the middle: where this leg starts.
       const half: XY[] = []
       for (const p of seat.pts) if (s * p.x >= 0) half.push({ x: p.x, y: p.z })
-      half.push({ x: 0, y: Math.min(...half.map((q) => q.y)) }, { x: 0, y: Math.max(...half.map((q) => q.y)) })
+      // (Closed a little past the centre line: the two legs overlap there, no slit between them.)
+      half.push({ x: -s * 2, y: Math.min(...half.map((q) => q.y)) }, { x: -s * 2, y: Math.max(...half.map((q) => q.y)) })
       const halfHull = convexHull(half)
+      // The seat's own outline on this side (in order round it, closed a little past the centre
+      // line, as above): the leg's first rings are exactly this shape, so nothing shows where
+      // they meet.
+      const outline = (ring: Ring): XY[] => {
+        const n = ring.pts.length
+        const keep = (p: V3) => s * p.x >= -2
+        let first = 0
+        while (first < n && !(keep(ring.pts[first]) && !keep(ring.pts[(first - 1 + n) % n]))) first++
+        const out: XY[] = []
+        for (let k = 0; k < n; k++) {
+          const p = ring.pts[(first + k) % n]
+          if (!keep(p)) break
+          out.push({ x: p.x, y: p.z })
+        }
+        out.push({ x: -s * 2, y: out[out.length - 1].y }, { x: -s * 2, y: out[0].y })
+        return out
+      }
+      const topC = (legAt(B, side, Math.min(legTopY, B.crotchY + 50)) ?? { c: { x: s * 60, y: 0 } }).c
+      const seatR = polarRadii(outline(seat), LM, topC.x, topC.y)
+      // ... and carry on down at the slope the seat was going at (a change of slope shows as a line).
+      const above = rings.reduce((best, r) => (Math.abs(r.c.y - (legTopY + 24)) < Math.abs(best.c.y - (legTopY + 24)) ? r : best), seat)
+      const seatSlope = new Float64Array(LM)
+      if (above !== seat) {
+        const r1 = polarRadii(outline(above), LM, topC.x, topC.y)
+        const dy = above.c.y - legTopY
+        for (let i = 0; i < LM; i++) seatSlope[i] = clamp((r1[i] - seatR[i]) / dy, -0.6, 0.6)
+      }
       const legGrooves: Groove[] = [vertical(side ? 0 : Math.PI, 0.9, 2.2, B.crotchY + 5, legHemY - 5), vertical(side ? Math.PI : 0, 0.9, 2.2, B.crotchY + 5, legHemY - 5)]
       if (hasFly) legGrooves.push(vertical(Math.PI / 2, -0.9, 1.6, B.crotchY - 60, legHemY))
       if (!has(trousers[0], 'Casing')) legGrooves.push(horizontal(legHemY + 25, 0.45, 1.4))
       const legYs: number[] = []
-      // (The first ring tucks just inside the torso's lowest one: no gap shows at the join.)
-      legYs.push(legTopY + 6)
+      // (The first ring lies exactly on the seat's last one, so they share their edge: no gap,
+      // and no overlap to flicker.)
       for (let y = legTopY; y > legHemY + 8; y -= 8) legYs.push(y)
       for (let y = legHemY + 8; y > legHemY; y -= 2) legYs.push(y)
       legYs.push(legHemY)
@@ -1770,11 +1849,22 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
         legHulls.push(hull)
         legCentres.push(l.c)
       }
-      smoothRings(legDraped, legHulls, 1)
+      smoothRings(legDraped, legHulls, 1, 24)
       legDraped.forEach((res, k) => {
         const y = legYs[k]
-        const tuck = 1.5 * smooth(legTopY - 8, legTopY + 4, y)
-        for (let i = 0; i < LM; i++) res.r[i] -= grooveAt(legGrooves, (TAU * i) / LM, y, res.r[i]) + tuck
+        for (let i = 0; i < LM; i++) res.r[i] -= grooveAt(legGrooves, (TAU * i) / LM, y, res.r[i])
+        // Into the seat's exact shape over the top 5 cm.
+        const w = smooth(legTopY - 50, legTopY, y)
+        if (w > 0) {
+          const c = legCentres[k]
+          for (let i = 0; i < LM; i++) {
+            const t = (TAU * i) / LM
+            // (The seat's radius measured from this ring's centre, near enough: the centres
+            // differ by a few mm at most here.)
+            const sr = seatR[i] + seatSlope[i] * (y - legTopY) + (topC.x - c.x) * Math.cos(t) + (topC.y - c.y) * Math.sin(t)
+            res.r[i] = lerp(res.r[i], sr, w)
+          }
+        }
         lr.push(ringFromPolar(res.r, y, legCentres[k].x, legCentres[k].y, res.ao))
       })
       cloth.push({ name: side ? 'Left leg' : 'Right leg', mesh: buildShell(lr, { rimStart: false }), cut: false })
@@ -1812,7 +1902,7 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
       const e2 = unit(sub(ref, mul(d, dot(ref, d))))
       const e1 = cross(e2, d)
       const { hull: h0, T } = radiusAt(t)
-      const hull = new Float64Array(SM).fill(Math.max(h0, t >= 0 ? r + ease : 0))
+      const hull = new Float64Array(SM).fill(Math.max(h0, t >= 0 ? r + ease : r * 0.5))
       const res = drapeRing(hull, prevS, T, smooth(0, 120, t - from), style)
       prevS = res.base
       const pts: V3[] = []
@@ -1950,7 +2040,16 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     const bbT = bbox(flattenPoints(tops[0].points, true, 8))
     const ext = Math.max(80, bbT.w - B.shoulderX * 0.9)
     for (const arm of B.arms) {
-      const rs = sleeveRings(arm, arm.rTop * 0.2, Math.min(ext, arm.upper + arm.fore), () => ({ hull: 0, T: Math.max(hemSpan, TAU * (arm.rTop + 10)) }), {
+      // It grows out of the body: close round the top of the arm at first, widening to the hem.
+      const from = -arm.rTop * 0.5
+      const to = Math.min(ext, arm.upper + arm.fore)
+      const hemT = Math.max(hemSpan, TAU * (arm.rTop + 10))
+      const startT = Math.min(hemT, TAU * (arm.rTop + ease + 8))
+      const rs = sleeveRings(arm, from, to, (t) => ({
+        hull: 0,
+        // (Its open end starts inside the shoulder, narrow, so it never shows.)
+        T: t < 0 ? lerp(TAU * arm.rTop * 0.6, startT, smooth(from, 0, t)) : lerp(startT, hemT, smooth(0, to * 0.8, t)),
+      }), {
         n: 7,
         seed: 2,
       })
@@ -2042,15 +2141,51 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     if (!neck) return null
     const pts: V3[] = []
     const full = to - from >= TAU - 1e-6
+    // Where the preview cuts the neckline (as the shader does): >= 0 is kept.
+    const keep = (x: number, y: number, z: number) => {
+      const ax = Math.abs(x)
+      const depth = lerp(neck.back, neck.front, smooth(-25, 25, z))
+      const sx = Math.pow(Math.max(0, 1 - (ax * ax) / (neck.halfW * neck.halfW)), 0.75)
+      return Math.min(Math.max(neck.baseY - depth * sx - y, ax - neck.halfW), neck.baseY + 1 - y)
+    }
+    const yLow = neck.baseY - Math.max(neck.front, neck.back) - 40
+    const yHigh = Math.min(neck.baseY + 2, ys[0] - 1)
     for (let k = 0; k < n; k++) {
       const phi = from + ((to - from) * k) / (full ? n : n - 1)
-      const front = Math.sin(phi) > 0
-      const x = neck.halfW * Math.cos(phi) * 0.985
-      // (|sin|^1.5, as the preview cuts it: front and back meet level at the shoulder seams.)
-      const y = neck.baseY - (front ? neck.front : neck.back) * Math.pow(Math.abs(Math.sin(phi)), 1.5) + lift
-      const sp = shellPoint(x, y, front) ?? shellPoint(x, y - 8, front)
-      if (!sp) return null
-      pts.push(add(sp.p, mul(sp.n, 1)))
+      const c = Math.cos(phi)
+      const sn = Math.sin(phi)
+      const at = (y: number) => {
+        const r = shellRadius(phi, y)
+        return v3(r * c, y, r * sn)
+      }
+      // Up the shell in this direction to the cut edge. (Round the side of the neck the edge
+      // runs over the top of the shoulder: following the surface keeps the ring in one piece.)
+      let lo = yLow
+      let hi = yLow
+      for (let y = yLow; y <= yHigh; y += 3) {
+        const q = at(y)
+        if (keep(q.x, q.y, q.z) < 0) break
+        lo = y
+        hi = y + 3
+      }
+      for (let it = 0; it < 14; it++) {
+        const mid = (lo + hi) / 2
+        const q = at(mid)
+        if (keep(q.x, q.y, q.z) >= 0) lo = mid
+        else hi = mid
+      }
+      const q = at(Math.min(yHigh, lo + lift))
+      pts.push(add(q, mul(v3(c, 0, sn), 2.5)))
+    }
+    // The cloth's surface is folded and pressed here and there: the edge of a band sewn along it
+    // runs smooth, not from bump to bump. (Ends of an open ring stay put.)
+    for (let pass = 0; pass < 6; pass++) {
+      const src = pts.slice()
+      for (let k = full ? 0 : 1; k < (full ? n : n - 1); k++) {
+        const a = src[(k - 1 + n) % n]
+        const b = src[(k + 1) % n]
+        pts[k] = mul(add(add(a, b), mul(src[k], 2)), 0.25)
+      }
     }
     return { pts, c: v3(0, neck.baseY - 30, 0), ao: new Array(n).fill(1) }
   }
@@ -2058,28 +2193,25 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
   if (neckband && neck) {
     const bb = bbox(flattenPoints(neckband.points, true, 8))
     const h = clamp(bb.h / 2, 12, 40)
-    const r0lift = -h * 0.6
-    const r0 = necklineRing(220, 0, TAU, r0lift)
-    if (r0) {
+    // The band lies along the cloth across the neckline: from a little below the cut edge to a
+    // little above it, each edge of it a ring traced on the surface (so it follows the neckline
+    // round the neck and over the shoulders in one smooth piece), rounded out in the middle.
+    const lower = necklineRing(220, 0, TAU, -h * 0.8)
+    const upper = necklineRing(220, 0, TAU, h * 0.1)
+    if (lower && upper) {
       const rs: Ring[] = []
-      for (let k = 0; k <= 5; k++) {
-        const s = k / 5
-        // A band is cut a little short and stretched on: it draws in against the neck.
-        const nk = B.neck
-        rs.push({
-          pts: r0.pts.map((p) => {
-            const toAxis = v3(-p.x, 0, nk.a.z - p.z)
-            const dist = Math.hypot(toAxis.x, toAxis.z)
-            // Only where the neckline is up at the neck (sides, back); a scoop lies on the chest.
-            const atNeck = 1 - smooth(10, 35, neck.baseY + r0lift - p.y)
-            const pull = lerp(h * 0.3, clamp((dist - (nk.ra + 7)) * 0.6, h * 0.3, h * 0.7), atNeck)
-            return add(p, add(mul(unit(toAxis), pull * s), v3(0, h * s, 0)))
-          }),
-          c: v3(0, r0.c.y + h * s, 0),
-          ao: r0.ao,
+      for (let k = 0; k <= 6; k++) {
+        const s = k / 6
+        // Rounded over: fullest a little above the middle, where the band is folded.
+        const puff = 2.6 * Math.sin(Math.PI * Math.pow(s, 0.8))
+        const pts = lower.pts.map((p, i) => {
+          const q = add(mul(p, 1 - s), mul(upper.pts[i], s))
+          return add(q, mul(unit(v3(q.x, 0, q.z)), puff))
         })
+        // (Shaded a little where it is sewn on, at the bottom.)
+        rs.push({ pts, c: v3(0, lerp(lower.c.y, upper.c.y, s) + h * s, 0), ao: pts.map(() => 1 - 0.16 * (1 - smooth(0, 0.35, s))) })
       }
-      ribRings(rs, 0.45)
+      ribRings(rs, 0.6, true)
       cloth.push({ name: 'Neckband', mesh: buildShell(rs, { thick: 2.5 }), cut: false })
     }
   }

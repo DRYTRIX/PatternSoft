@@ -12,8 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   a dress form made to the size on screen. Skirts flare and fold by their real hem width, gathered
   and elastic waists show fine gathers, wrap skirts count their overlap once, and circle skirts hang
   in deep folds with the hands resting beside them. Trousers and leggings follow the seat, and a
-  front cut longer than the back no longer pulls the hem in. Set-in and kimono sleeves, bands,
-  cuffs, collars, hoods, pockets and buttons are shown too. You can turn it to the front, side or
+  front cut longer than the back no longer pulls the hem in. A dress's skirt hangs from the waist
+  seam at its own width. Set-in sleeves bend smoothly at the elbow, kimono sleeves grow out of the
+  shoulder, neckbands, collars and hoods follow the neckline round in one piece, and bands, cuffs,
+  pockets and buttons are shown too. You can turn it to the front, side or
   back, look close up or at the whole figure, pick a fabric colour, hide the form, and export it
   as OBJ. It replaces the experimental flat-piece preview.
 - **Darts that work like a pattern maker's**:

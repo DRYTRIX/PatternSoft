@@ -98,6 +98,11 @@ describe('garment3d', () => {
     expect(radiusAt('dress-shift', hem + 30)).toBeGreaterThan(radiusAt('dress-shift', body.hipY) * 0.85)
   })
 
+  it("a dress's skirt is as wide as the skirt, not the skirt and the bodice together", () => {
+    // The bodice ends at the waist seam; its width is not carried on down into the skirt.
+    expect(radiusAt('dress', body.hipY - 100)).toBeLessThan(radiusAt('skirt-straight', body.hipY - 100) * 1.15)
+  })
+
   it('a full circle skirt hangs, rather than standing straight out', () => {
     const hem = radiusAt('skirt-circle-full', body.waistY - 450)
     expect(hem).toBeLessThan(radiusAt('skirt-circle-full', body.hipY) + 0.4 * 450 + 60)
