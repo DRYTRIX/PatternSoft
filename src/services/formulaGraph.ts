@@ -12,6 +12,7 @@
  * bare identifier, so this is purely a resolution-order change on top of it.
  */
 import { evaluateExpression, ExprError } from './expr'
+import { t } from '../i18n'
 
 export interface FormulaPointInput {
   id: string
@@ -76,7 +77,7 @@ export function evaluatePointGraph(rows: FormulaPointInput[], baseVars: Record<s
   for (const id of pendingIds) {
     const row = byId.get(id)!
     const reason = lastError.get(id) ?? 'unresolved (missing or circular dependency)'
-    errors.push(`Point "${row.name || id.slice(0, 6)}": ${reason}`)
+    errors.push(t('Point "{0}": {1}', row.name || id.slice(0, 6), reason))
   }
 
   const points: FormulaPointResult[] = []

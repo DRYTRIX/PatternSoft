@@ -14,6 +14,7 @@ import type { CurveHandles, GradingTable, Notch, PathPoint, PatternPiece } from 
 import { closeDartsInFacing } from './facingDarts'
 import { createPieceId, createPointId } from '../types/visual'
 import { applyGradingToPiece, flattenPoints, getEffectiveSeamAllowance, getSegmentLengthMm, pieceHitTest } from './visualEngine'
+import { inSentence, t as tr, tName } from '../i18n'
 
 type XY = { x: number; y: number }
 
@@ -133,9 +134,9 @@ function inDir(prev: PathPoint, p: PathPoint): XY {
 export function buildFacing(piece: PatternPiece, edge: FacingEdge, widthMm: number, name?: string): FacingResult {
   const pts = piece.points
   const n = pts.length
-  if (!piece.closed || n < 3) throw new Error('A facing needs a closed piece.')
-  if (edge.count < 1 || edge.count > n - 1) throw new Error('Choose between one edge and all edges but one.')
-  if (!(widthMm > 0)) throw new Error('The facing needs a width.')
+  if (!piece.closed || n < 3) throw new Error(tr('A facing needs a closed piece.'))
+  if (edge.count < 1 || edge.count > n - 1) throw new Error(tr('Choose between one edge and all edges but one.'))
+  if (!(widthMm > 0)) throw new Error(tr('The facing needs a width.'))
   const warnings: string[] = []
   const k = edge.count
   const at = (t: number) => pts[(edge.start + t + n) % n]
@@ -182,7 +183,7 @@ export function buildFacing(piece: PatternPiece, edge: FacingEdge, widthMm: numb
   const endEnd = walk(after, widthMm)
   inner[k] = endEnd.p
   if (startEnd.short || endEnd.short) {
-    warnings.push('A neighbouring seam is shorter than the facing width, so the facing is narrower at that end.')
+    warnings.push(tr('A neighbouring seam is shorter than the facing width, so the facing is narrower at that end.'))
   }
 
   // Inner handles: the outer edge's handles, scaled to the inner edge's size, so curves keep their shape.
@@ -259,8 +260,9 @@ export function buildFacing(piece: PatternPiece, edge: FacingEdge, widthMm: numb
     perSegment[t] = Math.min(o, sa.defaultMm)
   }
   if (hadHem) {
+    const name = piece.name ? inSentence(tName(piece.name)) : tr('piece')
     warnings.push(
-      `This edge has a hem allowance on the ${piece.name || 'piece'}. With a facing it is sewn with a normal seam: click the edge on the ${piece.name || 'piece'} and set its allowance to match the facing.`,
+      tr('This edge has a hem allowance on the {0}. With a facing it is sewn with a normal seam: click the edge on the {1} and set its allowance to match the facing.', name, name),
     )
   }
   perSegment[k] = orig(nextSeg) // end along the next seam
@@ -325,13 +327,13 @@ export function buildFacing(piece: PatternPiece, edge: FacingEdge, widthMm: numb
     if (r.closed) {
       notes.push(
         r.closed === 1
-          ? 'The dart on this edge is closed in the facing, as it will be sewn in the garment.'
-          : `The ${r.closed} darts on this edge are closed in the facing, as they will be sewn in the garment.`,
+          ? tr('The dart on this edge is closed in the facing, as it will be sewn in the garment.')
+          : tr('The {0} darts on this edge are closed in the facing, as they will be sewn in the garment.', r.closed),
       )
     }
     if (r.skipped) {
       warnings.push(
-        'A dart on this edge is shorter than the facing is wide (or sits on a corner), so it could not be closed: fold it out of the facing by hand before cutting.',
+        tr('A dart on this edge is shorter than the facing is wide (or sits on a corner), so it could not be closed: fold it out of the facing by hand before cutting.'),
       )
     }
     return { piece: r.piece, warnings, notes }

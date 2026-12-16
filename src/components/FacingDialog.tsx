@@ -7,6 +7,7 @@ import type { PatternPiece } from '../types/visual'
 import { buildFacing, edgeLabelOf, edgeRunFromSegments, facingEdgeLengthMm, facingNameFor, type FacingEdge, type FacingResult } from '../services/facing'
 import { getBounds, getSegmentLengthMm, pieceToSvgPathData } from '../services/visualEngine'
 import { formatLengthMm } from '../utils/units'
+import { t, tName } from '../i18n'
 
 export interface FacingDialogProps {
   open: boolean
@@ -67,8 +68,8 @@ export function FacingDialog({ open, piece, initialSegments, onClose, onCreate }
   const fmt = (mm: number) => formatLengthMm(mm, units, units === 'in' ? 2 : 1)
 
   let status: string
-  if (!selected.length) status = 'Click the edges the facing should follow: a neckline, an armhole, a hem. Click again to take one away.'
-  else if (!run) status = selected.length >= n ? 'Leave at least one edge out.' : 'The edges have to join up. Click edges next to each other.'
+  if (!selected.length) status = t('Click the edges the facing should follow: a neckline, an armhole, a hem. Click again to take one away.')
+  else if (!run) status = selected.length >= n ? t('Leave at least one edge out.') : t('The edges have to join up. Click edges next to each other.')
   else status = `${run.count === 1 ? '1 edge' : `${run.count} edges`}, ${fmt(facingEdgeLengthMm(piece, run))} long.`
 
   const create = () => {
@@ -87,11 +88,10 @@ export function FacingDialog({ open, piece, initialSegments, onClose, onCreate }
       header={
         <div className="min-w-0">
           <h3 id="facing-dialog-title" className="text-panel-title">
-            Make a facing · {piece.name || 'Piece'}
+            {t('Make a facing ·')}{' '}{piece.name || t('Piece')}
           </h3>
           <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
-            A facing finishes an edge from the inside. It copies the edge exactly, runs along the seams at its ends,
-            and becomes a new piece.
+            {t('A facing finishes an edge from the inside. It copies the edge exactly, runs along the seams at its ends, and becomes a new piece.')}
           </p>
         </div>
       }
@@ -105,7 +105,7 @@ export function FacingDialog({ open, piece, initialSegments, onClose, onCreate }
             height: 'min(52vh, 400px)',
           }}
         >
-          <svg viewBox={vb} className="w-full h-full" role="group" aria-label={`Edges of ${piece.name || 'the piece'}`}>
+          <svg viewBox={vb} className="w-full h-full" role="group" aria-label={t('Edges of {0}', piece.name || 'the piece')}>
             <path d={pieceToSvgPathData(piece.points, piece.closed)} fill="var(--color-surface)" stroke="none" />
             {facing && (
               <path
@@ -122,7 +122,8 @@ export function FacingDialog({ open, piece, initialSegments, onClose, onCreate }
               const c = piece.points[(i + 1) % n]
               const d = pieceToSvgPathData([a, c], false)
               const on = selected.includes(i)
-              const label = `${edgeLabelOf(piece, i) ?? `Edge ${i + 1}`}, ${fmt(getSegmentLengthMm(piece, i))}`
+              const own = edgeLabelOf(piece, i)
+              const label = `${own ? tName(own) : t('Edge {0}', i + 1)}, ${fmt(getSegmentLengthMm(piece, i))}`
               return (
                 <g key={i}>
                   <path
@@ -165,19 +166,19 @@ export function FacingDialog({ open, piece, initialSegments, onClose, onCreate }
             {status}
           </p>
           <label className="flex items-center justify-between text-small" style={{ gap: 'var(--space-3)' }}>
-            <span style={{ color: 'var(--color-text)' }}>Width</span>
-            <LengthInput valueMm={widthMm} minMm={5} units={units} ariaLabel="Facing width" onCommit={(v) => setWidthMm(Math.max(5, v))} />
+            <span style={{ color: 'var(--color-text)' }}>{t('Width')}</span>
+            <LengthInput valueMm={widthMm} minMm={5} units={units} ariaLabel={t('Facing width')} onCommit={(v) => setWidthMm(Math.max(5, v))} />
           </label>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: -8 }}>
-            Usually 5–7 cm (2–2¾ in) for necklines and armholes, 5–8 cm for hems.
+            {t('Usually 5–7 cm (2–2¾ in) for necklines and armholes, 5–8 cm for hems.')}
           </p>
           <label className="flex flex-col text-small" style={{ gap: 4 }}>
-            <span style={{ color: 'var(--color-text)' }}>Name</span>
+            <span style={{ color: 'var(--color-text)' }}>{t('Name')}</span>
             <input
               className="input-base text-small"
               style={{ padding: '6px 10px' }}
               value={nameTouched ? name : autoName}
-              placeholder={`${piece.name || 'Piece'} facing`}
+              placeholder={t('{0} facing', piece.name || 'Piece')}
               onChange={(e) => {
                 setNameTouched(true)
                 setName(e.target.value)
@@ -187,10 +188,10 @@ export function FacingDialog({ open, piece, initialSegments, onClose, onCreate }
           {facing && (
             <ul className="text-xs flex flex-col" style={{ gap: 4, color: 'var(--color-text-muted)' }}>
               <li>
-                Cut {facing.piece.cutCount ?? 1}
-                {facing.piece.cutOnFold ? ' on the fold' : ''}, like the {piece.name || 'piece'}. Cut the same from interfacing (marked on the piece) for a crisp edge.
+                {t('Cut')}{' '}{facing.piece.cutCount ?? 1}
+                {facing.piece.cutOnFold ? t(' on the fold') : ''}{t(', like the')}{' '}{piece.name || t('piece')}{t('. Cut the same from interfacing (marked on the piece) for a crisp edge.')}
               </li>
-              <li>The inner edge has no seam allowance: overlock or turn it under.</li>
+              <li>{t('The inner edge has no seam allowance: overlock or turn it under.')}</li>
               {facing.notes?.map((w) => <li key={w}>{w}</li>)}
               {facing.warnings.map((w) => (
                 <li key={w} style={{ color: 'var(--color-warning)' }}>
@@ -208,10 +209,10 @@ export function FacingDialog({ open, piece, initialSegments, onClose, onCreate }
       </div>
       <div className="flex justify-end flex-wrap" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-5)' }}>
         <Button variant="secondary" onClick={onClose}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button variant="primary" disabled={!facing} onClick={create}>
-          Add facing
+          {t('Add facing')}
         </Button>
       </div>
     </DialogShell>

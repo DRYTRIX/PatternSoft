@@ -80,7 +80,7 @@ import {
 import { useEditorShell } from '../context/EditorShellContext'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { clonePieceWithNewIds } from '../services/pieceClone'
-import { cutText, interfacingCountOf, isSizeLikeName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
+import { cutText, interfacingCountOf, isSizeLikeName, pieceDisplayName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
 import { SizesDialog } from '../components/SizesDialog'
 import { ChangeMeasurementsDialog } from '../components/ChangeMeasurementsDialog'
 import { FacingDialog } from '../components/FacingDialog'
@@ -161,6 +161,10 @@ import { VersionHistoryPanel } from '../components/VersionHistory'
 import { ToolButton } from '../components/AppShell/ToolButton'
 import type { ReactElement } from 'react'
 import { markUsed } from '../services/census'
+import { currentLanguage, decimal, t as tr, tn, tName } from '../i18n'
+
+/** A grade offset "dx,dy"; where the decimal mark is a comma, "dx; dy". */
+const xy = (dx: number, dy: number) => (currentLanguage() === 'en' ? `${dx.toFixed(1)},${dy.toFixed(1)}` : `${decimal(dx.toFixed(1))}; ${decimal(dy.toFixed(1))}`)
 
 // three.js is only needed once the 3D preview opens, so it loads then.
 const ThreeDPreviewDialog = lazy(() => import('../components/ThreeDPreviewDialog').then((m) => ({ default: m.ThreeDPreviewDialog })))
@@ -285,31 +289,31 @@ const PIECE_PICKING_TOOLS = new Set<VisualTool>(['select', 'addPoint', 'curve', 
 
 /** What to do next, shown above the canvas while a tool is active. */
 const TOOL_INSTRUCTIONS: Partial<Record<VisualTool, string>> = {
-  addPoint: 'Click an edge to add a point there. On an empty piece, click to place the corners one by one.',
-  curve: 'Click an edge to turn it into a curve, then drag the round handles to shape it.',
-  line: 'Drag to draw a straight line.',
-  rectangle: 'Drag from one corner to the opposite corner.',
-  grainline: 'Drag along the piece in the direction of the grain (parallel to the selvedge).',
-  notch: 'Click an edge where this piece should line up with the piece it is sewn to.',
-  dart: 'Click the edge where the dart opens (e.g. the waist). You will be asked for its width and length.',
-  offset: 'Set the seam allowance in the panel on the right. To give one edge its own allowance, click it with Select.',
-  measure: 'Drag a line to measure it. Tracing a photo? Measure a known length on it and enter its real size.',
-  annotate: 'Click where the note should go.',
-  perpendicular: 'Select an edge first, then use this to draw a line at a right angle to it.',
-  bisect: 'Select a corner first, then use this to split its angle in half.',
-  compass: 'Click the centre, then enter the radius.',
-  constrainedPoint: 'Click to place a point at an exact distance and angle from the selected point.',
+  addPoint: tr('Click an edge to add a point there. On an empty piece, click to place the corners one by one.'),
+  curve: tr('Click an edge to turn it into a curve, then drag the round handles to shape it.'),
+  line: tr('Drag to draw a straight line.'),
+  rectangle: tr('Drag from one corner to the opposite corner.'),
+  grainline: tr('Drag along the piece in the direction of the grain (parallel to the selvedge).'),
+  notch: tr('Click an edge where this piece should line up with the piece it is sewn to.'),
+  dart: tr('Click the edge where the dart opens (e.g. the waist). You will be asked for its width and length.'),
+  offset: tr('Set the seam allowance in the panel on the right. To give one edge its own allowance, click it with Select.'),
+  measure: tr('Drag a line to measure it. Tracing a photo? Measure a known length on it and enter its real size.'),
+  annotate: tr('Click where the note should go.'),
+  perpendicular: tr('Select an edge first, then use this to draw a line at a right angle to it.'),
+  bisect: tr('Select a corner first, then use this to split its angle in half.'),
+  compass: tr('Click the centre, then enter the radius.'),
+  constrainedPoint: tr('Click to place a point at an exact distance and angle from the selected point.'),
 }
 
 /** Optional custom tooltips (override default "Label (Key)") */
 const VISUAL_TOOL_TITLES: Partial<Record<VisualTool, string>> = {
-  rectangle: 'Rectangle (R) — drag to draw',
-  line: 'Line (L) — drag to draw',
-  offset: 'Offset (O) — set seam allowance in Inspector',
-  perpendicular: 'Perpendicular — select segment first (no shortcut)',
-  bisect: 'Bisect — select vertex first (no shortcut)',
-  compass: 'Compass — click center, enter radius (no shortcut)',
-  dart: 'Dart — click segment, enter width and length (no shortcut)',
+  rectangle: tr('Rectangle (R) — drag to draw'),
+  line: tr('Line (L) — drag to draw'),
+  offset: tr('Offset (O) — set seam allowance in Inspector'),
+  perpendicular: tr('Perpendicular — select segment first (no shortcut)'),
+  bisect: tr('Bisect — select vertex first (no shortcut)'),
+  compass: tr('Compass — click center, enter radius (no shortcut)'),
+  dart: tr('Dart — click segment, enter width and length (no shortcut)'),
 }
 
 /**
@@ -383,7 +387,7 @@ function pieceLabelLayout(piece: PatternPiece, grain: { from: XY; to: XY } | nul
       : null
   const size = sizeLabel ?? piece.labelSize?.trim()
   const sub = [size ? sizeText(size) : null, cut].filter(Boolean).join(' · ')
-  const name = piece.name?.trim() || 'Piece'
+  const name = pieceDisplayName(piece.name)
   // Approximate text box (Inter ≈ 0.56 em per character), for keeping other labels clear of it.
   const boxW = Math.max(name.length * fs * 0.6, sub.length * fs * 0.78 * 0.56)
   const x0 = anchor === 'start' ? cx : cx - boxW / 2
@@ -399,7 +403,7 @@ function PieceCanvasLabel({ piece, grain, sizeLabel, upp = 1 }: { piece: Pattern
   return (
     <g aria-hidden style={{ pointerEvents: 'none', fontFamily: 'Inter, system-ui, sans-serif' }}>
       <text x={cx} y={cy - fs * 0.2} fontSize={fs} fontWeight={600} fill="var(--color-text)" textAnchor={anchor} {...halo}>
-        {l.name}
+        {tName(l.name)}
       </text>
       {sub && (
         <text x={cx} y={cy + fs * 1.05} fontSize={fs * 0.78} fill="var(--color-text-muted)" textAnchor={anchor} {...halo}>
@@ -408,7 +412,7 @@ function PieceCanvasLabel({ piece, grain, sizeLabel, upp = 1 }: { piece: Pattern
       )}
       {(piece.pieceAnnotations ?? []).map((a) => (
         <text key={a.id} x={a.x} y={a.y} fontSize={fs * 0.72} fill="var(--color-text-muted)" {...halo}>
-          {a.text}
+          {tName(a.text)}
         </text>
       ))}
     </g>
@@ -452,7 +456,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         if (cancelled) return
         setFabrics([])
         setFabricsError(
-          e instanceof Error ? e.message : 'Failed to load fabrics'
+          e instanceof Error ? e.message : tr('Failed to load fabrics')
         )
       })
     return () => {
@@ -803,7 +807,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
       return {
         record,
-        message: openedPattern?.id ? `Updated “${name}”.` : `Saved “${name}”.`,
+        message: openedPattern?.id ? tr('Updated “{0}”.', name) : tr('Saved “{0}”.', name),
       }
     },
     [
@@ -835,12 +839,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       return new Promise<{ record: PatternRecord; message: string } | void>(
         (resolve) => {
           setPromptState({
-            title: 'Pattern name',
-            defaultValue: 'Untitled',
-            submitLabel: 'Save',
+            title: tr('Pattern name'),
+            defaultValue: tr('Untitled'),
+            submitLabel: tr('Save'),
             onSubmit: (v) => {
               setPromptState(null)
-              performSaveWithName(v?.trim() || 'Untitled')
+              performSaveWithName(v?.trim() || tr('Untitled'))
                 .then(resolve)
                 .catch(() => resolve(undefined))
             },
@@ -1104,7 +1108,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       if (draftedFromMeasurementsRef.current) setMeasurementsOpen(true)
       else
         setMessage(
-          "This pattern wasn't drafted from measurements, so there's nothing to redraft. To fit it, use Lengthen or shorten, or start a new pattern from your measurements.",
+          tr("This pattern wasn't drafted from measurements, so there's nothing to redraft. To fit it, use Lengthen or shorten, or start a new pattern from your measurements."),
           6000,
         )
     }
@@ -1219,7 +1223,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             in: { x: pt.x, y: pt.y },
             out: { x: pt.x, y: pt.y },
           })
-          setMessage('Curve added. Drag handles to shape.', 2200)
+          setMessage(tr('Curve added. Drag handles to shape.'), 2200)
         }
         return
       }
@@ -1250,7 +1254,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setMeasureChainMode(true)
         setMeasureChainIds([])
         setMessage(
-          'Walk seam: click points along the path to measure length.',
+          tr('Walk seam: click points along the path to measure length.'),
           2500
         )
         return
@@ -1333,7 +1337,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           })),
         }
         setMessage(
-          `Copied ${pts.length} point${pts.length === 1 ? '' : 's'}.`,
+          tn(pts.length, 'Copied {0} point.', 'Copied {0} points.'),
           1500
         )
         return
@@ -1378,7 +1382,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setSelectedPointId(newIds[0] ?? null)
         setSelectedSegment(null)
         setMessage(
-          `Pasted ${newIds.length} point${newIds.length === 1 ? '' : 's'}.`,
+          tn(newIds.length, 'Pasted {0} point.', 'Pasted {0} points.'),
           1500
         )
         return
@@ -1388,7 +1392,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const printable = pieces.filter((p) => isPieceVisible(p))
         if (!printable.some((p) => p.points.length > 0)) {
           setMessage(
-            'Nothing to print yet — add points or import an SVG first.',
+            tr('Nothing to print yet — add points or import an SVG first.'),
             3000
           )
           return
@@ -1429,9 +1433,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       if (Math.hypot(line.to.x - line.from.x, line.to.y - line.from.y) >= 1) {
         pushSnapshot(pieces, grading)
         setPiece((p) => ({ ...p, grainLine: line }))
-        setMessage('Grainline set.', 1400)
+        setMessage(tr('Grainline set.'), 1400)
       } else {
-        setMessage('Grainline cancelled.', 1200)
+        setMessage(tr('Grainline cancelled.'), 1200)
       }
     }
   }, [grainlineDraft, grading, pieces, pushSnapshot, setMessage, setPiece])
@@ -1941,19 +1945,19 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         }
         if (!best || best.dist > tol) {
           setDartMoveId(null)
-          setMessage('Move dart cancelled.', 1500)
+          setMessage(tr('Move dart cancelled.'), 1500)
           return
         }
         const moved = transferDart(piece, dartMoveId, best.i, best.t)
         if (!moved) {
-          setMessage('Pick another edge: the dart can’t move onto its own edge (change its position instead).', 3500)
+          setMessage(tr('Pick another edge: the dart can’t move onto its own edge (change its position instead).'), 3500)
           return
         }
         pushSnapshot(pieces, grading)
         setPiece(moved)
         setSelectedDartId(dartMoveId)
         setDartMoveId(null)
-        setMessage('Dart moved: the same shaping, taken out in the new place.', 2500)
+        setMessage(tr('Dart moved: the same shaping, taken out in the new place.'), 2500)
         return
       }
       // Clicking another piece makes it the active one (the click is used for that). Tools that
@@ -1999,11 +2003,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             if (next.length >= 2) {
               const len = pathLengthThroughPointIds(gradedPiece, next)
               setMessage(
-                `Chain: ${next.length} points, length ${formatLengthMm(len, settings.units)}`,
+                tr('Chain: {0} points, length {1}', next.length, formatLengthMm(len, settings.units)),
                 2500
               )
             } else {
-              setMessage('Chain: click more points along the path.', 1600)
+              setMessage(tr('Chain: click more points along the path.'), 1600)
             }
           }
           return
@@ -2017,13 +2021,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         if (!measurePlacingRef.current || !measureLine) {
           measurePlacingRef.current = true
           setMeasureLine({ a: { x: mx, y: my }, b: { x: mx, y: my } })
-          setMessage('Measure: click to set end point.', 1600)
+          setMessage(tr('Measure: click to set end point.'), 1600)
         } else {
           measurePlacingRef.current = false
           setMeasureLine({ a: measureLine.a, b: { x: mx, y: my } })
           const dx = mx - measureLine.a.x
           const dy = my - measureLine.a.y
-          setMessage(`Distance: ${formatLengthMm(Math.hypot(dx, dy), settings.units)}`, 2200)
+          setMessage(tr('Distance: {0}', formatLengthMm(Math.hypot(dx, dy), settings.units)), 2200)
         }
         return
       }
@@ -2036,7 +2040,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           ay = Math.round(ay / snapGrid) * snapGrid
         }
         setPromptState({
-          title: 'Annotation text',
+          title: tr('Annotation text'),
           defaultValue: '',
           onSubmit: (text) => {
             setPromptState(null)
@@ -2061,7 +2065,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       // Offset / Seam allowance: set in Inspector
       if (activeTool === 'offset') {
         setMessage(
-          'Set seam allowance (offset) in the Inspector (right panel).',
+          tr('Set seam allowance (offset) in the Inspector (right panel).'),
           2500
         )
         return
@@ -2124,25 +2128,25 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           if (hit) {
             setConstrainedRefPoint(hit.id)
             setMessage(
-              'Reference set. Enter distance and angle (e.g. 50 45).',
+              tr('Reference set. Enter distance and angle (e.g. 50 45).'),
               2000
             )
             return
           }
           setMessage(
-            'Select a reference point first, or add points to the piece.',
+            tr('Select a reference point first, or add points to the piece.'),
             2500
           )
           return
         }
         setPromptState({
-          title: 'Constrained point',
-          message: `Distance (${settings.units}) and angle (degrees: 0 = right, 90 = up), e.g. ${settings.units === 'in' ? '2, 45' : settings.units === 'cm' ? '5, 45' : '50, 45'}`,
+          title: tr('Constrained point'),
+          message: tr('Distance ({0}) and angle (degrees: 0 = right, 90 = up), e.g. {1}', settings.units, settings.units === 'in' ? '2, 45' : settings.units === 'cm' ? '5, 45' : '50, 45'),
           defaultValue: '',
           validate: (raw) => {
             const parts = raw.trim().split(/\s*,\s*|\s+(?=-?\d+(?:\.\d+)?\s*°?$)/)
             const dist = parseLengthToMm(parts[0] ?? '', settings.units)
-            if (dist == null || dist < 0) return 'Enter a distance, e.g. 5, 45'
+            if (dist == null || dist < 0) return tr('Enter a distance, e.g. 5, 45')
             return null
           },
           onSubmit: (raw) => {
@@ -2152,7 +2156,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             const dist = parseLengthToMm(parts[0] ?? '', settings.units) ?? NaN
             const angle = Number((parts[1] ?? '0').replace('°', ''))
             if (!Number.isFinite(dist) || dist < 0) {
-              setMessage('Invalid distance.', 2000)
+              setMessage(tr('Invalid distance.'), 2000)
               return
             }
             const pt = pointFromDistanceAngle(
@@ -2168,7 +2172,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             }))
             setSelectedPointId(newId)
             setSelectedPointIds([newId])
-            setMessage('Point added.', 1200)
+            setMessage(tr('Point added.'), 1200)
           },
           onCancel: () => setPromptState(null),
         })
@@ -2190,13 +2194,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const a0 = pts[selectedSegment.index]
         const b0 = pts[(selectedSegment.index + 1) % n]
         setPromptState({
-          title: 'Perpendicular point',
-          message: `Distance from the edge (${settings.units}), then L or R for the side`,
+          title: tr('Perpendicular point'),
+          message: tr('Distance from the edge ({0}), then L or R for the side', settings.units),
           defaultValue: `${formatLengthForInput(10, settings.units)} L`,
           validate: (raw) => {
             const m = raw.trim().match(/^(.*?)\s*,?\s*([LlRr])?$/)
             const dist = parseLengthToMm(m?.[1] ?? '', settings.units)
-            if (dist == null) return 'Enter a distance, e.g. 1 L'
+            if (dist == null) return tr('Enter a distance, e.g. 1 L')
             return null
           },
           onSubmit: (raw) => {
@@ -2208,7 +2212,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               ? 'right'
               : 'left'
             if (!Number.isFinite(dist)) {
-              setMessage('Invalid distance.', 2000)
+              setMessage(tr('Invalid distance.'), 2000)
               return
             }
             const t = Math.max(0, Math.min(1, selectedSegment.t))
@@ -2227,7 +2231,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             }))
             setSelectedPointId(newId)
             setSelectedPointIds([newId])
-            setMessage('Point added.', 1200)
+            setMessage(tr('Point added.'), 1200)
           },
           onCancel: () => setPromptState(null),
         })
@@ -2248,12 +2252,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         const curr = piece.points[idx]
         const next = piece.points[(idx + 1) % n]
         setPromptState({
-          title: 'Bisector point',
-          message: `Distance along the line that halves the corner (${settings.units})`,
+          title: tr('Bisector point'),
+          message: tr('Distance along the line that halves the corner ({0})', settings.units),
           defaultValue: formatLengthForInput(30, settings.units),
           validate: (raw) => {
             const dist = parseLengthToMm(raw, settings.units)
-            if (dist == null || dist < 0) return 'Enter a distance.'
+            if (dist == null || dist < 0) return tr('Enter a distance.')
             return null
           },
           onSubmit: (raw) => {
@@ -2261,7 +2265,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             if (raw == null) return
             const dist = parseLengthToMm(raw, settings.units) ?? NaN
             if (!Number.isFinite(dist) || dist < 0) {
-              setMessage('Invalid distance.', 2000)
+              setMessage(tr('Invalid distance.'), 2000)
               return
             }
             const pt = bisectAnglePoint(
@@ -2278,7 +2282,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             }))
             setSelectedPointId(newId)
             setSelectedPointIds([newId])
-            setMessage('Point added.', 1200)
+            setMessage(tr('Point added.'), 1200)
           },
           onCancel: () => setPromptState(null),
         })
@@ -2295,12 +2299,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             cy = Math.round(cy / snapGrid) * snapGrid
           }
           setPromptState({
-            title: 'Compass radius',
-            message: `Radius (${settings.units})`,
+            title: tr('Compass radius'),
+            message: tr('Radius ({0})', settings.units),
             defaultValue: formatLengthForInput(50, settings.units),
             validate: (rStr) => {
               const r = parseLengthToMm(rStr, settings.units)
-              if (r == null || r < 0) return 'Enter a radius.'
+              if (r == null || r < 0) return tr('Enter a radius.')
               return null
             },
             onSubmit: (rStr) => {
@@ -2308,12 +2312,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               if (rStr == null) return
               const r = parseLengthToMm(rStr, settings.units) ?? NaN
               if (!Number.isFinite(r) || r < 0) {
-                setMessage('Invalid radius.', 2000)
+                setMessage(tr('Invalid radius.'), 2000)
                 return
               }
               setCompassState({ center: { x: cx, y: cy }, radius: r })
               setMessage(
-                'Enter angle (deg) for point, or "2" for arc intersection.',
+                tr('Enter angle (deg) for point, or "2" for arc intersection.'),
                 3000
               )
             },
@@ -2329,7 +2333,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             compassState.radius2
           )
           if (pts.length === 0) {
-            setMessage('No intersection.', 2000)
+            setMessage(tr('No intersection.'), 2000)
             setCompassState(null)
             return
           }
@@ -2349,17 +2353,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             setSelectedPointIds([newId])
           }
           setCompassState(null)
-          setMessage('Point added.', 1200)
+          setMessage(tr('Point added.'), 1200)
           return
         }
         setPromptState({
-          title: 'Compass angle',
-          message: 'Angle (degrees) for point, or "2" for arc intersection',
+          title: tr('Compass angle'),
+          message: tr('Angle (degrees) for point, or "2" for arc intersection'),
           defaultValue: '0',
           validate: (angleStr) => {
             if (angleStr.trim() === '2') return null
             const angle = Number(angleStr.trim())
-            if (!Number.isFinite(angle)) return 'Invalid angle.'
+            if (!Number.isFinite(angle)) return tr('Invalid angle.')
             return null
           },
           onSubmit: (angleStr) => {
@@ -2367,8 +2371,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             if (angleStr == null) return
             if (angleStr.trim() === '2') {
               setPromptState({
-                title: 'Second arc',
-                message: `Second circle: centre across, centre down, radius (${settings.units}), e.g. 10, 5, 4`,
+                title: tr('Second arc'),
+                message: tr('Second circle: centre across, centre down, radius ({0}), e.g. 10, 5, 4', settings.units),
                 defaultValue: '',
                 validate: (second) => {
                   const parts = second.trim().split(/\s*,\s*/)
@@ -2380,7 +2384,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     !Number.isFinite(y2) ||
                     !Number.isFinite(r2)
                   )
-                    return 'Invalid second arc.'
+                    return tr('Invalid second arc.')
                   return null
                 },
                 onSubmit: (second) => {
@@ -2395,7 +2399,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     !Number.isFinite(y2) ||
                     !Number.isFinite(r2)
                   ) {
-                    setMessage('Invalid second arc.', 2000)
+                    setMessage(tr('Invalid second arc.'), 2000)
                     return
                   }
                   setCompassState({
@@ -2403,7 +2407,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     center2: { x: x2, y: y2 },
                     radius2: r2,
                   })
-                  setMessage('Click to place point at intersection.', 2000)
+                  setMessage(tr('Click to place point at intersection.'), 2000)
                 },
                 onCancel: () => setPromptState(null),
               })
@@ -2430,7 +2434,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               setSelectedPointIds([newId])
             }
             setCompassState(null)
-            setMessage('Point added.', 1200)
+            setMessage(tr('Point added.'), 1200)
           },
           onCancel: () => setPromptState(null),
         })
@@ -2459,7 +2463,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setSelectedSegment(null)
         setMarquee(null)
         setMessage(
-          'Click to add more points. Close path from panel when done.',
+          tr('Click to add more points. Close path from panel when done.'),
           2500
         )
         return
@@ -2467,7 +2471,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
       if (activeTool === 'grainline') {
         if (piece.grainLineLocked) {
-          setMessage('Grainline is locked for this piece.', 2200)
+          setMessage(tr('Grainline is locked for this piece.'), 2200)
           return
         }
         setSelectedPointId(null)
@@ -2613,7 +2617,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               in: { x: hit.x, y: hit.y },
               out: { x: hit.x, y: hit.y },
             })
-            setMessage('Curve added. Drag handles to shape.', 2200)
+            setMessage(tr('Curve added. Drag handles to shape.'), 2200)
           }
         }
         setSelectedSegment(null)
@@ -2699,7 +2703,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           setSelectedSegment(null)
           setMarquee(null)
           setMessage(
-            'Click to add more points. Close path from panel when done.',
+            tr('Click to add more points. Close path from panel when done.'),
             2500
           )
           return
@@ -2771,7 +2775,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           setSelectedSegment(null)
           setMarquee(null)
           setSelectedNotchId(null)
-          setMessage('Segment converted to curve. Drag handles to shape.', 2200)
+          setMessage(tr('Segment converted to curve. Drag handles to shape.'), 2200)
           return
         }
         setSelectedPointId(null)
@@ -2814,7 +2818,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               ],
             }))
             setSelectedNotchId(id)
-            setMessage('Notch added.', 1200)
+            setMessage(tr('Notch added.'), 1200)
           }
         } else if (activeTool === 'dart') {
           const pts2 = piece.points
@@ -2830,20 +2834,20 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               return mm != null && mm > 0 ? mm : null
             }
             setPromptState({
-              title: 'Dart width',
-              message: `How wide the dart is where it opens on the edge (${u}). A waist dart is usually 1.5–3 cm.`,
+              title: tr('Dart width'),
+              message: tr('How wide the dart is where it opens on the edge ({0}). A waist dart is usually 1.5–3 cm.', u),
               defaultValue: formatLengthForInput(20, u),
-              validate: (raw) => (toMm(raw) == null ? `Enter a width in ${u}.` : null),
+              validate: (raw) => (toMm(raw) == null ? tr('Enter a width in {0}.', u) : null),
               onSubmit: (widthStr) => {
                 setPromptState(null)
                 if (widthStr == null) return
                 const widthMm = toMm(widthStr)
                 if (widthMm == null) return
                 setPromptState({
-                  title: 'Dart length',
-                  message: `How far the dart reaches into the piece (${u}). Waist darts are usually 9–14 cm.`,
+                  title: tr('Dart length'),
+                  message: tr('How far the dart reaches into the piece ({0}). Waist darts are usually 9–14 cm.', u),
                   defaultValue: formatLengthForInput(110, u),
-                  validate: (raw) => (toMm(raw) == null ? `Enter a length in ${u}.` : null),
+                  validate: (raw) => (toMm(raw) == null ? tr('Enter a length in {0}.', u) : null),
                   onSubmit: (lengthStr) => {
                     setPromptState(null)
                     if (lengthStr == null) return
@@ -2866,7 +2870,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ],
                     }))
                     setSelectedDartId(id)
-                    setMessage('Dart added.', 1200)
+                    setMessage(tr('Dart added.'), 1200)
                   },
                   onCancel: () => setPromptState(null),
                 })
@@ -3186,9 +3190,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         newPiece.closed = true
         setPieces((prev) => [...prev, newPiece])
         setActivePieceIndex(pieces.length)
-        setMessage('Rectangle created.', 1400)
+        setMessage(tr('Rectangle created.'), 1400)
       } else {
-        setMessage('Rectangle cancelled (drag to draw).', 1200)
+        setMessage(tr('Rectangle cancelled (drag to draw).'), 1200)
       }
       setRectangleDraft(null)
     }
@@ -3202,9 +3206,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         newPiece.closed = false
         setPieces((prev) => [...prev, newPiece])
         setActivePieceIndex(pieces.length)
-        setMessage('Line created.', 1400)
+        setMessage(tr('Line created.'), 1400)
       } else {
-        setMessage('Line cancelled (drag to draw).', 1200)
+        setMessage(tr('Line cancelled (drag to draw).'), 1200)
       }
       setLineDraft(null)
       setHeadsUpScreenPos(null)
@@ -3216,9 +3220,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       if (Math.hypot(line.to.x - line.from.x, line.to.y - line.from.y) >= 1) {
         pushSnapshot(pieces, grading)
         setPiece((p) => ({ ...p, grainLine: line }))
-        setMessage('Grainline set.', 1400)
+        setMessage(tr('Grainline set.'), 1400)
       } else {
-        setMessage('Grainline cancelled.', 1200)
+        setMessage(tr('Grainline cancelled.'), 1200)
       }
     }
     const isClick = marquee != null && Math.hypot(marquee.b.x - marquee.a.x, marquee.b.y - marquee.a.y) < 1
@@ -3294,9 +3298,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         newPiece.closed = false
         setPieces((prev) => [...prev, newPiece])
         setActivePieceIndex(pieces.length)
-        setMessage('Line created (numeric input).', 1400)
+        setMessage(tr('Line created (numeric input).'), 1400)
       } else {
-        setMessage('Length too short.', 1200)
+        setMessage(tr('Length too short.'), 1200)
       }
       setLineDraft(null)
       setHeadsUpScreenPos(null)
@@ -3546,7 +3550,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     pushSnapshot(pieces, grading)
     const pts = next.points
     setPiece((p) => ({ ...p, points: pts }))
-    setMessage(`Set ${changed} edge${changed === 1 ? '' : 's'} to ${formatLengthMm(nextLen, settings.units)}.`, 2000)
+    setMessage(tn(changed, 'Set {0} edge to {1}.', 'Set {0} edges to {1}.', formatLengthMm(nextLen, settings.units)), 2000)
   }, [
     settings.units,
     setMessage,
@@ -3656,7 +3660,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     setPieces((prev) => [...prev, newPiece])
     setActivePieceIndex(pieces.length)
     setActiveTool('addPoint')
-    setMessage('New piece — click on the canvas to place its first point.', 3500)
+    setMessage(tr('New piece — click on the canvas to place its first point.'), 3500)
   }, [isEditingBase, pushSnapshot, pieces, grading, setPieces, setActivePieceIndex, setActiveTool, setMessage])
 
   const duplicatePieceAction = useCallback(
@@ -3699,7 +3703,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         return next
       })
       setActivePieceIndex(idx + 1)
-      setMessage(opts?.mirror ? 'Mirrored copy added.' : 'Piece duplicated.', 1800)
+      setMessage(opts?.mirror ? tr('Mirrored copy added.') : tr('Piece duplicated.'), 1800)
     },
     [isEditingBase, pieces, grading, pushSnapshot, setPieces, setActivePieceIndex, setMessage]
   )
@@ -3709,11 +3713,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       const target = pieces.find((p) => p.id === pieceId)
       if (!target) return
       if (!isEditingBase) {
-        setMessage(`Switch to size ${grading.baseSize} to add a facing: it is made on the base size and graded to the others.`, 4000)
+        setMessage(tr('Switch to size {0} to add a facing: it is made on the base size and graded to the others.', grading.baseSize), 4000)
         return
       }
       if (!target.closed || target.points.length < 3) {
-        setMessage('Close the outline of this piece first: a facing follows a finished edge.', 3500)
+        setMessage(tr('Close the outline of this piece first: a facing follows a finished edge.'), 3500)
         return
       }
       setFacingPieceId(pieceId)
@@ -3723,7 +3727,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
 
   const requestAddPiece = useCallback(() => {
     if (!isEditingBase) {
-      setMessage(`Switch to size ${grading.baseSize} to add pieces.`, 3000)
+      setMessage(tr('Switch to size {0} to add pieces.', grading.baseSize), 3000)
       return
     }
     setAddPieceOpen(true)
@@ -3732,7 +3736,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const requestOpening = useCallback(
     (pieceId: string) => {
       if (!isEditingBase) {
-        setMessage(`Switch to size ${grading.baseSize} to change the opening: it is made on the base size and graded to the others.`, 4000)
+        setMessage(tr('Switch to size {0} to change the opening: it is made on the base size and graded to the others.', grading.baseSize), 4000)
         return
       }
       setOpeningPieceId(pieceId)
@@ -3744,11 +3748,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   useEffect(() => {
     const onAdd = () => requestAddPiece()
     const onFacing = () => {
-      if (!piece?.closed) setMessage('Select a closed piece first, then make a facing for it.', 3500)
+      if (!piece?.closed) setMessage(tr('Select a closed piece first, then make a facing for it.'), 3500)
       else requestFacing(piece.id)
     }
     const onOpening = () => {
-      if (!piece || openingSegment(piece) == null) setMessage('Select a piece cut on the fold, or with a centre front or back seam.', 3500)
+      if (!piece || openingSegment(piece) == null) setMessage(tr('Select a piece cut on the fold, or with a centre front or back seam.'), 3500)
       else requestOpening(piece.id)
     }
     window.addEventListener('patternsoft-request-add-piece', onAdd)
@@ -3765,7 +3769,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     (pieceId: string) => {
       const idx = pieces.findIndex((p) => p.id === pieceId)
       if (idx < 0 || pieces.length <= 1) {
-        setMessage('A pattern needs at least one piece.', 2500)
+        setMessage(tr('A pattern needs at least one piece.'), 2500)
         return
       }
       setActivePieceIndex(idx)
@@ -3778,7 +3782,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     (dartId: string) => {
       setSelectedDartId(dartId)
       setDartMoveId(dartId)
-      setMessage('Move dart: click the outline where the dart should go (Esc to cancel).', 5000)
+      setMessage(tr('Move dart: click the outline where the dart should go (Esc to cancel).'), 5000)
     },
     [setMessage]
   )
@@ -3863,7 +3867,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           ? { from: rot(p.grainLine.from), to: rot(p.grainLine.to) }
           : p.grainLine,
       }))
-      setMessage(`Rotated piece ${angleDeg}°`, 1400)
+      setMessage(tr('Rotated piece {0}°', angleDeg), 1400)
     },
     [grading, isEditingBase, piece, pieces, pushSnapshot, setMessage, setPiece]
   )
@@ -3876,8 +3880,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setPiece((p) => mirrorPiece(p, axis))
       setMessage(
         axis === 'h'
-          ? 'Flipped piece horizontally.'
-          : 'Flipped piece vertically.',
+          ? tr('Flipped piece horizontally.')
+          : tr('Flipped piece vertically.'),
         1400
       )
     },
@@ -3887,7 +3891,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const pieceInspectorBody = (
     <>
       <div className="mb-4 panel-chrome p-3">
-        <p className="text-small font-medium mb-2">Selection filter</p>
+        <p className="text-small font-medium mb-2">{tr('Selection filter')}</p>
         <div className="flex flex-wrap gap-3 text-small">
           <label className="flex items-center gap-1.5">
             <input
@@ -3899,9 +3903,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   vertices: e.target.checked,
                 }))
               }
-              aria-label="Select vertices"
+              aria-label={tr('Select vertices')}
             />
-            Vertices
+            {tr('Vertices')}
           </label>
           <label className="flex items-center gap-1.5">
             <input
@@ -3913,9 +3917,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   segments: e.target.checked,
                 }))
               }
-              aria-label="Select segments"
+              aria-label={tr('Select segments')}
             />
-            Segments
+            {tr('Segments')}
           </label>
           <label className="flex items-center gap-1.5">
             <input
@@ -3924,9 +3928,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               onChange={(e) =>
                 setSelectionFilter((f) => ({ ...f, notches: e.target.checked }))
               }
-              aria-label="Select notches"
+              aria-label={tr('Select notches')}
             />
-            Notches
+            {tr('Notches')}
           </label>
           <label className="flex items-center gap-1.5">
             <input
@@ -3938,9 +3942,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   internal: e.target.checked,
                 }))
               }
-              aria-label="Select internal paths"
+              aria-label={tr('Select internal paths')}
             />
-            Internal only
+            {tr('Internal only')}
           </label>
         </div>
       </div>
@@ -3951,7 +3955,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   */}
       {!inEditorShell && (
         <>
-          <h3 className="text-panel-title mb-2">Pieces</h3>
+          <h3 className="text-panel-title mb-2">{tr('Pieces')}</h3>
           <ul className="space-y-1 mb-4">
             {pieces.map((p, idx) => (
               <li key={p.id}>
@@ -3978,7 +3982,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         <span className="text-xs opacity-80 truncate">
                           {(p.group ?? '').trim() ? `${p.group} · ` : ''}
                           {layerName}
-                          {hidden ? ' (hidden)' : ''}
+                          {hidden ? tr(' (hidden)') : ''}
                         </span>
                       </div>
                     )
@@ -4000,15 +4004,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           }}
           className="btn-secondary px-2 py-1 text-small"
         >
-          New piece
+          {tr('New piece')}
         </button>
         <button
           type="button"
           onClick={() => piece && duplicatePieceAction(piece.id)}
           className="btn-secondary px-2 py-1 text-small"
-          title="Duplicate active piece"
+          title={tr('Duplicate active piece')}
         >
-          Duplicate
+          {tr('Duplicate')}
         </button>
         <BlockLibraryControls
           piece={piece}
@@ -4029,17 +4033,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             onClick={() => setConfirmAction('remove-piece')}
             className="btn-destructive px-2 py-1 text-small"
           >
-            Remove piece
+            {tr('Remove piece')}
           </button>
         )}
       </div>
 
-      <h3 className="text-panel-title mb-2">Piece order &amp; visibility</h3>
+      <h3 className="text-panel-title mb-2">{tr('Piece order & visibility')}</h3>
       <div className="panel-chrome p-3 mb-4 space-y-2">
         {pieces.map((p, idx) => (
           <div key={p.id} className="flex items-center gap-2">
             <span className="text-small truncate flex-1 min-w-0" title={p.name}>
-              {p.name || `Piece ${idx + 1}`}
+              {p.name || tr('Piece {0}', idx + 1)}
             </span>
             <button
               type="button"
@@ -4052,9 +4056,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   return next
                 })
               }}
-              title={hiddenPieceIds.has(p.id) ? 'Show piece' : 'Hide piece'}
+              title={hiddenPieceIds.has(p.id) ? tr('Show piece') : tr('Hide piece')}
             >
-              {hiddenPieceIds.has(p.id) ? 'Show' : 'Hide'}
+              {hiddenPieceIds.has(p.id) ? tr('Show') : tr('Hide')}
             </button>
             <button
               type="button"
@@ -4071,7 +4075,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   return next
                 })
               }}
-              title="Move up"
+              title={tr('Move up')}
             >
               ↑
             </button>
@@ -4090,14 +4094,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   return next
                 })
               }}
-              title="Move down"
+              title={tr('Move down')}
             >
               ↓
             </button>
           </div>
         ))}
       </div>
-      <h3 className="text-panel-title mb-2">Layers</h3>
+      <h3 className="text-panel-title mb-2">{tr('Layers')}</h3>
       <div className="panel-chrome p-3 mb-4 space-y-2">
         {(layers.length
           ? layers
@@ -4122,7 +4126,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 )
               }}
               className="input-base flex-1 min-w-0 px-2 py-1.5 text-small"
-              aria-label={`Layer name ${idx + 1}`}
+              aria-label={tr('Layer name {0}', idx + 1)}
             />
             <button
               type="button"
@@ -4135,9 +4139,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   )
                 )
               }}
-              title={l.visible ? 'Hide layer' : 'Show layer'}
+              title={l.visible ? tr('Hide layer') : tr('Show layer')}
             >
-              {l.visible ? 'Hide' : 'Show'}
+              {l.visible ? tr('Hide') : tr('Show')}
             </button>
             <button
               type="button"
@@ -4150,9 +4154,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   )
                 )
               }}
-              title={l.locked ? 'Unlock layer' : 'Lock layer'}
+              title={l.locked ? tr('Unlock layer') : tr('Lock layer')}
             >
-              {l.locked ? 'Unlock' : 'Lock'}
+              {l.locked ? tr('Unlock') : tr('Lock')}
             </button>
             <button
               type="button"
@@ -4169,7 +4173,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   return next
                 })
               }}
-              title="Move up"
+              title={tr('Move up')}
             >
               ↑
             </button>
@@ -4188,7 +4192,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   return next
                 })
               }}
-              title="Move down"
+              title={tr('Move down')}
             >
               ↓
             </button>
@@ -4206,7 +4210,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 )
                 setLayers((prev) => prev.filter((x) => x.id !== l.id))
               }}
-              title="Remove layer"
+              title={tr('Remove layer')}
             >
               ×
             </button>
@@ -4233,13 +4237,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               ])
             }}
           >
-            Add layer
+            {tr('Add layer')}
           </button>
           <span
             className="text-xs"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Hidden layers are excluded from export/print.
+            {tr('Hidden layers are excluded from export/print.')}
           </span>
         </div>
       </div>
@@ -4250,15 +4254,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="block mb-1"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Piece name
+            {tr('Piece name')}
           </span>
           <input
             type="text"
             value={piece.name ?? ''}
             onChange={(e) => setPiece((p) => ({ ...p, name: e.target.value }))}
             className="input-base w-full px-2 py-1.5 text-small"
-            placeholder="e.g. Front"
-            aria-label="Piece name"
+            placeholder={tr('e.g. Front')}
+            aria-label={tr('Piece name')}
           />
         </label>
         <label className="block text-small">
@@ -4266,15 +4270,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="block mb-1"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Group
+            {tr('Group')}
           </span>
           <input
             type="text"
             value={piece.group ?? ''}
             onChange={(e) => setPiece((p) => ({ ...p, group: e.target.value }))}
             className="input-base w-full px-2 py-1.5 text-small"
-            placeholder="e.g. Bodice"
-            aria-label="Piece group"
+            placeholder={tr('e.g. Bodice')}
+            aria-label={tr('Piece group')}
           />
         </label>
         <label className="block text-small">
@@ -4282,7 +4286,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="block mb-1"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Layer
+            {tr('Layer')}
           </span>
           <select
             value={piece.layerId ?? 'layer-default'}
@@ -4292,18 +4296,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               setPiece((p) => ({ ...p, layerId: id }))
             }}
             className="input-base w-full px-2 py-1.5 text-small"
-            aria-label="Piece layer"
+            aria-label={tr('Piece layer')}
           >
             {layers.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.name}
+                {tName(l.name)}
               </option>
             ))}
           </select>
         </label>
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          Groups help organize multi-piece patterns (shown in the piece list and
-          exports).
+          {tr('Groups help organize multi-piece patterns (shown in the piece list and exports).')}
         </p>
         <PieceTransformControls
           isEditingBase={isEditingBase}
@@ -4319,16 +4322,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               className="text-small"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Stretch reduction
+              {tr('Stretch reduction')}
             </span>
             <select
               className="input-base px-2 py-1 text-small"
               value={stretchAxis}
               onChange={(e) => setStretchAxis(e.target.value as 'H' | 'V')}
-              aria-label="Axis"
+              aria-label={tr('Axis')}
             >
-              <option value="H">Horizontal</option>
-              <option value="V">Vertical</option>
+              <option value="H">{tr('Horizontal')}</option>
+              <option value="V">{tr('Vertical')}</option>
             </select>
             <input
               type="number"
@@ -4338,7 +4341,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               value={stretchFactor}
               onChange={(e) => setStretchFactor(e.target.value)}
               className="input-base w-16 px-2 py-1 text-small font-mono"
-              aria-label="Scale factor (e.g. 0.95 = 5% reduction)"
+              aria-label={tr('Scale factor (e.g. 0.95 = 5% reduction)')}
             />
             <button
               type="button"
@@ -4349,12 +4352,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 pushSnapshot(pieces, grading)
                 setPiece((p) => scalePieceAlongAxis(p, stretchAxis, f))
                 setMessage(
-                  `${stretchAxis === 'H' ? 'Horizontal' : 'Vertical'} stretch ${((1 - f) * 100).toFixed(0)}% applied.`,
+                  tr('{0} stretch {1}% applied.', stretchAxis === 'H' ? 'Horizontal' : 'Vertical', ((1 - f) * 100).toFixed(0)),
                   2000
                 )
               }}
             >
-              Apply
+              {tr('Apply')}
             </button>
           </div>
         )}
@@ -4367,14 +4370,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 pushSnapshot(pieces, grading)
                 setPiece((p) => ({ ...p, closed: e.target.checked }))
                 setMessage(
-                  e.target.checked ? 'Path closed.' : 'Path opened.',
+                  e.target.checked ? tr('Path closed.') : tr('Path opened.'),
                   1200
                 )
               }}
               className="rounded"
-              aria-label="Close path"
+              aria-label={tr('Close path')}
             />
-            <span style={{ color: 'var(--color-text-muted)' }}>Close path</span>
+            <span style={{ color: 'var(--color-text-muted)' }}>{tr('Close path')}</span>
           </label>
         )}
       </div>
@@ -4384,10 +4387,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         fabrics={fabrics}
         fabricsError={fabricsError}
       />
-      <h3 className="text-panel-title mb-2">Properties</h3>
+      <h3 className="text-panel-title mb-2">{tr('Properties')}</h3>
       <div className="mb-4 panel-chrome p-3">
         <div className="flex items-center justify-between gap-2 mb-2">
-          <p className="text-small font-medium">Annotations</p>
+          <p className="text-small font-medium">{tr('Annotations')}</p>
           <span
             className="text-xs"
             style={{ color: 'var(--color-text-muted)' }}
@@ -4400,9 +4403,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             type="button"
             className="btn-secondary px-2 py-1 text-small"
             onClick={() => setActiveTool('annotate')}
-            title="Annotate (T)"
+            title={tr('Annotate (T)')}
           >
-            Add text…
+            {tr('Add text…')}
           </button>
           <button
             type="button"
@@ -4417,10 +4420,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 seams,
               })
               setAnnotations([])
-              setMessage('Annotations cleared.', 1400)
+              setMessage(tr('Annotations cleared.'), 1400)
             }}
           >
-            Clear
+            {tr('Clear')}
           </button>
         </div>
         {annotations.length > 0 && (
@@ -4432,9 +4435,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               >
                 <span
                   className="text-xs truncate"
-                  title={a.kind === 'text' ? a.text : (a.text ?? 'Arrow')}
+                  title={a.kind === 'text' ? a.text : (a.text ?? tr('Arrow'))}
                 >
-                  {a.kind === 'text' ? a.text : (a.text ?? 'Arrow')}
+                  {a.kind === 'text' ? a.text : (a.text ?? tr('Arrow'))}
                 </span>
                 <button
                   type="button"
@@ -4450,7 +4453,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     setAnnotations((prev) => prev.filter((x) => x.id !== a.id))
                   }}
                 >
-                  Remove
+                  {tr('Remove')}
                 </button>
               </li>
             ))}
@@ -4461,13 +4464,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="text-xs mt-2"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Showing first 8.
+            {tr('Showing first 8.')}
           </p>
         )}
       </div>
       <div className="mb-4 panel-chrome p-3">
         <div className="flex items-center justify-between gap-2 mb-2">
-          <p className="text-small font-medium">Seams (experimental)</p>
+          <p className="text-small font-medium">{tr('Seams (experimental)')}</p>
           <span
             className="text-xs"
             style={{ color: 'var(--color-text-muted)' }}
@@ -4479,8 +4482,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           className="text-xs mb-2"
           style={{ color: 'var(--color-text-muted)' }}
         >
-          Define segment-to-segment “stitches” between pieces, then preview in
-          3D.
+          {tr('Define segment-to-segment “stitches” between pieces, then preview in 3D.')}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -4494,13 +4496,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 segmentIndex: selectedSegment.index,
               })
               setMessage(
-                'Seam started. Switch piece/segment, then click Complete.',
+                tr('Seam started. Switch piece/segment, then click Complete.'),
                 2200
               )
             }}
-            title="Start seam from selected segment"
+            title={tr('Start seam from selected segment')}
           >
-            Start
+            {tr('Start')}
           </button>
           <button
             type="button"
@@ -4528,20 +4530,20 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 { id: createSeamId(), a: seamDraft, b, reversed: seamReversed },
               ])
               setSeamDraft(null)
-              setMessage('Seam added.', 1600)
+              setMessage(tr('Seam added.'), 1600)
             }}
-            title="Complete seam to selected segment"
+            title={tr('Complete seam to selected segment')}
           >
-            Complete
+            {tr('Complete')}
           </button>
           <label className="flex items-center gap-2 text-small">
             <input
               type="checkbox"
               checked={seamReversed}
               onChange={(e) => setSeamReversed(e.target.checked)}
-              aria-label="Reverse seam direction"
+              aria-label={tr('Reverse seam direction')}
             />
-            Reverse
+            {tr('Reverse')}
           </label>
           <button
             type="button"
@@ -4550,7 +4552,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             disabled={!seamDraft}
             onClick={() => setSeamDraft(null)}
           >
-            Cancel
+            {tr('Cancel')}
           </button>
         </div>
         {seamDraft && (
@@ -4558,7 +4560,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="text-xs mt-2"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Draft: {seamDraft.pieceId} seg {seamDraft.segmentIndex}
+            {tr('Draft: {0} seg {1}', seamDraft.pieceId, seamDraft.segmentIndex)}
           </p>
         )}
         {seams.length > 0 && (
@@ -4573,7 +4575,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   title={`${s.a.pieceId}:${s.a.segmentIndex} ↔ ${s.b.pieceId}:${s.b.segmentIndex}`}
                 >
                   {s.a.segmentIndex} ↔ {s.b.segmentIndex}{' '}
-                  {s.reversed ? '(rev)' : ''}
+                  {s.reversed ? tr('(rev)') : ''}
                 </span>
                 <button
                   type="button"
@@ -4595,7 +4597,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     }
                   }}
                 >
-                  Remove
+                  {tr('Remove')}
                 </button>
               </li>
             ))}
@@ -4603,14 +4605,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         )}
       </div>
       <div className="mb-4 panel-chrome p-3">
-        <p className="text-small font-medium mb-2">Construction</p>
+        <p className="text-small font-medium mb-2">{tr('Construction')}</p>
         <div className="flex items-center gap-2">
           <label className="text-small flex-1">
             <span
               className="block mb-1"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Seam allowance
+              {tr('Seam allowance')}
             </span>
             <div className="flex items-center gap-2">
               <input
@@ -4628,14 +4630,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       : { defaultMm: next },
                   }))
                 }}
-                aria-label="Enable seam allowance"
+                aria-label={tr('Enable seam allowance')}
               />
               <LengthInput
                 valueMm={Math.max(0, effectiveSeamAllowance.defaultMm)}
                 units={settings.units}
                 width={96}
                 disabled={!(effectiveSeamAllowance.defaultMm > 0)}
-                ariaLabel="Seam allowance for the whole piece"
+                ariaLabel={tr('Seam allowance for the whole piece')}
                 onCommit={(v) => {
                   pushSnapshot(pieces, grading)
                   setPiece((p) => ({
@@ -4653,7 +4655,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           className="text-xs mt-2"
           style={{ color: 'var(--color-text-muted)' }}
         >
-          The dashed outline is the cutting line; the solid line is where you sew.
+          {tr('The dashed outline is the cutting line; the solid line is where you sew.')}
         </p>
         <div
           className="mt-3 border-t pt-3"
@@ -4667,9 +4669,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 pushSnapshot(pieces, grading)
                 setPiece((p) => ({ ...p, grainLineLocked: e.target.checked }))
               }}
-              aria-label="Lock grainline"
+              aria-label={tr('Lock grainline')}
             />
-            Lock grainline
+            {tr('Lock grainline')}
           </label>
           <div className="flex flex-wrap items-center gap-2 mt-2">
             <button
@@ -4680,27 +4682,27 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 setPiece((p) => ({ ...p, grainLine: null }))
                 setGrainlineDraft(null)
                 grainlineDragRef.current = null
-                setMessage('Grainline cleared.', 1500)
+                setMessage(tr('Grainline cleared.'), 1500)
               }}
               disabled={!piece.grainLine && !grainlineDraft}
             >
-              Clear grainline
+              {tr('Clear grainline')}
             </button>
             <button
               type="button"
               className="btn-secondary px-2 py-1 text-small"
               onClick={() => setActiveTool('grainline')}
-              title="Grainline (G)"
+              title={tr('Grainline (G)')}
             >
-              Set grainline
+              {tr('Set grainline')}
             </button>
             <button
               type="button"
               className="btn-secondary px-2 py-1 text-small"
               onClick={() => setActiveTool('notch')}
-              title="Notch (N)"
+              title={tr('Notch (N)')}
             >
-              Add notch
+              {tr('Add notch')}
             </button>
           </div>
           <div className="flex items-center justify-between mt-2">
@@ -4708,7 +4710,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               className="text-xs"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Notches: {(piece.notches ?? []).length}
+              {tr('Notches: {0}', (piece.notches ?? []).length)}
             </span>
             <button
               type="button"
@@ -4725,10 +4727,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   ),
                 }))
                 setSelectedNotchId(null)
-                setMessage('Notch removed.', 1200)
+                setMessage(tr('Notch removed.'), 1200)
               }}
             >
-              Remove selected notch
+              {tr('Remove selected notch')}
             </button>
           </div>
           <div className="flex items-center justify-between mt-2">
@@ -4736,7 +4738,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               className="text-xs"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Darts: {(piece.darts ?? []).length}
+              {tr('Darts: {0}', (piece.darts ?? []).length)}
             </span>
             <button
               type="button"
@@ -4745,10 +4747,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               onClick={() => {
                 if (!selectedDartId) return
                 setDartMoveId(selectedDartId)
-                setMessage('Move dart: click the outline where the dart should go.', 4000)
+                setMessage(tr('Move dart: click the outline where the dart should go.'), 4000)
               }}
             >
-              {dartMoveId ? 'Click the outline…' : 'Move dart…'}
+              {dartMoveId ? tr('Click the outline…') : tr('Move dart…')}
             </button>
             <button
               type="button"
@@ -4764,10 +4766,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 }))
                 setSelectedDartId(null)
                 setDartMoveId(null)
-                setMessage('Dart removed.', 1200)
+                setMessage(tr('Dart removed.'), 1200)
               }}
             >
-              Remove selected dart
+              {tr('Remove selected dart')}
             </button>
           </div>
           {selectedSegment != null && (
@@ -4780,12 +4782,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   className="text-small"
                   style={{ color: 'var(--color-text-muted)' }}
                 >
-                  Seam allowance (this edge)
+                  {tr('Seam allowance (this edge)')}
                 </span>
                 <LengthInput
                   valueMm={effectiveSeamAllowance.perSegment[selectedSegment.index] ?? effectiveSeamAllowance.defaultMm}
                   units={settings.units}
-                  ariaLabel="Seam allowance for this edge"
+                  ariaLabel={tr('Seam allowance for this edge')}
                   width={96}
                   onCommit={(v) => {
                     pushSnapshot(pieces, grading)
@@ -4799,7 +4801,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   <button
                     type="button"
                     className="btn-secondary px-2 py-1 text-small"
-                    title="Use the piece's seam allowance on this edge again"
+                    title={tr("Use the piece's seam allowance on this edge again")}
                     onClick={() => {
                       pushSnapshot(pieces, grading)
                       setPiece((p) => {
@@ -4810,7 +4812,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       })
                     }}
                   >
-                    Same as piece
+                    {tr('Same as piece')}
                   </button>
                 )}
               </div>
@@ -4822,7 +4824,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   className="text-small"
                   style={{ color: 'var(--color-text-muted)' }}
                 >
-                  Add notch at distance
+                  {tr('Add notch at distance')}
                 </span>
                 <input
                   inputMode="decimal"
@@ -4830,7 +4832,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   onChange={(e) => setNotchAtDistanceMm(e.target.value)}
                   className="input-base w-20 px-2 py-1 text-small font-mono"
                   placeholder={settings.units}
-                  aria-label={`Distance along the edge (${settings.units})`}
+                  aria-label={tr('Distance along the edge ({0})', settings.units)}
                 />
                 <button
                   type="button"
@@ -4862,10 +4864,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ],
                     }))
                     setNotchAtDistanceMm('')
-                    setMessage('Notch added.', 1200)
+                    setMessage(tr('Notch added.'), 1200)
                   }}
                 >
-                  Add
+                  {tr('Add')}
                 </button>
               </div>
             </>
@@ -4874,7 +4876,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       </div>
       {activeTool === 'measure' && (
         <div className="mb-4 panel-chrome p-3">
-          <p className="text-small font-medium mb-2">Measure</p>
+          <p className="text-small font-medium mb-2">{tr('Measure')}</p>
           <label className="flex items-center gap-2 text-small mb-2">
             <input
               type="checkbox"
@@ -4883,22 +4885,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 setMeasureChainMode(e.target.checked)
                 if (!e.target.checked) setMeasureChainIds([])
               }}
-              aria-label="Chain measure mode"
+              aria-label={tr('Chain measure mode')}
             />
-            Chain (click points along path for seam length)
+            {tr('Chain (click points along path for seam length)')}
           </label>
           {measureChainMode && measureChainIds.length >= 2 && (
             <div className="flex items-center gap-2">
               <span className="text-small font-mono">
-                Seam length:{' '}
-                {formatLengthMm(pathLengthThroughPointIds(gradedPiece, measureChainIds), settings.units)}
+                {tr('Seam length: {0}', formatLengthMm(pathLengthThroughPointIds(gradedPiece, measureChainIds), settings.units))}
               </span>
               <button
                 type="button"
                 className="btn-secondary px-2 py-1 text-small"
                 onClick={() => setMeasureChainIds([])}
               >
-                Clear chain
+                {tr('Clear chain')}
               </button>
             </div>
           )}
@@ -4915,32 +4916,31 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           return (
             <div className="mb-4 panel-chrome p-3">
               <p className="text-small font-medium mb-2">
-                Curve length comparison
+                {tr('Curve length comparison')}
               </p>
               <p className="text-xs font-mono mb-1">
-                Edge {i + 1}: {formatLengthMm(lenA, settings.units)}
+                {tr('Edge {0}: {1}', i + 1, formatLengthMm(lenA, settings.units))}
               </p>
               <p className="text-xs font-mono mb-1">
-                Edge {j + 1}: {formatLengthMm(lenB, settings.units)}
+                {tr('Edge {0}: {1}', j + 1, formatLengthMm(lenB, settings.units))}
               </p>
               <p
                 className="text-xs font-mono"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Difference: {formatLengthMm(diff, settings.units)}
+                {tr('Difference: {0}', formatLengthMm(diff, settings.units))}
               </p>
             </div>
           )
         })()}
       {selectedSegmentIndices.length >= 1 && isEditingBase && (
         <div className="mb-4 panel-chrome p-3">
-          <p className="text-small font-medium mb-2">Batch adjust</p>
+          <p className="text-small font-medium mb-2">{tr('Batch adjust')}</p>
           <p
             className="text-xs mb-2"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            {selectedSegmentIndices.length} segment(s) selected (Shift+click to
-            add/remove).
+            {tn(selectedSegmentIndices.length, '{0} segment selected (Shift+click to add/remove).', '{0} segments selected (Shift+click to add/remove).')}
           </p>
           <div className="flex items-center gap-2">
             <input
@@ -4951,7 +4951,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 if (e.key === 'Enter') applyBatchLength()
               }}
               className="input-base w-24 px-2 py-1 text-small font-mono"
-              aria-label={`Target length (${settings.units})`}
+              aria-label={tr('Target length ({0})', settings.units)}
             />
             <span
               className="text-small"
@@ -4964,7 +4964,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               className="btn-primary px-3 py-1.5 text-small"
               onClick={applyBatchLength}
             >
-              Set all to length
+              {tr('Set all to length')}
             </button>
           </div>
         </div>
@@ -4975,7 +4975,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="text-small mb-1"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Point {selectedPoint.id.slice(0, 8)}…
+            {tr('Point {0}…', selectedPoint.id.slice(0, 8))}
           </p>
           {selectedPoint.curve ? (
             <button
@@ -4986,7 +4986,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               }}
               className="btn-secondary px-2 py-1 text-small"
             >
-              Straighten
+              {tr('Straighten')}
             </button>
           ) : (
             <button
@@ -5000,39 +5000,37 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               }}
               className="btn-secondary px-2 py-1 text-small"
             >
-              Add curve
+              {tr('Add curve')}
             </button>
           )}
         </div>
       )}
-      <h3 className="text-panel-title mb-2">Grading</h3>
+      <h3 className="text-panel-title mb-2">{tr('Grading')}</h3>
       <p
         className="text-small mb-2"
         style={{ color: 'var(--color-text-muted)' }}
       >
-        Base size: {grading.baseSize}. Select a point and set dx/dy for other
-        sizes.
+        {tr('Base size: {0}. Select a point and set dx/dy for other sizes.', grading.baseSize)}
       </p>
       {grading.sizes.length >= 2 && (
         <div className="panel-chrome p-3 mb-3">
           <h4 className="text-small font-medium mb-2">
-            Interpolate between sizes
+            {tr('Interpolate between sizes')}
           </h4>
           <p
             className="text-xs mb-2"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Blend two graded sizes and apply to base piece. t=0 → size A, t=1 →
-            size B.
+            {tr('Blend two graded sizes and apply to base piece. t=0 → size A, t=1 → size B.')}
           </p>
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <select
               className="input-base px-2 py-1.5 text-small"
               value={blendSizeA}
               onChange={(e) => setBlendSizeA(e.target.value)}
-              aria-label="Size A"
+              aria-label={tr('Size A')}
             >
-              <option value="">Size A</option>
+              <option value="">{tr('Size A')}</option>
               {grading.sizes.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -5043,9 +5041,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               className="input-base px-2 py-1.5 text-small"
               value={blendSizeB}
               onChange={(e) => setBlendSizeB(e.target.value)}
-              aria-label="Size B"
+              aria-label={tr('Size B')}
             >
-              <option value="">Size B</option>
+              <option value="">{tr('Size B')}</option>
               {grading.sizes.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -5063,7 +5061,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 onChange={(e) => setBlendT(Number(e.target.value))}
                 className="w-20"
               />
-              <span className="font-mono w-8">{blendT.toFixed(2)}</span>
+              <span className="font-mono w-8">{decimal(blendT.toFixed(2))}</span>
             </label>
           </div>
           <button
@@ -5078,17 +5076,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               const blended = blendPieces(pa, pb, blendT)
               pushSnapshot(pieces, grading)
               setPiece((p) => ({ ...p, points: blended.points }))
-              setMessage('Blend applied to base piece.', 2000)
+              setMessage(tr('Blend applied to base piece.'), 2000)
             }}
           >
-            Apply blend to base
+            {tr('Apply blend to base')}
           </button>
         </div>
       )}
       {selectedPoint && (
         <div className="space-y-2">
           <p className="text-small font-medium">
-            Point {selectedPoint.id.slice(0, 8)}…
+            {tr('Point {0}…', selectedPoint.id.slice(0, 8))}
           </p>
           {grading.sizes
             .filter((s) => s !== grading.baseSize)
@@ -5114,7 +5112,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     <span className="w-6">{sizeName}</span>
                     <input
                       type="number"
-                      placeholder="dx"
+                      placeholder={tr('dx')}
                       value={d.dx}
                       onChange={(e) =>
                         setPointGrading(
@@ -5125,11 +5123,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         )
                       }
                       className="input-base w-14 px-2 py-1 text-small font-mono"
-                      title={`Manual dx (${settings.units})`}
+                      title={tr('Manual dx ({0})', settings.units)}
                     />
                     <input
                       type="number"
-                      placeholder="dy"
+                      placeholder={tr('dy')}
                       value={d.dy}
                       onChange={(e) =>
                         setPointGrading(
@@ -5140,20 +5138,20 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         )
                       }
                       className="input-base w-14 px-2 py-1 text-small font-mono"
-                      title="Manual dy (mm)"
+                      title={tr('Manual dy (mm)')}
                     />
                     <span
                       className="text-xs font-mono"
                       style={{ color: 'var(--color-text-muted)' }}
-                      title="Rules + manual"
+                      title={tr('Rules + manual')}
                     >
-                      = {total.dx.toFixed(1)},{total.dy.toFixed(1)}
+                      = {xy(total.dx, total.dy)}
                     </span>
                   </div>
                   {breakdown.ruleContributions.length > 0 && (
                     <div
                       className="pl-6 space-y-0.5"
-                      title="Which grade rule contributed what, before the manual override is added"
+                      title={tr('Which grade rule contributed what, before the manual override is added')}
                     >
                       {breakdown.ruleContributions.map((c) => (
                         <div
@@ -5166,7 +5164,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         >
                           {c.ruleName}:{' '}
                           <span style={{ color: 'var(--color-computed)' }}>
-                            {c.dx.toFixed(1)},{c.dy.toFixed(1)}
+                            {xy(c.dx, c.dy)}
                           </span>
                         </div>
                       ))}
@@ -5175,10 +5173,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                           className="text-xs font-mono pl-2"
                           style={{ color: 'var(--color-text-muted)' }}
                         >
-                          = rules:{' '}
+                          {tr('= rules:')}{' '}
                           <span style={{ color: 'var(--color-computed)' }}>
-                            {breakdown.ruleDx.toFixed(1)},
-                            {breakdown.ruleDy.toFixed(1)}
+                            {xy(breakdown.ruleDx, breakdown.ruleDy)}
                           </span>
                         </div>
                       )}
@@ -5194,7 +5191,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         className="mt-4 border-t pt-3"
         style={{ borderColor: 'var(--color-border-subtle)' }}
       >
-        <h4 className="text-small font-medium mb-2">Grade table</h4>
+        <h4 className="text-small font-medium mb-2">{tr('Grade table')}</h4>
         <GradeTable
           piece={piece}
           grading={grading}
@@ -5206,26 +5203,26 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         className="mt-4 border-t pt-3"
         style={{ borderColor: 'var(--color-border-subtle)' }}
       >
-        <h4 className="text-small font-medium mb-2">Grade rules</h4>
+        <h4 className="text-small font-medium mb-2">{tr('Grade rules')}</h4>
         <p
           className="text-xs mb-2"
           style={{ color: 'var(--color-text-muted)' }}
         >
-          Rules compute dx/dy per size step. Variables:{' '}
-          <span className="font-mono">step</span>,{' '}
+          {tr('Rules compute dx/dy per size step. Variables:')}{' '}
+          <span className="font-mono">{tr('step')}</span>,{' '}
           <span className="font-mono">absStep</span>,{' '}
-          <span className="font-mono">sign</span>.
+          <span className="font-mono">{tr('sign')}</span>.
         </p>
         <div className="flex items-center gap-2 mb-2">
           <button
             type="button"
             className="btn-secondary px-2 py-1 text-small"
             disabled={(grading.rules ?? []).length === 0}
-            title="Save these grade rules to a standalone file others can import"
+            title={tr('Save these grade rules to a standalone file others can import')}
             onClick={() => {
               const json = serializeGradeRules(
                 grading.rules ?? [],
-                `${piece?.name || 'Pattern'} grade rules`
+                tr('{0} grade rules', tName(piece?.name || '') || tr('Pattern'))
               )
               const blob = new Blob([json], { type: 'application/json' })
               const url = URL.createObjectURL(blob)
@@ -5234,21 +5231,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               a.download = 'grade-rules.json'
               a.click()
               URL.revokeObjectURL(url)
-              setMessage('Exported grade rules.', 1800)
+              setMessage(tr('Exported grade rules.'), 1800)
             }}
           >
-            Export rules
+            {tr('Export rules')}
           </button>
           <label
             className="btn-secondary px-2 py-1 text-small cursor-pointer"
-            title="Import grade rules from a file (added alongside existing rules, not bound to any point yet)"
+            title={tr('Import grade rules from a file (added alongside existing rules, not bound to any point yet)')}
           >
-            Import rules
+            {tr('Import rules')}
             <input
               type="file"
               accept=".json,application/json"
               className="sr-only"
-              aria-label="Import grade rules"
+              aria-label={tr('Import grade rules')}
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 if (!file) return
@@ -5270,14 +5267,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ],
                     }))
                     setMessage(
-                      `Imported ${lib.rules.length} grade rule${lib.rules.length === 1 ? '' : 's'}.`,
+                      tn(lib.rules.length, 'Imported {0} grade rule.', 'Imported {0} grade rules.'),
                       2200
                     )
                   } catch (err) {
                     setMessage(
                       err instanceof Error
                         ? err.message
-                        : 'Failed to import grade rules.',
+                        : tr('Failed to import grade rules.'),
                       3000
                     )
                   }
@@ -5294,7 +5291,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="text-small"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            No rules yet.
+            {tr('No rules yet.')}
           </div>
         ) : (
           <ul className="space-y-2 mb-3">
@@ -5309,7 +5306,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       className="text-xs font-mono"
                       style={{ color: 'var(--color-text-muted)' }}
                     >
-                      dx: {r.dxExpr || '0'} · dy: {r.dyExpr || '0'}
+                      {tr('dx:')}{' '}{r.dxExpr || '0'}{' '}{tr('· dy:')}{' '}{r.dyExpr || '0'}
                       {r.stepThreshold != null &&
                       ((r.dxExprAbove ?? '').trim() ||
                         (r.dyExprAbove ?? '').trim()) ? (
@@ -5317,7 +5314,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                           className="block mt-0.5"
                           style={{ color: 'var(--color-accent)' }}
                         >
-                          + above step {r.stepThreshold}
+                          {tr('+ above step {0}', r.stepThreshold)}
                         </span>
                       ) : null}
                     </div>
@@ -5365,9 +5362,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       if (assignSeamAllowanceRuleId === r.id)
                         setAssignSeamAllowanceRuleId('')
                     }}
-                    title="Remove rule"
+                    title={tr('Remove rule')}
                   >
-                    Remove
+                    {tr('Remove')}
                   </button>
                 </div>
               </li>
@@ -5378,7 +5375,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         <div className="grid grid-cols-1 gap-2 mb-3">
           <input
             className="input-base px-3 py-2 text-small"
-            placeholder="Rule name (e.g. Shoulder width)"
+            placeholder={tr('Rule name (e.g. Shoulder width)')}
             value={newRuleName}
             onChange={(e) => setNewRuleName(e.target.value)}
           />
@@ -5387,7 +5384,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               className="block mb-1"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Preset
+              {tr('Preset')}
             </span>
             <select
               className="input-base px-3 py-2 text-small w-full"
@@ -5403,19 +5400,19 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   setNewRuleDy('0')
                 }
               }}
-              aria-label="Grade rule preset"
+              aria-label={tr('Grade rule preset')}
             >
-              <option value="custom">Custom</option>
-              <option value="linear">Linear (e.g. step * 4)</option>
+              <option value="custom">{tr('Custom')}</option>
+              <option value="linear">{tr('Linear (e.g. step * 4)')}</option>
               <option value="quadratic">
-                Quadratic (e.g. sign * 4 * step²)
+                {tr('Quadratic (e.g. sign * 4 * step²)')}
               </option>
             </select>
           </label>
           <div className="grid grid-cols-2 gap-2">
             <input
               className="input-base px-3 py-2 text-small font-mono"
-              placeholder="dx expr (e.g. 4*step)"
+              placeholder={tr('dx expr (e.g. 4*step)')}
               value={newRuleDx}
               onChange={(e) => {
                 setNewRuleDx(e.target.value)
@@ -5424,7 +5421,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             />
             <input
               className="input-base px-3 py-2 text-small font-mono"
-              placeholder="dy expr (e.g. 0)"
+              placeholder={tr('dy expr (e.g. 0)')}
               value={newRuleDy}
               onChange={(e) => {
                 setNewRuleDy(e.target.value)
@@ -5436,26 +5433,26 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="text-xs mb-1"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Plus-size: use larger increments above a step
+            {tr('Plus-size: use larger increments above a step')}
           </div>
           <div className="grid grid-cols-3 gap-2 mb-2">
             <input
               type="number"
               className="input-base px-3 py-2 text-small"
-              placeholder="Above step"
+              placeholder={tr('Above step')}
               value={newRuleStepThreshold}
               onChange={(e) => setNewRuleStepThreshold(e.target.value)}
-              title="When step > this value, dx/dy above are used"
+              title={tr('When step > this value, dx/dy above are used')}
             />
             <input
               className="input-base px-3 py-2 text-small font-mono"
-              placeholder="dx above"
+              placeholder={tr('dx above')}
               value={newRuleDxAbove}
               onChange={(e) => setNewRuleDxAbove(e.target.value)}
             />
             <input
               className="input-base px-3 py-2 text-small font-mono"
-              placeholder="dy above"
+              placeholder={tr('dy above')}
               value={newRuleDyAbove}
               onChange={(e) => setNewRuleDyAbove(e.target.value)}
             />
@@ -5499,23 +5496,23 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               setAssignRuleId(rule.id)
             }}
           >
-            Add rule
+            {tr('Add rule')}
           </button>
         </div>
 
         {selectedPoint ? (
           <div className="panel-chrome p-3">
             <div className="text-small font-medium mb-2">
-              Bind rules to selected point
+              {tr('Bind rules to selected point')}
             </div>
             <div className="flex items-center gap-2 mb-2">
               <select
                 className="input-base px-2 py-2 text-small flex-1"
                 value={assignRuleId}
                 onChange={(e) => setAssignRuleId(e.target.value)}
-                aria-label="Rule to assign"
+                aria-label={tr('Rule to assign')}
               >
-                <option value="">Select a rule…</option>
+                <option value="">{tr('Select a rule…')}</option>
                 {(grading.rules ?? []).map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -5543,7 +5540,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   })
                 }}
               >
-                Bind
+                {tr('Bind')}
               </button>
             </div>
             {(() => {
@@ -5554,7 +5551,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     className="text-xs"
                     style={{ color: 'var(--color-text-muted)' }}
                   >
-                    No bound rules for this point.
+                    {tr('No bound rules for this point.')}
                   </div>
                 )
               }
@@ -5589,7 +5586,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                           })
                         }}
                       >
-                        Unbind
+                        {tr('Unbind')}
                       </button>
                     </li>
                   ))}
@@ -5602,33 +5599,29 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             className="text-small"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Select a point to bind rules.
+            {tr('Select a point to bind rules.')}
           </div>
         )}
 
         {piece && (
           <div className="panel-chrome p-3 mt-3">
             <div className="text-small font-medium mb-1">
-              Bind rules to seam allowance (active piece)
+              {tr('Bind rules to seam allowance (active piece)')}
             </div>
             <p
               className="text-xs mb-2"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Optional — seam allowance conventionally stays constant across
-              sizes. Bind a rule here only if this piece's allowance should
-              genuinely change by size (e.g. a wider allowance for plus sizes).
-              Uses each rule's <span className="font-mono">dxExpr</span> as the
-              mm delta; <span className="font-mono">dyExpr</span> is unused.
+              {tr("Optional — seam allowance conventionally stays constant across sizes. Bind a rule here only if this piece's allowance should genuinely change by size (e.g. a wider allowance for plus sizes). Uses each rule's")}{' '}<span className="font-mono">dxExpr</span>{' '}{tr('as the mm delta;')}{' '}<span className="font-mono">dyExpr</span>{' '}{tr('is unused.')}
             </p>
             <div className="flex items-center gap-2 mb-2">
               <select
                 className="input-base px-2 py-2 text-small flex-1"
                 value={assignSeamAllowanceRuleId}
                 onChange={(e) => setAssignSeamAllowanceRuleId(e.target.value)}
-                aria-label="Rule to assign to seam allowance"
+                aria-label={tr('Rule to assign to seam allowance')}
               >
-                <option value="">Select a rule…</option>
+                <option value="">{tr('Select a rule…')}</option>
                 {(grading.rules ?? []).map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
@@ -5656,7 +5649,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   })
                 }}
               >
-                Bind
+                {tr('Bind')}
               </button>
             </div>
             {(() => {
@@ -5667,8 +5660,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     className="text-xs"
                     style={{ color: 'var(--color-text-muted)' }}
                   >
-                    No bound rules — seam allowance is fixed across sizes for
-                    this piece.
+                    {tr('No bound rules — seam allowance is fixed across sizes for this piece.')}
                   </div>
                 )
               }
@@ -5706,7 +5698,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                           })
                         }}
                       >
-                        Unbind
+                        {tr('Unbind')}
                       </button>
                     </li>
                   ))}
@@ -5724,20 +5716,20 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       style={{ borderColor: 'var(--color-border-subtle)' }}
     >
       <div className="flex items-center justify-between gap-2 mb-2">
-        <h3 className="text-panel-title">Save to my patterns</h3>
+        <h3 className="text-panel-title">{tr('Save to my patterns')}</h3>
         {canSave && (
           <span
             className="text-small"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Unsaved changes
+            {tr('Unsaved changes')}
           </span>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="text"
-          placeholder={openedPattern?.name ?? 'Pattern name'}
+          placeholder={openedPattern?.name ?? tr('Pattern name')}
           id="visual-pattern-name"
           className="input-base px-3 py-2 text-small w-56"
         />
@@ -5747,14 +5739,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             try {
               const res = await saveToRepository()
               const msg = (res as { message?: string } | void)?.message
-              setMessage(msg ?? 'Saved.', 2200)
+              setMessage(msg ?? tr('Saved.'), 2200)
             } catch (e) {
-              setSaveError(e instanceof Error ? e.message : 'Save failed')
+              setSaveError(e instanceof Error ? e.message : tr('Save failed'))
             }
           }}
           className="btn-primary px-4 py-2 text-small"
         >
-          {openedPattern?.id ? 'Save changes' : 'Save to my patterns'}
+          {openedPattern?.id ? tr('Save changes') : tr('Save to my patterns')}
         </button>
       </div>
       {saveError && (
@@ -5787,7 +5779,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   // Only rebuilt when the dialog opens or the pieces change, not on every render.
   const open3d = () => {
     if (!pieces.some((p) => isPieceVisible(p) && (p.points?.length ?? 0) >= 3)) {
-      setMessage('Nothing to preview in 3D yet — add at least 3 points to a piece.', 3000)
+      setMessage(tr('Nothing to preview in 3D yet — add at least 3 points to a piece.'), 3000)
       return
     }
     setPreview3dOpen(true)
@@ -5824,16 +5816,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                           heightMm: img.naturalHeight,
                         })
                         setActiveTool('measure')
-                        setMessage('PDF page added behind your pieces. Now drag along a length you know (a ruler, a printed square) to set its size.', 7000)
+                        setMessage(tr('PDF page added behind your pieces. Now drag along a length you know (a ruler, a printed square) to set its size.'), 7000)
                       }
                       img.onerror = () =>
-                        setImportError('Failed to load PDF preview.')
+                        setImportError(tr('Failed to load PDF preview.'))
                       img.src = dataUrl
                     } catch (err) {
                       setImportError(
                         err instanceof Error
                           ? err.message
-                          : 'Failed to load PDF.'
+                          : tr('Failed to load PDF.')
                       )
                     }
                     e.target.value = ''
@@ -5852,9 +5844,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         heightMm: img.naturalHeight,
                       })
                       setActiveTool('measure')
-                      setMessage('Photo added behind your pieces. Now drag along a length you know (a ruler, a printed square) to set its size.', 7000)
+                      setMessage(tr('Photo added behind your pieces. Now drag along a length you know (a ruler, a printed square) to set its size.'), 7000)
                     }
-                    img.onerror = () => setImportError('Failed to load image.')
+                    img.onerror = () => setImportError(tr('Failed to load image.'))
                     img.src = dataUrl
                   }
                   reader.readAsDataURL(file)
@@ -5868,7 +5860,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 style={{ background: 'var(--color-panel)' }}
               >
                 <label className="flex items-center gap-1.5">
-                  This line is
+                  {tr('This line is')}
                   <input
                     type="number"
                     min={0.1}
@@ -5890,7 +5882,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         ? inUnit.toFixed(2)
                         : inUnit.toFixed(1)
                     })()}
-                    aria-label={`Calibration length in ${settings.units}`}
+                    aria-label={tr('Calibration length in {0}', settings.units)}
                   />
                   {settings.units}
                 </label>
@@ -5901,7 +5893,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     const userValue = Number.parseFloat(calibrationMmInput)
                     if (!Number.isFinite(userValue) || userValue <= 0) {
                       setMessage(
-                        `Enter a positive number (${settings.units}) to calibrate.`,
+                        tr('Enter a positive number ({0}) to calibrate.', settings.units),
                         3000
                       )
                       return
@@ -5912,7 +5904,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       measureLine.b.y - measureLine.a.y
                     )
                     if (L < 1e-6) {
-                      setMessage('Line too short to calibrate.', 2000)
+                      setMessage(tr('Line too short to calibrate.'), 2000)
                       return
                     }
                     const s = userMm / L
@@ -5932,13 +5924,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     setMeasureLine(null)
                     setCalibrationMmInput('')
                     setMessage(
-                      'Scale calibrated. Rulers now match the background.',
+                      tr('Scale calibrated. Rulers now match the background.'),
                       3000
                     )
                   }}
-                  title="Apply scale calibration from this line"
+                  title={tr('Apply scale calibration from this line')}
                 >
-                  Apply
+                  {tr('Apply')}
                 </button>
               </span>
     ) : null
@@ -5952,7 +5944,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         createPortal(
           <div
             role="dialog"
-            aria-label="Edge length"
+            aria-label={tr('Edge length')}
             data-dim-editor
             className="fixed z-50 flex items-center gap-2 panel-chrome"
             style={{
@@ -5964,7 +5956,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             }}
           >
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-              Length
+              {tr('Length')}
             </span>
             <input
               autoFocus
@@ -5985,7 +5977,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               }}
               className="input-base px-2 py-1 text-small font-mono"
               style={{ width: 80 }}
-              aria-label={`Edge length in ${settings.units}`}
+              aria-label={tr('Edge length in {0}', settings.units)}
             />
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
               {settings.units}
@@ -5999,12 +5991,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 setDimAnchor(null)
               }}
             >
-              Set
+              {tr('Set')}
             </button>
             <button
               type="button"
               className="btn-secondary px-2 py-1 text-small"
-              aria-label="Close"
+              aria-label={tr('Close')}
               onClick={() => {
                 setSelectedDimSeg(null)
                 setDimAnchor(null)
@@ -6019,7 +6011,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         x={headsUpScreenPos?.x ?? 0}
         y={headsUpScreenPos?.y ?? 0}
         visible={!!lineDraft && !!headsUpScreenPos}
-        placeholder={`Length (${settings.units}) or length, angle°`}
+        placeholder={tr('Length ({0}) or length, angle°', settings.units)}
         units={settings.units}
         onSubmit={commitLineFromHeadsUp}
         onCancel={() => {
@@ -6045,13 +6037,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           <>
             {grading.sizes.length > 1 ? (
               <label className="flex items-center text-small" style={{ gap: 6, color: 'var(--color-text-muted)' }}>
-                Size
+                {tr('Size')}
                 <select
                   value={viewSize}
                   onChange={(e) => setViewSize(e.target.value)}
                   className="input-base text-small"
                   style={{ padding: '3px 6px' }}
-                  title="Which size you're viewing and editing"
+                  title={tr("Which size you're viewing and editing")}
                 >
                   {grading.sizes.map((s) => (
                     <option key={s} value={s}>
@@ -6061,12 +6053,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 </select>
               </label>
             ) : (
-              <span className="text-small" style={{ color: 'var(--color-text-muted)' }} title="Size this pattern is drafted for">
+              <span className="text-small" style={{ color: 'var(--color-text-muted)' }} title={tr('Size this pattern is drafted for')}>
                 {/^(one|one size|default|base)$/i.test(grading.sizes[0] ?? '') ? (
-                  'One size'
+                  tr('One size')
                 ) : (
                   <>
-                    {isSizeLikeName(grading.sizes[0] ?? '') ? 'Size' : 'For'}{' '}
+                    {isSizeLikeName(grading.sizes[0] ?? '') ? tr('Size') : tr('For')}{' '}
                     <strong style={{ color: 'var(--color-text)', fontWeight: 500 }}>{grading.sizes[0] ?? '—'}</strong>
                   </>
                 )}
@@ -6076,41 +6068,41 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               type="button"
               className="toggle-chip"
               onClick={() => setSizesOpen(true)}
-              title="Add or remove sizes"
+              title={tr('Add or remove sizes')}
             >
-              {grading.sizes.length > 1 ? 'Sizes…' : '+ Add sizes'}
+              {grading.sizes.length > 1 ? tr('Sizes…') : tr('+ Add sizes')}
             </button>
             {draftedFromMeasurements && (
               <button
                 type="button"
                 className="toggle-chip"
                 onClick={() => setMeasurementsOpen(true)}
-                title={`Change the measurements this pattern is drafted from (${grading.baseSize}) — your changes by hand are kept`}
+                title={tr('Change the measurements this pattern is drafted from ({0}) — your changes by hand are kept', grading.baseSize)}
               >
-                Measurements…
+                {tr('Measurements…')}
               </button>
             )}
             <span className="w-px h-4 bg-[var(--color-border)]" aria-hidden />
             <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-              Snap<span className="max-[1199px]:hidden"> to</span>
+              {tr('Snap')}<span className="max-[1199px]:hidden">{' '}{tr('to')}</span>
             </span>
             <button
               type="button"
               onClick={() => setSnapToGrid((s) => !s)}
               className="toggle-chip"
               aria-pressed={snapToGrid}
-              title="Snap to grid — points jump to the grid while you drag"
+              title={tr('Snap to grid — points jump to the grid while you drag')}
             >
-              Grid
+              {tr('Grid')}
             </button>
             <button
               type="button"
               onClick={() => setSnapToPoints((s) => !s)}
               className="toggle-chip"
               aria-pressed={snapToPoints}
-              title="Snap to points — points jump to nearby points and edges"
+              title={tr('Snap to points — points jump to nearby points and edges')}
             >
-              Points
+              {tr('Points')}
             </button>
             <span className="flex-1" />
             {calibrationControl}
@@ -6122,21 +6114,21 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 setValidationResult(result)
                 setValidateOpen(true)
               }}
-              title="Check pattern — open outlines, missing grainlines, seams that don't match…"
-              aria-label="Check pattern"
+              title={tr("Check pattern — open outlines, missing grainlines, seams that don't match…")}
+              aria-label={tr('Check pattern')}
             >
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M3 8.5 6.5 12 13 4.5" />
               </svg>
-              <span className="max-[1199px]:hidden">Check pattern</span>
-              <span className="min-[1200px]:hidden">Check</span>
+              <span className="max-[1199px]:hidden">{tr('Check pattern')}</span>
+              <span className="min-[1200px]:hidden">{tr('Check')}</span>
             </button>
-            <button type="button" className="toggle-chip" title="See the garment on a dress form, in 3D" onClick={open3d}>
-              3D view
+            <button type="button" className="toggle-chip" title={tr('See the garment on a dress form, in 3D')} onClick={open3d}>
+              {tr('3D view')}
             </button>
             <details className="relative">
-              <summary className="toggle-chip list-none" title="More actions">
-                More
+              <summary className="toggle-chip list-none" title={tr('More actions')}>
+                {tr('More')}
                 <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
                   <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                 </svg>
@@ -6149,13 +6141,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   if ((e.target as Element).closest('button[role="menuitem"]')) e.currentTarget.closest('details')?.removeAttribute('open')
                 }}
               >
-                <label className="menu-item cursor-pointer" role="menuitem" title="Put a photo or PDF of a pattern behind your pieces and draw over it">
-                  Trace a photo or PDF…
+                <label className="menu-item cursor-pointer" role="menuitem" title={tr('Put a photo or PDF of a pattern behind your pieces and draw over it')}>
+                  {tr('Trace a photo or PDF…')}
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,application/pdf,.pdf"
                     className="sr-only"
-                    aria-label="Trace a photo or PDF"
+                    aria-label={tr('Trace a photo or PDF')}
                     onChange={onBackgroundFile}
                   />
                 </label>
@@ -6167,19 +6159,19 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     onClick={() => {
                       setCanvasBackground(null)
                       setMeasureLine(null)
-                      setMessage('Photo removed.', 2000)
+                      setMessage(tr('Photo removed.'), 2000)
                     }}
                   >
-                    Remove the photo
+                    {tr('Remove the photo')}
                   </button>
                 )}
                 <label className="menu-item cursor-pointer" role="menuitem">
-                  Import SVG outline…
+                  {tr('Import SVG outline…')}
                   <input
                     type="file"
                     accept=".svg"
                     className="sr-only"
-                    aria-label="Import SVG"
+                    aria-label={tr('Import SVG')}
                 onChange={(e) => {
                   setImportError(null)
                   const file = e.target.files?.[0]
@@ -6193,7 +6185,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       imported.length === 0 ||
                       imported.every((p) => p.points.length === 0)
                     ) {
-                      setImportError('No paths found in SVG.')
+                      setImportError(tr('No paths found in SVG.'))
                       return
                     }
                     pushSnapshot(pieces, grading)
@@ -6202,7 +6194,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     setSelectedPointId(null)
                     if (hadUnsupportedCommands) {
                       setImportError(
-                        'Some unsupported path commands were skipped — the imported shape may be incomplete.'
+                        tr('Some unsupported path commands were skipped — the imported shape may be incomplete.')
                       )
                     }
                   }
@@ -6217,7 +6209,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   onClick={open3d}
                   role="menuitem"
                 >
-                  3D preview…
+                  {tr('3D preview…')}
                 </button>
               </div>
             </details>
@@ -6228,50 +6220,50 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               className="text-panel-title"
               style={{ color: 'var(--color-text)' }}
             >
-              Visual pattern editor
+              {tr('Visual pattern editor')}
             </span>
             <div
               className="flex items-center"
               style={{ gap: 'var(--space-2)' }}
               role="group"
-              aria-label="History"
+              aria-label={tr('History')}
             >
               <button
                 type="button"
                 className="btn-secondary px-3 py-1.5 text-small disabled:opacity-50"
-                title="Undo (Ctrl/Cmd+Z)"
-                aria-label="Undo"
+                title={tr('Undo (Ctrl/Cmd+Z)')}
+                aria-label={tr('Undo')}
                 disabled={!undoRedo?.canUndo}
                 onClick={() => {
                   undoRedo?.onUndo()
-                  setMessage('Undone', 1500)
+                  setMessage(tr('Undone'), 1500)
                 }}
               >
-                Undo
+                {tr('Undo')}
               </button>
               <button
                 type="button"
                 className="btn-secondary px-3 py-1.5 text-small disabled:opacity-50"
-                title="Redo (Ctrl/Cmd+Shift+Z)"
-                aria-label="Redo"
+                title={tr('Redo (Ctrl/Cmd+Shift+Z)')}
+                aria-label={tr('Redo')}
                 disabled={!undoRedo?.canRedo}
                 onClick={() => {
                   undoRedo?.onRedo()
-                  setMessage('Redone', 1500)
+                  setMessage(tr('Redone'), 1500)
                 }}
               >
-                Redo
+                {tr('Redo')}
               </button>
             </div>
             <button
               type="button"
               className="btn-primary px-3 py-1.5 text-small disabled:opacity-50"
-              title="Save (Ctrl/Cmd+S)"
-              aria-label="Save"
+              title={tr('Save (Ctrl/Cmd+S)')}
+              aria-label={tr('Save')}
               disabled={!canSave || saving}
               onClick={() => requestSave()}
             >
-              {saving ? 'Saving…' : 'Save'}
+              {saving ? tr('Saving…') : tr('Save')}
             </button>
             <span
               className="shrink-0 w-px bg-[var(--color-border)]"
@@ -6297,10 +6289,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ? 'var(--color-accent)'
                       : 'var(--color-text-muted)',
                 }}
-                title="Draft mode"
+                title={tr('Draft mode')}
                 onClick={() => setCanvasViewMode('draft')}
               >
-                Draft
+                {tr('Draft')}
               </button>
               <button
                 type="button"
@@ -6317,10 +6309,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ? 'var(--color-accent)'
                       : 'var(--color-text-muted)',
                 }}
-                title="Detail mode"
+                title={tr('Detail mode')}
                 onClick={() => setCanvasViewMode('detail')}
               >
-                Detail
+                {tr('Detail')}
               </button>
               <button
                 type="button"
@@ -6337,10 +6329,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       ? 'var(--color-accent)'
                       : 'var(--color-text-muted)',
                 }}
-                title="Grade mode — overlay all sizes"
+                title={tr('Grade mode — overlay all sizes')}
                 onClick={() => setCanvasViewMode('grade')}
               >
-                Grade
+                {tr('Grade')}
               </button>
               <button
                 type="button"
@@ -6358,17 +6350,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       : 'var(--color-text-muted)',
                 }}
                 disabled={!pieces.some((p) => (p.points?.length ?? 0) > 0)}
-                title="Layout mode — arrange pieces on fabric for print/export"
+                title={tr('Layout mode — arrange pieces on fabric for print/export')}
                 onClick={() => setCanvasViewMode('layout')}
               >
-                Layout
+                {tr('Layout')}
               </button>
             </span>
             <div
               className="flex items-center gap-0 border-b-2 border-transparent"
               style={{ borderColor: 'var(--color-border-subtle)' }}
               role="toolbar"
-              aria-label="Draft tools"
+              aria-label={tr('Draft tools')}
             >
               {VISUAL_TOOLS_ORDER.map((tool) => {
                 const IconComponent = VISUAL_TOOL_ICONS[tool]
@@ -6401,7 +6393,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               })}
             </div>
             <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
-            <label className="text-small font-medium">View size</label>
+            <label className="text-small font-medium">{tr('View size')}</label>
             <select
               value={viewSize}
               onChange={(e) => setViewSize(e.target.value)}
@@ -6421,9 +6413,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               }}
               disabled={!isEditingBase}
               className="btn-primary px-4 py-2 text-small disabled:opacity-50"
-              aria-label="Add point to piece"
+              aria-label={tr('Add point to piece')}
             >
-              Add point
+              {tr('Add point')}
             </button>
             <span className="w-px h-5 bg-[var(--color-border)]" aria-hidden />
             <button
@@ -6434,17 +6426,17 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 setValidationResult(result)
                 setValidateOpen(true)
               }}
-              title="Validate for production"
+              title={tr('Validate for production')}
             >
-              Validate…
+              {tr('Validate…')}
             </button>
             <button
               type="button"
               className="btn-secondary px-4 py-2 text-small"
               onClick={() => setExportOpen(true)}
-              title="Export to file"
+              title={tr('Export to file')}
             >
-              Export…
+              {tr('Export…')}
             </button>
             <button
               type="button"
@@ -6453,22 +6445,22 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 const printable = pieces.filter((p) => isPieceVisible(p))
                 if (!printable.some((p) => p.points.length > 0)) {
                   setMessage(
-                    'Nothing to print yet — add points or import an SVG first.',
+                    tr('Nothing to print yet — add points or import an SVG first.'),
                     3000
                   )
                   return
                 }
                 setPrintOpen(true)
               }}
-              title="Print with preview"
+              title={tr('Print with preview')}
             >
-              Print…
+              {tr('Print…')}
             </button>
             <button
               type="button"
               className="btn-secondary px-4 py-2 text-small"
               onClick={open3d}
-              title="See the garment on a dress form"
+              title={tr('See the garment on a dress form')}
             >
               3D…
             </button>
@@ -6477,18 +6469,18 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 type="button"
                 className="btn-secondary px-4 py-2 text-small"
                 onClick={() => setCanvasViewMode('layout')}
-                title="Arrange for print — switch to Layout mode"
+                title={tr('Arrange for print — switch to Layout mode')}
               >
-                Send to Layout
+                {tr('Send to Layout')}
               </button>
             )}
             <label className="btn-secondary px-4 py-2 text-small cursor-pointer">
-              Import SVG
+              {tr('Import SVG')}
               <input
                 type="file"
                 accept=".svg"
                 className="sr-only"
-                aria-label="Import SVG"
+                aria-label={tr('Import SVG')}
                 onChange={(e) => {
                   setImportError(null)
                   const file = e.target.files?.[0]
@@ -6503,7 +6495,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                       imported.every((p) => p.points.length === 0)
                     ) {
                       setImportError(
-                        'No paths found in SVG. Make sure it contains one or more <path d="..."> elements.'
+                        tr('No paths found in SVG. Make sure it contains one or more <path d="..."> elements.')
                       )
                       return
                     }
@@ -6513,7 +6505,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     setSelectedPointId(null)
                     if (hadUnsupportedCommands) {
                       setImportError(
-                        'Some unsupported path commands were skipped — the imported shape may be incomplete.'
+                        tr('Some unsupported path commands were skipped — the imported shape may be incomplete.')
                       )
                     }
                   }
@@ -6523,12 +6515,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               />
             </label>
             <label className="btn-secondary px-4 py-2 text-small cursor-pointer">
-              Import background
+              {tr('Import background')}
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp,application/pdf,.pdf"
                 className="sr-only"
-                aria-label="Import background image or PDF"
+                aria-label={tr('Import background image or PDF')}
                 onChange={onBackgroundFile}
               />
             </label>
@@ -6539,11 +6531,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 onClick={() => {
                   setCanvasBackground(null)
                   setMeasureLine(null)
-                  setMessage('Background removed.', 2000)
+                  setMessage(tr('Background removed.'), 2000)
                 }}
-                title="Remove background image"
+                title={tr('Remove background image')}
               >
-                Remove background
+                {tr('Remove background')}
               </button>
             )}
             {calibrationControl}
@@ -6552,25 +6544,25 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               onClick={() => setSnapToGrid((s) => !s)}
               active={snapToGrid}
               aria-pressed={snapToGrid}
-              title="Snap to grid"
+              title={tr('Snap to grid')}
             >
-              Snap
+              {tr('Snap')}
             </TabButton>
             <TabButton
               onClick={() => setSnapToPoints((s) => !s)}
               active={snapToPoints}
               aria-pressed={snapToPoints}
-              title="Snap to point"
+              title={tr('Snap to point')}
             >
-              Snap pts
+              {tr('Snap pts')}
             </TabButton>
             <TabButton
               onClick={() => setShowDimensions((s) => !s)}
               active={showDimensions}
               aria-pressed={showDimensions}
-              title="Dimensions"
+              title={tr('Dimensions')}
             >
-              Dims
+              {tr('Dims')}
             </TabButton>
             {isEditingBase && selectedPointIds.length > 1 && (
               <span className="flex items-center gap-1">
@@ -6578,7 +6570,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   type="button"
                   onClick={() => rotateSelection(-15)}
                   className="btn-secondary px-2 py-1 text-small"
-                  title="Rotate selection -15°"
+                  title={tr('Rotate selection -15°')}
                 >
                   ⟲ 15°
                 </button>
@@ -6586,7 +6578,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   type="button"
                   onClick={() => rotateSelection(15)}
                   className="btn-secondary px-2 py-1 text-small"
-                  title="Rotate selection +15°"
+                  title={tr('Rotate selection +15°')}
                 >
                   ⟳ 15°
                 </button>
@@ -6594,7 +6586,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   type="button"
                   onClick={() => rotateSelection(-90)}
                   className="btn-secondary px-2 py-1 text-small"
-                  title="Rotate selection -90°"
+                  title={tr('Rotate selection -90°')}
                 >
                   ⟲ 90°
                 </button>
@@ -6602,7 +6594,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   type="button"
                   onClick={() => rotateSelection(90)}
                   className="btn-secondary px-2 py-1 text-small"
-                  title="Rotate selection +90°"
+                  title={tr('Rotate selection +90°')}
                 >
                   ⟳ 90°
                 </button>
@@ -6615,8 +6607,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 style={{ color: 'var(--color-text-muted)' }}
               >
                 {viewSize !== grading.baseSize
-                  ? `Switch to base size (${grading.baseSize}) to edit points.`
-                  : 'Active layer is locked.'}
+                  ? tr('Switch to base size ({0}) to edit points.', grading.baseSize)
+                  : tr('Active layer is locked.')}
               </span>
             )}
           </>
@@ -6645,7 +6637,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 : 'flex-[0_0_70%] min-w-0 min-h-0 flex flex-col overflow-hidden'
             }
           >
-            <CanvasErrorBoundary fallbackTitle="Canvas error">
+            <CanvasErrorBoundary fallbackTitle={tr('Canvas error')}>
               <div className="flex-1 min-h-0 flex flex-col panel-chrome overflow-hidden relative">
                 {activeTool !== 'select' && TOOL_INSTRUCTIONS[activeTool] && (
                   <div
@@ -6668,7 +6660,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   >
                     <strong style={{ color: 'var(--color-accent)', whiteSpace: 'nowrap' }}>{VISUAL_TOOL_LABELS[activeTool]}</strong>
                     <span>{TOOL_INSTRUCTIONS[activeTool]}</span>
-                    <span style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>· Esc to stop</span>
+                    <span style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>{tr('· Esc to stop')}</span>
                   </div>
                 )}
                 {(canvasViewMode === 'grade' || !isEditingBase) && (
@@ -6692,7 +6684,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     {canvasViewMode === 'grade' ? (
                       grading.sizes.length > 1 ? (
                         <>
-                          <span style={{ color: 'var(--color-text-muted)' }}>Sizes</span>
+                          <span style={{ color: 'var(--color-text-muted)' }}>{tr('Sizes')}</span>
                           {grading.sizes.map((sz) => {
                             const others = grading.sizes.filter((x) => x !== grading.baseSize)
                             const color =
@@ -6705,30 +6697,30 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                               <span key={sz} className="inline-flex items-center" style={{ gap: 4 }}>
                                 <span style={{ width: 14, height: 3, borderRadius: 2, background: color }} />
                                 {sz}
-                                {sz === grading.baseSize ? ' (base)' : ''}
+                                {sz === grading.baseSize ? tr(' (base)') : ''}
                               </span>
                             )
                           })}
                           <button type="button" className="toggle-chip pointer-events-auto" onClick={() => setSizesOpen(true)}>
-                            Sizes…
+                            {tr('Sizes…')}
                           </button>
                         </>
                       ) : (
                         <span className="inline-flex items-center" style={{ gap: 'var(--space-2)' }}>
-                          <span style={{ color: 'var(--color-text-muted)' }}>This pattern has one size.</span>
+                          <span style={{ color: 'var(--color-text-muted)' }}>{tr('This pattern has one size.')}</span>
                           <button
                             type="button"
                             className="toggle-chip pointer-events-auto"
                             onClick={() => setSizesOpen(true)}
                           >
-                            Add sizes…
+                            {tr('Add sizes…')}
                           </button>
                         </span>
                       )
                     ) : (
                       <span>
-                        Viewing size <strong>{viewSize}</strong>
-                        <span style={{ color: 'var(--color-text-muted)' }}> — edits are saved as grading from {grading.baseSize}</span>
+                        {tr('Viewing size')}{' '}<strong>{viewSize}</strong>
+                        <span style={{ color: 'var(--color-text-muted)' }}>{' '}{tr('— edits are saved as grading from {0}', grading.baseSize)}</span>
                       </span>
                     )}
                   </div>
@@ -6745,13 +6737,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   }}
                   toolName={
                     activeTool === 'curve'
-                      ? 'Curve — Click segment to convert, or point to add curve'
+                      ? tr('Curve — Click segment to convert, or point to add curve')
                       : activeTool === 'addPoint'
-                        ? 'Add point — Click segment or empty space to add point'
+                        ? tr('Add point — Click segment or empty space to add point')
                         : activeTool === 'rectangle'
-                          ? 'Rectangle — Drag to draw'
+                          ? tr('Rectangle — Drag to draw')
                           : activeTool === 'line'
-                            ? 'Line — Drag to draw'
+                            ? tr('Line — Drag to draw')
                             : VISUAL_TOOL_LABELS[activeTool]
                   }
                   activeMeasurement={activeMeasurementText}
@@ -6800,8 +6792,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                         fontSize={14 * upp}
                         fill="var(--color-text-muted)"
                       >
-                        Add point tool: click to draw. Or import SVG / choose a
-                        template (New → Visual).
+                        {tr('Add point tool: click to draw. Or import SVG / choose a template (New → Visual).')}
                       </text>
                     </g>
                   )}
@@ -7138,7 +7129,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                             e.preventDefault()
                             e.stopPropagation()
                             if (!isEditingBase) {
-                              setMessage('Lengths are changed on the base size — switch the size picker back to it first.', 3500)
+                              setMessage(tr('Lengths are changed on the base size — switch the size picker back to it first.'), 3500)
                               return
                             }
                             setSelectedDimSeg(d.i)
@@ -7307,7 +7298,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                           aria-hidden
                         >
                           <title>
-                            Shares a grade rule with the selected point
+                            {tr('Shares a grade rule with the selected point')}
                           </title>
                         </circle>
                       )}
@@ -7386,7 +7377,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     )}
                   {(annotations?.length ?? 0) > 0 && (
                     <g
-                      aria-label="Annotations"
+                      aria-label={tr('Annotations')}
                       style={{ pointerEvents: 'none' }}
                     >
                       {annotations.map((a) => {
@@ -7467,9 +7458,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       )}
       <ConfirmDialog
         open={confirmAction !== null}
-        title="Remove piece"
-        message="Remove this piece? This cannot be undone."
-        confirmLabel="Remove"
+        title={tr('Remove piece')}
+        message={tr('Remove this piece? This cannot be undone.')}
+        confirmLabel={tr('Remove')}
         variant="destructive"
         onConfirm={() => {
           if (confirmAction === 'remove-piece') {
@@ -7483,10 +7474,10 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       />
       <ConfirmDialog
         open={compassIntersectionChoice !== null}
-        title="Two intersections"
-        message="Which intersection do you want to use?"
-        confirmLabel="Use first"
-        secondaryConfirmLabel="Use second"
+        title={tr('Two intersections')}
+        message={tr('Which intersection do you want to use?')}
+        confirmLabel={tr('Use first')}
+        secondaryConfirmLabel={tr('Use second')}
         variant="primary"
         onConfirm={() => {
           if (compassIntersectionChoice == null) return
@@ -7502,7 +7493,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             setSelectedPointIds([newId])
           }
           setCompassState(null)
-          setMessage('Point added.', 1200)
+          setMessage(tr('Point added.'), 1200)
           setCompassIntersectionChoice(null)
         }}
         onSecondaryConfirm={() => {
@@ -7519,7 +7510,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             setSelectedPointIds([newId])
           }
           setCompassState(null)
-          setMessage('Point added.', 1200)
+          setMessage(tr('Point added.'), 1200)
           setCompassIntersectionChoice(null)
         }}
         onCancel={() => {
@@ -7546,7 +7537,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           setValidateOpen(false)
           setValidationResult(null)
         }}
-        header="Check pattern"
+        header={tr('Check pattern')}
         maxWidth="max-w-lg"
       >
         <ValidationPanel
@@ -7563,7 +7554,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       <ExportDialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        title={openedPattern?.name ?? 'Pattern'}
+        title={openedPattern?.name ?? tr('Pattern')}
         pieces={(viewSize === grading.baseSize ? pieces : gradedPieces).filter(
           (_, idx) => isPieceVisible(pieces[idx] as PatternPiece)
         )}
@@ -7577,7 +7568,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       <PrintPreviewDialog
         open={printOpen}
         onClose={() => setPrintOpen(false)}
-        title={openedPattern?.name ?? 'Pattern'}
+        title={openedPattern?.name ?? tr('Pattern')}
         pieces={pieces.filter((p) => isPieceVisible(p))}
         grading={grading}
         sizeName={viewSize}
@@ -7600,7 +7591,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           // A band sized to the waist or neckline grows and shrinks with it in every size.
           if (sizedTo && grading.sizes.length > 1) setGrading(gradeBandToEdge(placed, pieces, grading, sizedTo))
           setActivePieceIndex(pieces.length)
-          setMessage(`${placed.name} added. Undo with Ctrl+Z.`, 3000)
+          setMessage(tr('{0} added. Undo with Ctrl+Z.', tName(placed.name)), 3000)
         }}
       />
       <OpeningDialog
@@ -7652,7 +7643,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           if (grading.sizes.length > 1) setGrading(gradeFacing(src, edge, widthMm, moved, grading))
           setActivePieceIndex(idx + 1)
           setMessage(
-            result.warnings.length ? `${moved.name} added. ${result.warnings[0]}` : `${moved.name} added. Undo with Ctrl+Z.`,
+            result.warnings.length ? tr('{0} added. {1}', tName(moved.name), result.warnings[0]) : tr('{0} added. Undo with Ctrl+Z.', tName(moved.name)),
             result.warnings.length ? 9000 : 3500,
           )
         }}
@@ -7686,7 +7677,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           <ThreeDPreviewDialog
             open
             onClose={() => setPreview3dOpen(false)}
-            title={openedPattern?.name ?? 'Pattern'}
+            title={openedPattern?.name ?? tr('Pattern')}
             pieces={preview3dPieces}
             measurements={preview3dMeasurements}
             sizeName={viewSize}
@@ -7696,7 +7687,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       <DialogShell
         open={historyDrawerOpen}
         onClose={() => setHistoryDrawerOpen(false)}
-        header="Version history"
+        header={tr('Version history')}
         maxWidth="max-w-2xl"
       >
         <VersionHistoryPanel
@@ -7717,7 +7708,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           onCreate={() => {
             if (!openedPattern?.id) {
               setMessage(
-                'Save the pattern once first — then copies can be kept.',
+                tr('Save the pattern once first — then copies can be kept.'),
                 2600
               )
               return
@@ -7738,14 +7729,14 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   description: openedPattern.description ?? '',
                 },
               },
-              'Kept by hand'
+              tr('Kept by hand')
             )
             addSnapshot(snapshot)
               .then(() => refreshSnapshots(openedPattern.id))
-              .then(() => setMessage('Copy kept in Version history.', 1800))
+              .then(() => setMessage(tr('Copy kept in Version history.'), 1800))
               .catch((e) =>
                 setMessage(
-                  e instanceof Error ? e.message : 'Failed to save snapshot.',
+                  e instanceof Error ? e.message : tr('Failed to save snapshot.'),
                   3000
                 )
               )
@@ -7762,7 +7753,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               Math.min(i, Math.max(0, snapshot.project.pieces.length - 1))
             )
             setHistoryDrawerOpen(false)
-            setMessage('Older version restored — undo (Ctrl+Z) to go back.', 3500)
+            setMessage(tr('Older version restored — undo (Ctrl+Z) to go back.'), 3500)
           }}
           onDelete={(snapshot) => {
             const patternId = openedPattern?.id

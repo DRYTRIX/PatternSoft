@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useSettings } from '../context/SettingsContext'
 import { DialogShell } from './DialogShell'
+import { t } from '../i18n'
 
 export type NewDocumentType = 'visual' | 'formula' | 'generator' | 'block' | 'blank'
 
@@ -31,7 +32,7 @@ function StartOption({
       <span className="min-w-0">
         <span className="flex items-center font-medium" style={{ gap: 'var(--space-2)', color: 'var(--color-text)' }}>
           {title}
-          {recommended && <span className="badge-accent">Recommended</span>}
+          {recommended && <span className="badge-accent">{t('Recommended')}</span>}
         </span>
         <span className="block text-small" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
           {description}
@@ -92,38 +93,38 @@ export function NewDocumentModal({
   if (!open) return null
 
   return (
-    <DialogShell open={open} onClose={onClose} header="Start a new pattern" maxWidth="max-w-lg">
+    <DialogShell open={open} onClose={onClose} header={t('Start a new pattern')} maxWidth="max-w-lg">
       <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
         <StartOption
           recommended
           icon={StartIcons.measure}
-          title="Draft from your measurements"
-          description="Skirt, bodice, sleeve or dress drafted to fit you — darts, notches and seam allowance included."
+          title={t('Draft from your measurements')}
+          description={t('Skirt, bodice, sleeve or dress drafted to fit you — darts, notches and seam allowance included.')}
           onClick={() => onPick('block')}
         />
         <StartOption
           icon={StartIcons.template}
-          title="Start from a template"
-          description="Ready-made pieces in standard sizes — skirts, sleeves, collars, pockets, facings…"
+          title={t('Start from a template')}
+          description={t('Ready-made pieces in standard sizes — skirts, sleeves, collars, pockets, facings…')}
           onClick={() => onPick('visual')}
         />
         <StartOption
           icon={StartIcons.shape}
-          title="Make a shape"
-          description="Circle skirts, flounces, pockets and bias strips, calculated from a few numbers."
+          title={t('Make a shape')}
+          description={t('Circle skirts, flounces, pockets and bias strips, calculated from a few numbers.')}
           onClick={() => onPick('generator')}
         />
         <StartOption
           icon={StartIcons.blank}
-          title="Blank canvas"
-          description="Draw your own pieces point by point, or trace over a photo or PDF."
+          title={t('Blank canvas')}
+          description={t('Draw your own pieces point by point, or trace over a photo or PDF.')}
           onClick={() => onPick('blank')}
         />
         {showFormula && (
           <StartOption
             icon={StartIcons.formula}
-            title="Formula draft (beta)"
-            description="Draft from measurement formulas — for experienced pattern makers."
+            title={t('Formula draft (beta)')}
+            description={t('Draft from measurement formulas — for experienced pattern makers.')}
             onClick={() => onPick('formula')}
           />
         )}

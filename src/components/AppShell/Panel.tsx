@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useHelp, type HelpTab } from '../../context/HelpContext'
+import { t } from '../../i18n'
 
 interface PanelProps {
   title: string
@@ -48,8 +49,8 @@ export function Panel({ title, children, defaultCollapsed = false, side, helpTab
                 height: 'var(--space-6)',
                 color: 'var(--color-text-muted)',
               }}
-              aria-label="Help for this panel"
-              title="Help"
+              aria-label={t('Help for this panel')}
+              title={t('Help')}
             >
               ?
             </button>
@@ -63,7 +64,7 @@ export function Panel({ title, children, defaultCollapsed = false, side, helpTab
               height: 'var(--space-6)',
               color: 'var(--color-text-muted)',
             }}
-            aria-label={collapsed ? `Expand ${title} panel` : `Collapse ${title} panel`}
+            aria-label={collapsed ? t('Expand {0} panel', title) : t('Collapse {0} panel', title)}
             aria-expanded={!collapsed}
           >
             {collapsed ? (

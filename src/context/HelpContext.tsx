@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
 import { HelpContent, type HelpTab } from '../components/HelpContent'
 import { DialogShell } from '../components/DialogShell'
+import { t } from '../i18n'
 
 export type { HelpTab }
 
@@ -52,12 +53,12 @@ export function HelpProvider({ children }: { children: ReactNode }) {
         <DialogShell
           open={true}
           onClose={() => setHelpOpen(false)}
-          header="Help"
+          header={t('Help')}
           maxWidth="max-w-2xl"
           blurBackdrop={true}
         >
           <p className="text-small mb-3" style={{ color: 'var(--color-text-muted)' }}>
-            Press <span className="font-mono">?</span> to open this help.
+            {t('Press')}{' '}<span className="font-mono">?</span>{' '}{t('to open this help.')}
           </p>
           <div className="min-h-0 overflow-auto" style={{ maxHeight: '70vh' }}>
             <HelpContent initialTab={helpInitialTab} onStartTutorial={onStartTutorial} />

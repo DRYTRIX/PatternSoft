@@ -22,6 +22,7 @@ import {
 } from '../services/blocks'
 import type { GradingTable, PatternPiece } from '../types/visual'
 import { formatLengthMm } from '../utils/units'
+import { t, tn, tName } from '../i18n'
 
 export interface ChangeMeasurementsDialogProps {
   open: boolean
@@ -98,9 +99,9 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
     }
     const what = changed.map((k) => BODY_MEASUREMENT_INFO[k].label.toLowerCase()).join(', ')
     const skipped = preview.skippedPieces.length
-      ? ` ${preview.skippedPieces.join(', ')} kept as ${preview.skippedPieces.length > 1 ? 'they were' : 'it was'}: points were added or removed by hand.`
+      ? ' ' + tn(preview.skippedPieces.length, '{1} kept as it was: points were added or removed by hand.', '{1} kept as they were: points were added or removed by hand.', preview.skippedPieces.map(tName).join(', '))
       : ''
-    onApply(preview, `Pattern redrafted with the new ${what}.${skipped} Undo with Ctrl+Z.`)
+    onApply(preview, t('Pattern redrafted with the new {0}.{1} Undo with Ctrl+Z.', what, skipped))
     onClose()
   }
 
@@ -113,11 +114,10 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
       header={
         <div className="min-w-0">
           <h3 id="change-measurements-title" className="text-panel-title">
-            Change measurements · {grading.baseSize}
+            {t('Change measurements · {0}', grading.baseSize)}
           </h3>
           <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
-            The {/^[A-Z]-/.test(block.name) ? block.name : block.name.toLowerCase()} pattern is drafted again with the new numbers. Changes you made by hand
-            (a longer hem, moved notches, reshaped curves) are kept.
+            {t('The')}{' '}{/^[A-Z]-/.test(block.name) ? block.name : block.name.toLowerCase()}{' '}{t('pattern is drafted again with the new numbers. Changes you made by hand (a longer hem, moved notches, reshaped curves) are kept.')}
           </p>
         </div>
       }
@@ -127,14 +127,14 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
           {groups.map(({ group, keys }) => (
             <fieldset key={group} className="grid sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
               <legend className="text-xs font-medium" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
-                {group}
+                {t(group)}
               </legend>
               {keys.map((k) => (
                 <div key={k}>
                   <LengthField
                     id={`cm-${k}`}
                     label={BODY_MEASUREMENT_INFO[k].label}
-                    hint={Math.abs(m[k] - original[k]) > 0.05 ? `Was ${fmt(original[k])}` : BODY_MEASUREMENT_INFO[k].howTo}
+                    hint={Math.abs(m[k] - original[k]) > 0.05 ? t('Was {0}', fmt(original[k])) : BODY_MEASUREMENT_INFO[k].howTo}
                     valueMm={m[k]}
                     units={units}
                     warning={warnings[k]}
@@ -158,7 +158,7 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
             }}
           >
             {preview && (
-              <PatternPreview pieces={preview.pieces} className="absolute inset-0 w-full h-full" label="Redrafted pattern preview" />
+              <PatternPreview pieces={preview.pieces} className="absolute inset-0 w-full h-full" label={t('Redrafted pattern preview')} />
             )}
           </div>
           <div className="text-small" aria-live="polite" style={{ color: 'var(--color-text-muted)' }}>
@@ -172,21 +172,21 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
                 ))}
               </ul>
             ) : (
-              'Type a new number on the left to see the pattern change.'
+              t('Type a new number on the left to see the pattern change.')
             )}
             {otherSizes.length > 0 && changed.length > 0 && (
               <p style={{ marginTop: 'var(--space-2)' }}>
-                The other sizes ({otherSizes.join(', ')}) are graded again from the new {grading.baseSize}.
+                {t('The other sizes (')}{otherSizes.join(', ')}{t(') are graded again from the new')}{' '}{grading.baseSize}.
               </p>
             )}
             {preview && preview.followed.length > 0 && changed.length > 0 && (
               <p style={{ marginTop: 'var(--space-2)' }}>
-                {preview.followed.join(', ')} {preview.followed.length > 1 ? 'follow the pieces they were' : 'follows the piece it was'} made from.
+                {preview.followed.join(', ')} {preview.followed.length > 1 ? t('follow the pieces they were') : t('follows the piece it was')}{' '}{t('made from.')}
               </p>
             )}
             {preview && preview.skippedPieces.length > 0 && changed.length > 0 && (
               <p style={{ marginTop: 'var(--space-2)', color: 'var(--color-warning)' }}>
-                {preview.skippedPieces.join(', ')} can't follow: points were added or removed by hand. It stays as it is.
+                {preview.skippedPieces.join(', ')}{' '}{t("can't follow: points were added or removed by hand. It stays as it is.")}
               </p>
             )}
           </div>
@@ -199,7 +199,7 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
                 checked={saveToProfile}
                 onChange={(e) => setSaveToProfile(e.target.checked)}
               />
-              <span>Also update the saved measurements for “{profile.name}”</span>
+              <span>{t('Also update the saved measurements for “{0}”', profile.name)}</span>
             </label>
           )}
         </div>
@@ -207,10 +207,10 @@ export function ChangeMeasurementsDialog({ open, onClose, pieces, grading, onApp
 
       <div className="flex justify-end flex-wrap" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-5)' }}>
         <Button variant="secondary" onClick={onClose}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button variant="primary" disabled={!changed.length || !preview} onClick={apply}>
-          Redraft pattern
+          {t('Redraft pattern')}
         </Button>
       </div>
     </DialogShell>

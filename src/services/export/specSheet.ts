@@ -11,6 +11,7 @@
  */
 import type { GradingTable, PatternPiece } from '../../types/visual'
 import { applyGradingToPiece, getBounds, getPieceAreaMm, getSegmentLengthMm } from '../visualEngine'
+import { t } from '../../i18n'
 
 export interface TechPackBomRow {
   pieceName: string
@@ -46,9 +47,9 @@ export function buildTechPackData(pieces: PatternPiece[], grading: GradingTable,
   const sizes = grading.sizes?.length ? grading.sizes : [grading.baseSize].filter(Boolean)
 
   const bom: TechPackBomRow[] = usablePieces.map((piece) => ({
-    pieceName: piece.name || 'Unnamed piece',
+    pieceName: piece.name || t('Unnamed piece'),
     cutCount: Number.isFinite(piece.cutCount) && (piece.cutCount as number) > 0 ? (piece.cutCount as number) : 1,
-    fabricGroup: (piece.group ?? '').trim() || 'Main fabric',
+    fabricGroup: (piece.group ?? '').trim() || t('Main fabric'),
     areaM2: getPieceAreaMm(piece) / 1_000_000,
     perimeterM: perimeterMm(piece) / 1000,
   }))
@@ -60,7 +61,7 @@ export function buildTechPackData(pieces: PatternPiece[], grading: GradingTable,
       const b = getBounds(sized)
       bySize[sizeName] = { widthMm: b.maxX - b.minX, heightMm: b.maxY - b.minY }
     }
-    return { pieceName: piece.name || 'Unnamed piece', bySize }
+    return { pieceName: piece.name || t('Unnamed piece'), bySize }
   })
 
   return { styleName, sizes, bom, pom }

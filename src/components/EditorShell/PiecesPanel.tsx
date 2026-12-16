@@ -6,7 +6,8 @@ import { PatternPreview } from '../PatternPreview'
 import { TimelinePanel } from './TimelinePanel'
 import { getEffectiveSeamAllowance } from '../../services/visualEngine'
 import { formatLengthForInput } from '../../utils/lengthInput'
-import { cutText } from '../../utils/pieceLabel'
+import { cutText, pieceDisplayName } from '../../utils/pieceLabel'
+import { t as tr } from '../../i18n'
 
 
 function PieceList() {
@@ -18,8 +19,7 @@ function PieceList() {
   if (!pieces.length || pieces.every((p) => p.points.length === 0)) {
     return (
       <div className="text-small" style={{ color: 'var(--color-text-muted)', padding: 'var(--space-3)', lineHeight: 1.5 }}>
-        No pieces yet. Pick <strong>Add point</strong> or <strong>Rectangle</strong> in the toolbar and click on the
-        canvas to start drawing.
+        {tr('No pieces yet. Pick')}{' '}<strong>{tr('Add point')}</strong>{' '}{tr('or')}{' '}<strong>{tr('Rectangle')}</strong>{' '}{tr('in the toolbar and click on the canvas to start drawing.')}
       </div>
     )
   }
@@ -32,7 +32,7 @@ function PieceList() {
         const active = p.id === activeId
         const isHidden = hidden.has(p.id)
         const sa = getEffectiveSeamAllowance(p).defaultMm
-        const name = p.name?.trim() || `Piece ${i + 1}`
+        const name = p.name?.trim() ? pieceDisplayName(p.name) : tr('Piece {0}', i + 1)
         return (
           <li key={p.id} className="group relative">
             <button
@@ -63,8 +63,8 @@ function PieceList() {
                   {name}
                 </span>
                 <span className="block text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>
-                  {isHidden ? 'Hidden' : cutText(p)}
-                  {!isHidden && (sa > 0 ? ` · SA ${formatLengthForInput(sa, settings.units)}${unitSuffix}` : ' · no SA')}
+                  {isHidden ? tr('Hidden') : cutText(p)}
+                  {!isHidden && (sa > 0 ? tr(' · SA {0}', `${formatLengthForInput(sa, settings.units)}${unitSuffix}`) : tr(' · no SA'))}
                 </span>
               </span>
             </button>
@@ -80,8 +80,8 @@ function PieceList() {
               <button
                 type="button"
                 className="icon-btn"
-                title={isHidden ? `Show ${name}` : `Hide ${name}`}
-                aria-label={isHidden ? `Show ${name}` : `Hide ${name}`}
+                title={isHidden ? tr('Show {0}', name) : tr('Hide {0}', name)}
+                aria-label={isHidden ? tr('Show {0}', name) : tr('Hide {0}', name)}
                 aria-pressed={isHidden}
                 onClick={() => actions?.togglePieceVisible(p.id)}
               >
@@ -91,7 +91,7 @@ function PieceList() {
                 </svg>
               </button>
               <details className="relative">
-                <summary className="icon-btn list-none" title="Piece actions" aria-label={`Actions for ${name}`}>
+                <summary className="icon-btn list-none" title={tr('Piece actions')} aria-label={tr('Actions for {0}', name)}>
                   <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
                     <circle cx="3" cy="8" r="1.3" />
                     <circle cx="8" cy="8" r="1.3" />
@@ -100,17 +100,17 @@ function PieceList() {
                 </summary>
                 <div className="absolute right-0 top-full z-50 mt-1 w-44 panel-chrome dropdown-menu" role="menu">
                   <button type="button" role="menuitem" className="menu-item" onClick={() => actions?.duplicatePiece(p.id)}>
-                    Duplicate
+                    {tr('Duplicate')}
                   </button>
                   <button type="button" role="menuitem" className="menu-item" onClick={() => actions?.duplicatePiece(p.id, { mirror: true })}>
-                    Mirror copy
+                    {tr('Mirror copy')}
                   </button>
                   <button type="button" role="menuitem" className="menu-item" onClick={() => actions?.requestFacing(p.id)}>
-                    Make a facing…
+                    {tr('Make a facing…')}
                   </button>
                   {openingSegment(p) != null && (
                     <button type="button" role="menuitem" className="menu-item" onClick={() => actions?.requestOpening(p.id)}>
-                      Buttons or zip…
+                      {tr('Buttons or zip…')}
                     </button>
                   )}
                   <button
@@ -120,7 +120,7 @@ function PieceList() {
                     style={{ color: 'var(--color-error)' }}
                     onClick={() => actions?.requestRemovePiece(p.id)}
                   >
-                    Delete…
+                    {tr('Delete…')}
                   </button>
                 </div>
               </details>
@@ -164,12 +164,12 @@ export function PiecesPanel() {
               style={{ height: 36 }}
               onClick={() => setTab(t)}
             >
-              {t === 'pieces' ? 'Pieces' : 'Timeline'}
+              {t === 'pieces' ? tr('Pieces') : tr('Timeline')}
             </button>
           ))
         ) : (
           <span className="section-label" style={{ padding: '0 var(--space-2)' }}>
-            Pieces
+            {tr('Pieces')}
           </span>
         )}
         <span className="flex-1" />
@@ -178,13 +178,13 @@ export function PiecesPanel() {
             type="button"
             className="icon-btn"
             style={{ width: 'auto', padding: '0 8px', gap: 4 }}
-            title="Add a piece: a waistband, binding, pocket… or draw your own"
+            title={tr('Add a piece: a waistband, binding, pocket… or draw your own')}
             onClick={() => actions.requestAddPiece()}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
               <path d="M6 2v8M2 6h8" />
             </svg>
-            <span className="text-small">New</span>
+            <span className="text-small">{tr('New')}</span>
           </button>
         )}
       </div>

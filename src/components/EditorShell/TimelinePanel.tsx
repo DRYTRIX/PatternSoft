@@ -1,6 +1,8 @@
 import { useAppLayout } from '../../context/AppLayoutContext'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import type { FeatureNode, PieceGraph } from '../../types/pieceGraph'
+import { SHAPES } from '../../services/generators/catalog'
+import { t } from '../../i18n'
 
 /**
  * TimelinePanel — read-only preview of a piece's parametric feature timeline (see
@@ -30,46 +32,49 @@ function describeNode(node: FeatureNode): { title: string; sub: string } {
   switch (node.kind) {
     case 'point':
       return {
-        title: node.name || 'Point',
+        title: node.name || t('Point'),
         sub: `${truncate(node.xExpr)}, ${truncate(node.yExpr)}`,
       }
     case 'override':
       return {
-        title: 'Manual adjustment',
+        title: t('Manual adjustment'),
         sub: `dx ${truncate(node.dxExpr)}  dy ${truncate(node.dyExpr)}`,
       }
     case 'curveHandles':
-      return { title: 'Curve handles', sub: 'in / out' }
+      return { title: t('Curve handles'), sub: t('in / out') }
     case 'arc':
-      return { title: 'Arc', sub: `radius ${truncate(node.radiusExpr)}` }
+      return { title: t('Arc'), sub: `radius ${truncate(node.radiusExpr)}` }
     case 'segmentPath':
       return {
-        title: 'Boundary',
+        title: t('Boundary'),
         sub: `${node.pointIds.length} points${node.closed ? ' · closed' : ''}`,
       }
     case 'seamAllowance':
       return {
-        title: 'Seam allowance',
+        title: t('Seam allowance'),
         sub: `${truncate(node.defaultExpr)} mm`,
       }
     case 'grainline':
-      return { title: 'Grainline', sub: node.locked ? 'locked' : 'free' }
+      return { title: t('Grainline'), sub: node.locked ? 'locked' : 'free' }
     case 'notch':
-      return { title: 'Notch', sub: `t=${truncate(node.tExpr)} · ${node.side}` }
+      return { title: t('Notch'), sub: `t=${truncate(node.tExpr)} · ${node.side}` }
     case 'dart':
       return {
-        title: 'Dart',
+        title: t('Dart'),
         sub: `w ${truncate(node.widthExpr)} · l ${truncate(node.lengthExpr)}`,
       }
     case 'internalPath':
-      return { title: 'Internal path', sub: `${node.pointIds.length} points` }
+      return { title: t('Internal path'), sub: `${node.pointIds.length} points` }
     case 'generator':
       return {
-        title: `Generator: ${node.generatorKind}`,
-        sub: 'not yet resolvable',
+        title: t('Shape: {0}', SHAPES.find((sp) => sp.kind === node.generatorKind)?.label ?? node.generatorKind),
+        sub: Object.entries({ ...node.params, ...node.options })
+          .slice(0, 3)
+          .map(([k, v]) => `${k} ${truncate(v)}`)
+          .join(' · '),
       }
     case 'suppressed':
-      return { title: 'Suppressed', sub: '' }
+      return { title: t('Suppressed'), sub: '' }
   }
 }
 
@@ -148,7 +153,7 @@ function PieceTimeline({ graph }: { graph: PieceGraph }) {
                   className="block truncate font-mono"
                   style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)' }}
                 >
-                  {suppressed ? 'suppressed' : sub}
+                  {suppressed ? t('suppressed') : sub}
                 </span>
               </span>
             </div>
@@ -169,8 +174,8 @@ export function TimelinePanel({ embedded = false }: { embedded?: boolean } = {})
       {!graphs || graphs.length === 0 ? (
         <p className="text-small" style={{ color: 'var(--color-text-muted)', padding: '0 var(--space-3)' }}>
           {activeDocument?.type === 'visual'
-            ? 'Draw a point to start this piece’s feature timeline.'
-            : 'Open a pattern to see its feature timeline.'}
+            ? t('Draw a point to start this piece’s feature timeline.')
+            : t('Open a pattern to see its feature timeline.')}
         </p>
       ) : (
         graphs.map((g) => <PieceTimeline key={g.id} graph={g} />)
@@ -192,7 +197,7 @@ export function TimelinePanel({ embedded = false }: { embedded?: boolean } = {})
           className="text-xs font-semibold uppercase"
           style={{ color: 'var(--color-text-muted)', letterSpacing: '0.04em' }}
         >
-          Timeline
+          {t('Timeline')}
         </span>
         {graphs && graphs.length > 0 && (
           <span
@@ -204,7 +209,7 @@ export function TimelinePanel({ embedded = false }: { embedded?: boolean } = {})
                 n + g.nodes.filter((node) => !isSuppressed(node)).length,
               0
             )}{' '}
-            features
+            {t('features')}
           </span>
         )}
       </div>
@@ -221,8 +226,8 @@ export function TimelinePanel({ embedded = false }: { embedded?: boolean } = {})
             }}
           >
             {activeDocument?.type === 'visual'
-              ? 'Draw a point to start this piece’s feature timeline.'
-              : 'Open a pattern to see its feature timeline.'}
+              ? t('Draw a point to start this piece’s feature timeline.')
+              : t('Open a pattern to see its feature timeline.')}
           </p>
         ) : (
           graphs.map((g) => <PieceTimeline key={g.id} graph={g} />)

@@ -1,12 +1,22 @@
 import type { PatternPiece } from '../types/visual'
+import { en, t, tName } from '../i18n'
+
+/**
+ * A piece's name as shown: the library's English names ("Front", "Waistband") in the chosen
+ * language; names people typed themselves are kept as they are. Names stay English in the data,
+ * where the drafting code recognises them.
+ */
+export function pieceDisplayName(name: string | undefined): string {
+  const n = (name ?? '').trim()
+  return n ? tName(n) : t('Piece')
+}
 
 /**
  * Formats the piece label for export (e.g. "Front · M · Cut 2").
  * Uses name, optional labelSize, and optional cutCount.
  */
 export function formatPieceLabel(piece: PatternPiece): string {
-  const name = (piece.name ?? '').trim() || 'Piece'
-  const parts: string[] = [name]
+  const parts: string[] = [pieceDisplayName(piece.name)]
   if ((piece.labelSize ?? '').trim()) {
     parts.push(piece.labelSize!.trim())
   }
@@ -22,11 +32,19 @@ export function interfacingCountOf(piece: PatternPiece): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
-/** The cut instruction on a piece: "Cut 2", "Cut 1 on fold", "Cut 1 on fold + 1 interfacing". */
-export function cutText(piece: PatternPiece): string {
+/**
+ * The cut instruction on a piece: "Cut 2", "Cut 1 on fold", "Cut 1 on fold + 1 interfacing".
+ * `inEnglish` for files read by machines (DXF).
+ */
+export function cutText(piece: PatternPiece, inEnglish = false): string {
   const n = typeof piece.cutCount === 'number' && Number.isFinite(piece.cutCount) && piece.cutCount > 0 ? piece.cutCount : 1
   const i = interfacingCountOf(piece)
-  return `Cut ${n}${piece.cutOnFold ? ' on fold' : ''}${i ? ` + ${i} interfacing` : ''}`
+  if (inEnglish) {
+    const base = piece.cutOnFold ? en('Cut {0} on fold', n) : en('Cut {0}', n)
+    return i ? en('{0} + {1} interfacing', base, i) : base
+  }
+  const base = piece.cutOnFold ? t('Cut {0} on fold', n) : t('Cut {0}', n)
+  return i ? t('{0} + {1} interfacing', base, i) : base
 }
 
 /**
@@ -49,5 +67,5 @@ export function isSizeLikeName(name: string): boolean {
 /** "Size 40" for real sizes; "For Anna" when the pattern was drafted for a person. */
 export function sizeText(name: string): string {
   const s = name.trim()
-  return isSizeLikeName(s) ? `Size ${s}` : `For ${s}`
+  return isSizeLikeName(s) ? t('Size {0}', s) : t('For {0}', s)
 }

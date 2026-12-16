@@ -8,6 +8,8 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf
 import type { PatternPiece } from '../../types/visual'
 import { getBounds, pieceToPathD } from '../visualEngine'
 import type { TechPackData } from './specSheet'
+import { decimal, t } from '../../i18n'
+import { pieceDisplayName } from '../../utils/pieceLabel'
 
 const MM_TO_PT = 72 / 25.4
 const PAGE_W_MM = 210
@@ -62,8 +64,8 @@ export async function exportTechPackPdf(opts: {
   // --- Cover page ---
   const cover = newPage(pdf)
   cover.drawText(pdfSafeText(data.styleName || 'Pattern'), { x: mm(MARGIN_MM), y: mm(PAGE_H_MM - 40), font: fontBold, size: 24, color: rgb(0.1, 0.1, 0.1) })
-  drawSmall(cover, font, 'Tech Pack', MARGIN_MM, 50, { size: 12 })
-  drawSmall(cover, font, `Generated ${new Date().toISOString().slice(0, 10)}`, MARGIN_MM, 60)
+  drawSmall(cover, font, t('Tech Pack'), MARGIN_MM, 50, { size: 12 })
+  drawSmall(cover, font, t('Generated {0}', new Date().toISOString().slice(0, 10)), MARGIN_MM, 60)
   drawSmall(cover, font, `Sizes: ${data.sizes.join(', ') || '—'}`, MARGIN_MM, 68)
   drawSmall(cover, font, `Pieces: ${data.bom.length}`, MARGIN_MM, 76)
   if (notes?.trim()) {
@@ -74,14 +76,14 @@ export async function exportTechPackPdf(opts: {
 
   // --- BOM / cut list ---
   const bomCols = [
-    { label: 'Piece', x: MARGIN_MM, w: 70 },
-    { label: 'Cut qty', x: MARGIN_MM + 72, w: 20 },
-    { label: 'Fabric', x: MARGIN_MM + 94, w: 45 },
-    { label: 'Area (m²)', x: MARGIN_MM + 141, w: 25 },
-    { label: 'Perimeter (m)', x: MARGIN_MM + 168, w: 25 },
+    { label: t('Piece'), x: MARGIN_MM, w: 70 },
+    { label: t('Cut qty'), x: MARGIN_MM + 72, w: 20 },
+    { label: t('Fabric'), x: MARGIN_MM + 94, w: 45 },
+    { label: t('Area (m²)'), x: MARGIN_MM + 141, w: 25 },
+    { label: t('Perimeter (m)'), x: MARGIN_MM + 168, w: 25 },
   ]
   const drawBomHeader = (p: PDFPage): number => {
-    drawHeading(p, fontBold, 'Bill of Materials / Cut List', 24)
+    drawHeading(p, fontBold, t('Bill of Materials / Cut List'), 24)
     const headerY = 36
     for (const col of bomCols) drawSmall(p, fontBold, col.label, col.x, headerY, { size: 9.5 })
     return headerY + 6
@@ -94,20 +96,20 @@ export async function exportTechPackPdf(opts: {
     drawSmall(bom, font, row.pieceName.slice(0, 34), bomCols[0].x, y)
     drawSmall(bom, font, String(row.cutCount), bomCols[1].x, y)
     drawSmall(bom, font, row.fabricGroup.slice(0, 22), bomCols[2].x, y)
-    drawSmall(bom, font, row.areaM2.toFixed(3), bomCols[3].x, y)
-    drawSmall(bom, font, row.perimeterM.toFixed(2), bomCols[4].x, y)
+    drawSmall(bom, font, decimal(row.areaM2.toFixed(3)), bomCols[3].x, y)
+    drawSmall(bom, font, decimal(row.perimeterM.toFixed(2)), bomCols[4].x, y)
     totalArea += row.areaM2 * row.cutCount
     y += 6
   }
   ;({ page: bom, y } = ensureRoomOrNewPage(pdf, bom, y + 4, drawBomHeader))
-  drawSmall(bom, fontBold, `Total fabric area (all pieces × cut qty): ${totalArea.toFixed(3)} m²`, MARGIN_MM, y, { size: 10 })
+  drawSmall(bom, fontBold, t('Total fabric area (all pieces × cut qty): {0} m²', decimal(totalArea.toFixed(3))), MARGIN_MM, y, { size: 10 })
 
   // --- POM chart ---
   const pieceColW = 55
   const sizeColW = Math.min(28, (PAGE_W_MM - 2 * MARGIN_MM - pieceColW) / Math.max(1, data.sizes.length))
   const drawPomHeader = (p: PDFPage): number => {
-    drawHeading(p, fontBold, 'Point of Measure (bounding box per size)', 24)
-    drawSmall(p, font, 'Width × height of each piece’s bounding box at each size, in mm.', MARGIN_MM, 32)
+    drawHeading(p, fontBold, t('Point of Measure (bounding box per size)'), 24)
+    drawSmall(p, font, t('Width × height of each piece’s bounding box at each size, in mm.'), MARGIN_MM, 32)
     const headerY = 44
     drawSmall(p, fontBold, 'Piece', MARGIN_MM, headerY, { size: 9.5 })
     data.sizes.forEach((sizeName, i) => {
@@ -142,7 +144,7 @@ export async function exportTechPackPdf(opts: {
     // very first piece, or right after wrapping past the last row on this page.
     if (thumbPage === null || (col === 0 && row === 0)) {
       thumbPage = newPage(pdf)
-      drawHeading(thumbPage, fontBold, 'Piece thumbnails', 24)
+      drawHeading(thumbPage, fontBold, t('Piece thumbnails'), 24)
     }
     const b = getBounds(piece)
     const w = Math.max(1, b.maxX - b.minX)
@@ -160,7 +162,7 @@ export async function exportTechPackPdf(opts: {
       borderColor: rgb(0.15, 0.15, 0.18),
       borderWidth: 1,
     })
-    drawSmall(thumbPage, font, (piece.name || 'Piece').slice(0, 22), cellX, cellYTop + thumbH - 2, { size: 8 })
+    drawSmall(thumbPage, font, pieceDisplayName(piece.name).slice(0, 22), cellX, cellYTop + thumbH - 2, { size: 8 })
     col++
     if (col >= thumbsPerRow) {
       col = 0

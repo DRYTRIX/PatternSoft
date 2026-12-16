@@ -3,11 +3,12 @@ import { useAppLayout } from '../../context/AppLayoutContext'
 import type { OpenDocument } from '../../context/AppLayoutContext'
 import { useSave } from '../../context/SaveContext'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { t, tName } from '../../i18n'
 
 /** Shown only where it adds information — a pattern tab is just its name. */
 const DOC_TYPE_LABELS: Record<string, string> = {
-  formula: 'Formula',
-  generator: 'Shape',
+  formula: t('Formula'),
+  generator: t('Shape'),
 }
 
 function TabIcon({ type }: { type: OpenDocument['type'] }) {
@@ -50,13 +51,15 @@ function Tab({ doc, isActive, unsaved, onSelect, onClose }: {
   const canClose = doc.id !== 'repository' && doc.id !== 'settings'
   // Skip the type suffix when the name already says it ("Make a shape").
   const typeLabel = doc.type === 'generator' && doc.name.startsWith('Make a shape') ? undefined : DOC_TYPE_LABELS[doc.type]
+  // Built-in tab names ("Home", "Untitled 2") are kept in English and shown in the language.
+  const name = tName(doc.name)
 
   return (
     <div
       role="tab"
       tabIndex={0}
       aria-selected={isActive}
-      title={typeLabel ? `${doc.name} (${typeLabel})` : doc.name}
+      title={typeLabel ? `${name} (${typeLabel})` : name}
       className="flex items-center rounded-t-[var(--panel-radius)] cursor-pointer min-w-0 max-w-[220px] focus-outline"
       style={{
         gap: 'var(--space-2)',
@@ -87,13 +90,13 @@ function Tab({ doc, isActive, unsaved, onSelect, onClose }: {
       <span className="shrink-0 inline-flex" style={{ color: isActive ? 'var(--color-accent)' : 'inherit' }}>
         <TabIcon type={doc.type} />
       </span>
-      <span className="text-small truncate flex-1 min-w-0">{doc.name}</span>
+      <span className="text-small truncate flex-1 min-w-0">{name}</span>
       {unsaved && (
         <span
           className="shrink-0 rounded-full"
           style={{ width: 7, height: 7, background: 'var(--color-accent)' }}
-          title="Not saved yet"
-          aria-label="not saved yet"
+          title={t('Not saved yet')}
+          aria-label={t('not saved yet')}
         />
       )}
       {typeLabel && (
@@ -110,7 +113,7 @@ function Tab({ doc, isActive, unsaved, onSelect, onClose }: {
           }}
           className="shrink-0 flex items-center justify-center rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline"
           style={{ width: 'var(--space-5)', height: 'var(--space-5)', color: 'var(--color-text-muted)' }}
-          aria-label={`Close ${doc.name}`}
+          aria-label={t('Close {0}', doc.name)}
         >
           ×
         </button>
@@ -164,10 +167,10 @@ export function DocumentTabs() {
       ))}
       <ConfirmDialog
         open={pendingCloseId !== null}
-        title="Unsaved changes"
-        message="This document has unsaved changes. Closing it now will discard them."
-        confirmLabel="Close without saving"
-        secondaryConfirmLabel="Save and close"
+        title={t('Unsaved changes')}
+        message={t('This document has unsaved changes. Closing it now will discard them.')}
+        confirmLabel={t('Close without saving')}
+        secondaryConfirmLabel={t('Save and close')}
         variant="destructive"
         icon="warning"
         onSecondaryConfirm={async () => {

@@ -12,6 +12,7 @@
  * (`useUpdateState`).
  */
 import { useSyncExternalStore } from 'react'
+import { t } from '../i18n'
 
 export const RELEASES_PAGE = 'https://github.com/DRYTRIX/PatternSoft/releases'
 const RELEASES_API = 'https://api.github.com/repos/DRYTRIX/PatternSoft/releases?per_page=20'
@@ -167,33 +168,33 @@ export interface DownloadChoice {
 const DOWNLOADS: Record<DownloadKind, { test: RegExp; label: string; howTo: string }> = {
   'windows-installer': {
     test: /_x64-setup\.exe$/i,
-    label: 'Download for Windows',
-    howTo: 'Close PatternSoft, run the downloaded installer, and it replaces this version. Your patterns and settings are kept.',
+    label: t('Download for Windows'),
+    howTo: t('Close PatternSoft, run the downloaded installer, and it replaces this version. Your patterns and settings are kept.'),
   },
   'windows-portable': {
     test: /_portable\.exe$/i,
-    label: 'Download for Windows (portable)',
-    howTo: 'Replace your current PatternSoft .exe with the downloaded one. Your patterns and settings are kept.',
+    label: t('Download for Windows (portable)'),
+    howTo: t('Replace your current PatternSoft .exe with the downloaded one. Your patterns and settings are kept.'),
   },
   'mac-dmg': {
     test: /\.dmg$/i,
-    label: 'Download for Mac',
-    howTo: 'Close PatternSoft, open the downloaded file and drag PatternSoft to Applications, choosing Replace. Your patterns and settings are kept.',
+    label: t('Download for Mac'),
+    howTo: t('Close PatternSoft, open the downloaded file and drag PatternSoft to Applications, choosing Replace. Your patterns and settings are kept.'),
   },
   'linux-deb': {
     test: /\.deb$/i,
-    label: 'Download for Linux (.deb)',
-    howTo: 'Open the downloaded file with your software installer, or run: sudo apt install ./<file>.deb. Your patterns and settings are kept.',
+    label: t('Download for Linux (.deb)'),
+    howTo: t('Open the downloaded file with your software installer, or run: sudo apt install ./<file>.deb. Your patterns and settings are kept.'),
   },
   'linux-rpm': {
     test: /\.rpm$/i,
-    label: 'Download for Linux (.rpm)',
-    howTo: 'Open the downloaded file with your software installer, or run: sudo dnf install ./<file>.rpm. Your patterns and settings are kept.',
+    label: t('Download for Linux (.rpm)'),
+    howTo: t('Open the downloaded file with your software installer, or run: sudo dnf install ./<file>.rpm. Your patterns and settings are kept.'),
   },
   'linux-appimage': {
     test: /\.AppImage$/i,
-    label: 'Download for Linux (AppImage)',
-    howTo: 'Make the downloaded file executable and use it in place of your current AppImage. Your patterns and settings are kept.',
+    label: t('Download for Linux (AppImage)'),
+    howTo: t('Make the downloaded file executable and use it in place of your current AppImage. Your patterns and settings are kept.'),
   },
 }
 
@@ -452,7 +453,7 @@ async function runCheck(opts: { manual?: boolean }, transport: UpdateTransport, 
   try {
     env = await transport.env()
   } catch {
-    if (opts.manual) setState({ status: 'error', error: "Couldn't tell which version this is." })
+    if (opts.manual) setState({ status: 'error', error: t("Couldn't tell which version this is.") })
     return state
   }
   if (!opts.manual && (!env.desktop || env.debugBuild)) return state
@@ -476,7 +477,7 @@ async function runCheck(opts: { manual?: boolean }, transport: UpdateTransport, 
     setState({
       status: opts.manual ? 'error' : info ? 'available' : 'idle',
       info,
-      error: opts.manual ? (message || "Couldn't reach GitHub.") : null,
+      error: opts.manual ? (message || t("Couldn't reach GitHub.")) : null,
     })
     return state
   }

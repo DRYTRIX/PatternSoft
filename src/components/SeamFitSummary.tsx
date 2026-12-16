@@ -5,13 +5,14 @@ import { seamMatches, sleeveCapFit, type CapFitStatus, type SeamMatch } from '..
 import { formatLengthMm } from '../utils/units'
 import type { Units } from '../context/SettingsContext'
 import { markUsed } from '../services/census'
+import { t, tName } from '../i18n'
 
 const STATUS_TEXT: Record<CapFitStatus, { label: string; tone: 'ok' | 'warn' }> = {
-  short: { label: 'too short', tone: 'warn' },
-  tight: { label: 'little ease: fine for knits', tone: 'ok' },
-  good: { label: 'good for woven fabric', tone: 'ok' },
-  full: { label: 'full: ease it in carefully', tone: 'ok' },
-  'too-much': { label: 'too much: will pucker', tone: 'warn' },
+  short: { label: t('too short'), tone: 'warn' },
+  tight: { label: t('little ease: fine for knits'), tone: 'ok' },
+  good: { label: t('good for woven fabric'), tone: 'ok' },
+  full: { label: t('full: ease it in carefully'), tone: 'ok' },
+  'too-much': { label: t('too much: will pucker'), tone: 'warn' },
 }
 
 /**
@@ -47,9 +48,9 @@ export function SeamFitSummary({ pieces, grading, units }: { pieces: PatternPiec
   const many = rows.length > 1
 
   return (
-    <section className="panel-chrome" style={{ padding: 'var(--space-3)', marginTop: 'var(--space-3)' }} aria-label="How the seams fit together">
+    <section className="panel-chrome" style={{ padding: 'var(--space-3)', marginTop: 'var(--space-3)' }} aria-label={t('How the seams fit together')}>
       <h4 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>
-        Seams that sew together
+        {t('Seams that sew together')}
       </h4>
       {seams.length > 0 && (
         <ul className="list-none p-0 m-0 flex flex-col" style={{ gap: 'var(--space-2)', marginBottom: rows.length ? 'var(--space-3)' : 0 }}>
@@ -61,15 +62,15 @@ export function SeamFitSummary({ pieces, grading, units }: { pieces: PatternPiec
       {rows.length > 0 && (
       <>
       <div className="text-small" style={{ fontWeight: 600 }}>
-        Sleeve cap ↔ armhole
+        {t('Sleeve cap ↔ armhole')}
       </div>
       <table className="text-small" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 'var(--space-1)' }}>
         <thead>
           <tr style={{ color: 'var(--color-text-muted)', textAlign: 'left' }}>
-            {many && <th style={{ fontWeight: 500 }}>Size</th>}
-            <th style={{ fontWeight: 500 }}>Cap</th>
-            <th style={{ fontWeight: 500 }}>Armhole</th>
-            <th style={{ fontWeight: 500 }}>Ease</th>
+            {many && <th style={{ fontWeight: 500 }}>{t('Size')}</th>}
+            <th style={{ fontWeight: 500 }}>{t('Cap')}</th>
+            <th style={{ fontWeight: 500 }}>{t('Armhole')}</th>
+            <th style={{ fontWeight: 500 }}>{t('Ease')}</th>
           </tr>
         </thead>
         <tbody className="font-mono">
@@ -97,8 +98,8 @@ export function SeamFitSummary({ pieces, grading, units }: { pieces: PatternPiec
             <span style={{ color: st.tone === 'warn' ? 'var(--color-warning)' : 'var(--color-success)', fontWeight: 600 }}>
               {st.label.charAt(0).toUpperCase() + st.label.slice(1)}.
             </span>{' '}
-            Ease is how much longer the cap is than the armhole; it is eased in so the sleeve rounds over the shoulder. About{' '}
-            {units === 'in' ? '⅜–1½ in' : '1–4 cm'} is usual for woven fabric.
+            {t('Ease is how much longer the cap is than the armhole; it is eased in so the sleeve rounds over the shoulder. About')}{' '}
+            {units === 'in' ? t('⅜–1½ in') : t('1–4 cm')}{' '}{t('is usual for woven fabric.')}
           </p>
         )
       })()}
@@ -110,20 +111,20 @@ export function SeamFitSummary({ pieces, grading, units }: { pieces: PatternPiec
 
 function SeamRow({ m, fmt, offIn }: { m: SeamMatch; fmt: (mm: number) => string; offIn?: string[] }) {
   const warn = m.status === 'off'
-  const a = m.aPieces.join(' + ')
-  const b = m.bPieces.join(' + ')
+  const a = m.aPieces.map(tName).join(' + ')
+  const b = m.bPieces.map(tName).join(' + ')
   const verdict =
     m.status === 'match'
-      ? 'Same length'
+      ? t('Same length')
       : m.status === 'eased'
-        ? `${b} ${fmt(m.diffMm)} longer, eased in`
+        ? t('{0} {1} longer, eased in', b, fmt(m.diffMm))
         : m.diffMm > 0
-          ? `${b} ${fmt(m.diffMm)} longer than ${a}`
-          : `${a} ${fmt(-m.diffMm)} longer than ${b}`
+          ? t('{0} {1} longer than {2}', b, fmt(m.diffMm), a)
+          : t('{0} {1} longer than {2}', a, fmt(-m.diffMm), b)
   return (
     <li className="text-small">
       <div className="flex items-baseline justify-between" style={{ gap: 'var(--space-2)' }}>
-        <span style={{ fontWeight: 600 }}>{m.seam}</span>
+        <span style={{ fontWeight: 600 }}>{tName(m.seam)}</span>
         <span style={{ color: warn ? 'var(--color-warning)' : 'var(--color-success)', fontWeight: 600, textAlign: 'right' }}>
           {warn ? '⚠ ' : '✓ '}
           {verdict}
@@ -131,10 +132,10 @@ function SeamRow({ m, fmt, offIn }: { m: SeamMatch; fmt: (mm: number) => string;
       </div>
       <div style={{ color: 'var(--color-text-muted)' }}>
         {a} {fmt(m.aMm)} · {b} {fmt(m.bMm)}
-        {warn && ' — adjust one side so they sew together without stretching.'}
+        {warn && t(' — adjust one side so they sew together without stretching.')}
       </div>
       {offIn?.length ? (
-        <div style={{ color: 'var(--color-warning)' }}>Doesn’t match in size {offIn.join(', ')}.</div>
+        <div style={{ color: 'var(--color-warning)' }}>{t('Doesn’t match in size')}{' '}{offIn.join(', ')}.</div>
       ) : null}
     </li>
   )
