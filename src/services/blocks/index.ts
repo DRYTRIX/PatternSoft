@@ -10,7 +10,7 @@ import { draftSkirt } from './skirtBlock'
 import { draftBodice } from './bodiceBlock'
 import { draftSleeve } from './sleeveBlock'
 import { draftCircleSkirt, draftElasticSkirt, draftGatheredSkirt, draftGoredSkirt, draftShellTop, draftWrapSkirt } from './moreBlocks'
-import { draftKimonoTop, draftTee } from './topBlocks'
+import { draftKimonoTop, draftRaglan, draftTee } from './topBlocks'
 import { draftTrousers } from './trouserBlock'
 import { draftShirt } from './shirtBlock'
 import { arrangeInRow, boundsOf, translatePiece } from './draftKit'
@@ -22,7 +22,7 @@ export { draftSkirt } from './skirtBlock'
 export { draftBodice } from './bodiceBlock'
 export { draftSleeve } from './sleeveBlock'
 export { draftCircleSkirt, draftElasticSkirt, draftGatheredSkirt, draftGoredSkirt, draftShellTop, draftWrapSkirt } from './moreBlocks'
-export { draftKimonoTop, draftTee } from './topBlocks'
+export { draftKimonoTop, draftRaglan, draftTee } from './topBlocks'
 export { draftTrousers } from './trouserBlock'
 export { draftShirt } from './shirtBlock'
 export * from './sizes'
@@ -43,6 +43,8 @@ export type BlockId =
   | 'shirt'
   | 'sweatshirt'
   | 'hoodie'
+  | 'raglan-tee'
+  | 'raglan-sweatshirt'
   | 'top'
   | 'top-sleeve'
   | 'bodice'
@@ -296,6 +298,25 @@ export const BLOCKS: BlockDefinition[] = ([
     uses: [...TEE_KEYS, ...SLEEVE_KEYS],
     draft: (m, o) =>
       arrangeTee(draftTee(m, { seamMm: Math.min(o.seamMm, 10), hemMm: 10, sleeve: 'long', easeMm: 140, ribbed: true, hood: true, name: 'Hoodie' })),
+  },
+  {
+    id: 'raglan-tee',
+    category: 'Tops & bodices',
+    name: 'Raglan T-shirt',
+    description: tr('A knit T-shirt whose long sleeves run up to the neckline in a slanted seam. No shoulder seam, no cap to ease.'),
+    pieces: ['Front (on fold)', 'Back (on fold)', 'Raglan sleeve ×2', 'Neckband'],
+    uses: [...TEE_KEYS, ...SLEEVE_KEYS],
+    draft: (m, o) => arrangeTee(draftRaglan(m, { seamMm: Math.min(o.seamMm, 10), hemMm: Math.min(o.hemMm, 25), name: 'Raglan' })),
+  },
+  {
+    id: 'raglan-sweatshirt',
+    category: 'Tops & bodices',
+    name: 'Raglan sweatshirt',
+    description: tr('A roomy raglan sweatshirt with rib cuffs, a rib hem band and a neckband.'),
+    pieces: ['Front (on fold)', 'Back (on fold)', 'Raglan sleeve ×2', 'Cuff ×2', 'Hem band ×2', 'Neckband'],
+    uses: [...TEE_KEYS, ...SLEEVE_KEYS],
+    draft: (m, o) =>
+      arrangeTee(draftRaglan(m, { seamMm: Math.min(o.seamMm, 10), hemMm: 10, easeMm: 140, ribbed: true, name: 'Raglan sweatshirt' })),
   },
   {
     id: 'top',
