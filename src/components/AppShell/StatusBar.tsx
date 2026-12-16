@@ -2,6 +2,7 @@ import { useAppLayout } from '../../context/AppLayoutContext'
 import { useStatusBarState } from '../../context/StatusBarContext'
 import { useSettings } from '../../context/SettingsContext'
 import { formatLengthMm } from '../../utils/units'
+import { t } from '../../i18n'
 
 export function StatusBar() {
   const { activeDocument } = useAppLayout()
@@ -36,10 +37,10 @@ export function StatusBar() {
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent('patternsoft-toggle-snap'))}
             className="font-mono px-2 py-0.5 rounded hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus:outline focus-visible:ring-2 focus-visible:ring-[var(--color-focus-ring)]"
-            title="Snap to the grid lines (click to turn on or off)"
-            aria-label={`Grid snap: ${snapLabel} (click to toggle)`}
+            title={t('Snap to the grid lines (click to turn on or off)')}
+            aria-label={t('Grid snap: {0} (click to toggle)', snapLabel)}
           >
-            Grid snap: {snapLabel}
+            {t('Grid snap: {0}', snapLabel)}
           </button>
           <span className="font-mono" aria-hidden>  |  </span>
         </>

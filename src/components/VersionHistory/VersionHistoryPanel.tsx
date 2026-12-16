@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ProjectSnapshot } from '../../services/snapshotHistory'
 import { changedPieceIds } from '../../services/snapshotHistory'
 import type { VisualProject } from '../../types/visual'
+import { t, tn, tName } from '../../i18n'
 
 export interface VersionHistoryPanelProps {
   snapshots: ProjectSnapshot[]
@@ -23,11 +24,11 @@ function formatTimestamp(iso: string): string {
 
 /** Older snapshots were labelled with internal names; show them the way people would say it. */
 function displayLabel(label: string | undefined): string {
-  if (!label) return 'Saved version'
-  if (label === 'Save') return 'Saved'
-  if (label === 'Manual snapshot') return 'Kept by hand'
-  if (label === 'Before parametric upgrade') return 'Automatic backup before a format update'
-  return label
+  if (!label) return t('Saved version')
+  if (label === 'Save') return t('Saved')
+  if (label === 'Manual snapshot') return t('Kept by hand')
+  if (label === 'Before parametric upgrade') return t('Automatic backup before a format update')
+  return tName(label)
 }
 
 /**
@@ -42,20 +43,19 @@ export function VersionHistoryPanel({ snapshots, loading, currentProject, onCrea
     <div>
       <div className="flex items-start justify-between gap-3 mb-3">
         <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-          A copy is kept every time you save. Restoring one replaces what&rsquo;s on screen — undo (Ctrl+Z)
-          takes you back.
+          {t('A copy is kept every time you save. Restoring one replaces what’s on screen — undo (Ctrl+Z) takes you back.')}
         </p>
         <button type="button" className="btn-secondary px-2 py-1 text-small shrink-0" onClick={onCreate}>
-          Keep a copy now
+          {t('Keep a copy now')}
         </button>
       </div>
       {loading ? (
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          Loading…
+          {t('Loading…')}
         </p>
       ) : snapshots.length === 0 ? (
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          No saved versions yet. Saving the pattern keeps one automatically.
+          {t('No saved versions yet. Saving the pattern keeps one automatically.')}
         </p>
       ) : (
         <ul className="space-y-2">
@@ -70,14 +70,14 @@ export function VersionHistoryPanel({ snapshots, loading, currentProject, onCrea
                     {formatTimestamp(snap.createdAt)}
                     {' · '}
                     {changed.size === 0
-                      ? 'pieces same as now'
-                      : `${changed.size} piece${changed.size === 1 ? '' : 's'} different from now`}
+                      ? t('pieces same as now')
+                      : tn(changed.size, '{0} piece different from now', '{0} pieces different from now')}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {confirming ? (
                     <>
-                      <span className="text-xs">Delete this version?</span>
+                      <span className="text-xs">{t('Delete this version?')}</span>
                       <button
                         type="button"
                         className="btn-secondary px-2 py-1 text-small"
@@ -87,10 +87,10 @@ export function VersionHistoryPanel({ snapshots, loading, currentProject, onCrea
                           onDelete(snap)
                         }}
                       >
-                        Delete
+                        {t('Delete')}
                       </button>
                       <button type="button" className="btn-secondary px-2 py-1 text-small" onClick={() => setConfirmDeleteId(null)}>
-                        Keep
+                        {t('Keep')}
                       </button>
                     </>
                   ) : (
@@ -100,7 +100,7 @@ export function VersionHistoryPanel({ snapshots, loading, currentProject, onCrea
                         className="btn-secondary px-2 py-1 text-small"
                         onClick={() => onRestore(snap)}
                       >
-                        Restore
+                        {t('Restore')}
                       </button>
                       <button
                         type="button"
@@ -108,7 +108,7 @@ export function VersionHistoryPanel({ snapshots, loading, currentProject, onCrea
                         style={{ color: 'var(--color-error)' }}
                         onClick={() => setConfirmDeleteId(snap.id)}
                       >
-                        Delete
+                        {t('Delete')}
                       </button>
                     </>
                   )}

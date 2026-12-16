@@ -11,10 +11,11 @@ import {
 import { dartWedge, notchLine, pieceLabelSpot } from './pieceRendering'
 import { computeTileGrid, findFreeSpotOnFirstPage, pageName, testSquareSpec, tileOrigin, tilesWithContent } from './printTiling'
 import { autoNestBest, type Placement } from './layout/autoNest'
-import { cutText, interfacingCountOf, sizeLabelFor, sizeText } from '../utils/pieceLabel'
+import { cutText, interfacingCountOf, pieceDisplayName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
 import { applyPlacement, centerOf, cutOutline } from './layout/placement'
 import { commonFabricWidths, estimateFabricLengthMm, estimateInterfacingMm, formatFabricLength } from './layout/cutting'
 import { buildAssemblySvg, buildCuttingLayoutSvg, pagesForPieces } from './printPages'
+import { decimal, t as tr, tn, tName } from '../i18n'
 
 function openPrintWindow(html: string, title: string) {
   const win = window.open(
@@ -24,7 +25,7 @@ function openPrintWindow(html: string, title: string) {
   )
   if (!win) {
     throw new Error(
-      'Unable to open the print window. Your browser likely blocked the popup — please allow popups for this app and try again.'
+      tr('Unable to open the print window. Your browser likely blocked the popup — please allow popups for this app and try again.')
     )
   }
   win.document.open()
@@ -93,7 +94,7 @@ export function buildPrintSvgFromPieces(opts: {
       const cx = (pb.minX + pb.maxX) / 2
       const cy = (pb.minY + pb.maxY) / 2
       elements.push(
-        `<text x="${cx}" y="${cy}" font-size="6" text-anchor="middle" fill="#334155">${escapeHtml(p.name)}</text>`
+        `<text x="${cx}" y="${cy}" font-size="6" text-anchor="middle" fill="#334155">${escapeHtml(pieceDisplayName(p.name))}</text>`
       )
     }
   }
@@ -318,17 +319,17 @@ function piecesSvg(pieces: PatternPiece[], o: {
     }
     for (const a of p.pieceAnnotations ?? []) {
       if (!a.text?.trim()) continue
-      out.push(`<text x="${fmt(a.x)}" y="${fmt(a.y)}" font-size="${fmt(2.6 * k)}" fill="#333" font-family="Helvetica, Arial, sans-serif">${escapeHtml(a.text)}</text>`)
+      out.push(`<text x="${fmt(a.x)}" y="${fmt(a.y)}" font-size="${fmt(2.6 * k)}" fill="#333" font-family="Helvetica, Arial, sans-serif">${escapeHtml(tName(a.text))}</text>`)
     }
     if (o.includePieceLabels) {
       const b = getBoundsForPieces([p])
       const w = b.maxX - b.minX
       const h = b.maxY - b.minY
       const fs = Math.max(3.5 * k, Math.min(8 * k, w * 0.07, h * 0.1))
-      const name = (p.name ?? '').trim() || 'Piece'
+      const name = pieceDisplayName(p.name)
       const bits: string[] = []
       const size = o.sizeLabel ? sizeLabelFor(p, o.baseSize, o.sizeLabel) : (p.labelSize ?? '').trim()
-      if (size) bits.push(/,/.test(size) ? `Sizes ${size}` : sizeText(size))
+      if (size) bits.push(/,/.test(size) ? tr('Sizes {0}', size) : sizeText(size))
       bits.push(cutText(p))
       // Text box (Helvetica ≈ 0.55 em a character): name line plus the smaller line under it.
       const boxW = Math.max(name.length * fs * 0.6, bits.join(' · ').length * fs * 0.62 * 0.55) + fs * 0.6
@@ -688,7 +689,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
       }
       if (includeTilePieceLabels && m >= 5) {
         const fs = Math.min(3, m * 0.4)
-        const header = [title, multi ? `Sizes ${sizes.join(', ')}` : opts.sizeName ? sizeText(opts.sizeName) : '', `Page ${name} (${printedIndex[r * grid.cols + c] + 1} of ${total})`]
+        const header = [title, multi ? tr('Sizes {0}', sizes.join(', ')) : opts.sizeName ? sizeText(opts.sizeName) : '', tr('Page {0} ({1} of {2})', name, printedIndex[r * grid.cols + c] + 1, total)]
           .filter(Boolean)
           .join(' · ')
         parts.push(`<text x="${fmt(m)}" y="${fmt(m - fs * 0.6)}" font-size="${fmt(fs)}" font-family="Helvetica, Arial, sans-serif" fill="#444">${escapeHtml(header)}</text>`)
@@ -762,7 +763,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
           paper,
           marginMm: m,
           grid,
-          title: title || 'Pattern',
+          title: title || tr('Pattern'),
           printed,
           mapArt: `<g transform="${contentTransform}">${ovArt}</g>`,
           testSquarePage: square?.page ?? null,
@@ -778,8 +779,8 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
       ? buildCuttingLayoutSvg({
           paper,
           marginMm: m,
-          title: title || 'Pattern',
-          sizeLine: multi ? `${sizeText(sizes[primaryIndex])} (the largest printed)` : sizeText(opts.sizeName),
+          title: title || tr('Pattern'),
+          sizeLine: multi ? tr('{0} (the largest printed)', sizeText(sizes[primaryIndex])) : sizeText(opts.sizeName),
           pieces: primary,
           widths: commonFabricWidths(units),
           units,
@@ -790,7 +791,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
       ? buildCoverSvg({
           paper,
           marginMm: m,
-          title: title || 'Pattern',
+          title: title || tr('Pattern'),
           sizeName: opts.sizeName,
           sizes: opts.grading.sizes,
           pageCount: total,
@@ -802,7 +803,7 @@ export function buildTiledPrintSvgsFromPieces(opts: TiledPrintOptions): TiledPri
           fabric,
           fabricBySize: multi ? fabricBySize : undefined,
           nestedSizes: multi ? sizes : undefined,
-          extraPages: [assemblySvg ? 'how to tape the pages' : '', cuttingLayoutSvg ? 'how to lay out the fabric' : ''].filter(Boolean),
+          extraPages: [assemblySvg ? tr('how to tape the pages') : '', cuttingLayoutSvg ? tr('how to lay out the fabric') : ''].filter(Boolean),
           interfacingMm,
           units,
           seamAllowanceMm: includeSeamAllowance ? commonSeamAllowanceMm(primary) : null,
@@ -842,10 +843,10 @@ export function cuttingListFor(pieces: PatternPiece[]): CuttingListRow[] {
     .map((p) => {
       const n = Math.max(1, Math.round(p.cutCount ?? 1))
       let cut: string
-      if (p.cutOnFold) cut = `Cut ${n} on the fold`
-      else if (n === 2) cut = 'Cut 2 (a mirrored pair)'
-      else if (n % 2 === 0) cut = `Cut ${n} (${n / 2} mirrored pairs)`
-      else cut = `Cut ${n}`
+      if (p.cutOnFold) cut = tr('Cut {0} on the fold', n)
+      else if (n === 2) cut = tr('Cut 2 (a mirrored pair)')
+      else if (n % 2 === 0) cut = tr('Cut {0} ({1} mirrored pairs)', n, n / 2)
+      else cut = tr('Cut {0}', n)
       const i = interfacingCountOf(p)
       if (i) cut += ` · interfacing: ${i}${p.cutOnFold ? ' on the fold' : ''}`
       return { name: p.name?.trim() || 'Piece', cut }
@@ -871,7 +872,7 @@ function formatLen(mm: number, units: 'mm' | 'cm' | 'in'): string {
     const f = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'][eighths % 8]
     return `${w || !f ? w : ''}${f}″`
   }
-  return `${+(mm / 10).toFixed(1)} cm`
+  return `${decimal(+(mm / 10).toFixed(1))} cm`
 }
 
 function buildCoverSvg(o: {
@@ -918,9 +919,9 @@ function buildCoverSvg(o: {
   text(x0, y, 8, escapeHtml(o.title), 'font-weight="bold"')
   y += 7
   const sizeLine = o.nestedSizes
-    ? `Sizes ${o.nestedSizes.join(', ')}, nested`
+    ? tr('Sizes {0}, nested', o.nestedSizes.join(', '))
     : o.sizes.length > 1
-      ? `Size ${o.sizeName} (of ${o.sizes.join(', ')})`
+      ? tr('Size {0} (of {1})', o.sizeName, o.sizes.join(', '))
       : sizeText(o.sizeName)
   const scaleText = o.scale === 1 ? 'actual size' : `${Math.round(o.scale * 100)}% scale`
   text(
@@ -931,7 +932,7 @@ function buildCoverSvg(o: {
     'fill="#444"'
   )
 
-  heading('Cutting list')
+  heading(tr('Cutting list'))
   for (const row of o.cuttingList) {
     out.push(`<rect x="${fmt(x0)}" y="${fmt(y - 3.2)}" width="3.6" height="3.6" fill="none" stroke="#000" stroke-width="0.3"/>`)
     text(x0 + 6, y, 3.6, escapeHtml(row.name), 'font-weight="bold"')
@@ -939,42 +940,42 @@ function buildCoverSvg(o: {
     y += 6
   }
   y -= 1
-  text(x0, y + 3, 3, 'Mirrored pairs: fold the fabric right sides together and cut through both layers.', 'fill="#444"')
+  text(x0, y + 3, 3, tr('Mirrored pairs: fold the fabric right sides together and cut through both layers.'), 'fill="#444"')
   y += 3
 
   if (o.nestedSizes) {
-    heading('Your size’s line')
-    text(x0, y, 3.3, 'Every size has its own line. Cut on the line of your size; the key is on every page.', 'fill="#444"')
+    heading(tr('Your size’s line'))
+    text(x0, y, 3.3, tr('Every size has its own line. Cut on the line of your size; the key is on every page.'), 'fill="#444"')
     y += 6
     out.push(sizeLegendSvg(o.nestedSizes, x0 + Math.min(w, o.nestedSizes.length * 26), y, 3.6))
     y += 3
   }
-  heading('Fabric needed')
+  heading(tr('Fabric needed'))
   if (o.fabricBySize) {
     // A small table: one row per size, one column per fabric width.
-    o.fabricBySize[0].fabric.forEach((f, j) => text(x0 + 30 + j * 40, y, 3.2, escapeHtml(`${f.widthLabel} wide`), 'fill="#444"'))
+    o.fabricBySize[0].fabric.forEach((f, j) => text(x0 + 30 + j * 40, y, 3.2, escapeHtml(tr('{0} wide', f.widthLabel)), 'fill="#444"'))
     y += 5.5
     for (const row of o.fabricBySize) {
       text(x0, y, 3.6, escapeHtml(sizeText(row.size)), 'font-weight="bold"')
-      row.fabric.forEach((f, j) => text(x0 + 30 + j * 40, y, 3.6, escapeHtml(f.lengthMm == null ? 'too narrow' : formatFabricLength(f.lengthMm, o.units))))
+      row.fabric.forEach((f, j) => text(x0 + 30 + j * 40, y, 3.6, escapeHtml(f.lengthMm == null ? tr('too narrow') : formatFabricLength(f.lengthMm, o.units))))
       y += 5
     }
     y += 1
   } else {
     o.fabric.forEach((f, i) => {
       const x = x0 + i * 55
-      text(x, y, 3.2, escapeHtml(`${f.widthLabel} wide`), 'fill="#444"')
-      text(x, y + 5.5, 5, escapeHtml(f.lengthMm == null ? 'too narrow' : formatFabricLength(f.lengthMm, o.units)), 'font-weight="bold"')
+      text(x, y, 3.2, escapeHtml(tr('{0} wide', f.widthLabel)), 'fill="#444"')
+      text(x, y + 5.5, 5, escapeHtml(f.lengthMm == null ? tr('too narrow') : formatFabricLength(f.lengthMm, o.units)), 'font-weight="bold"')
     })
     y += 11
   }
-  text(x0, y, 3, 'Fabric folded selvedge to selvedge, every piece on the grain. An estimate: buy a little extra for', 'fill="#444"')
+  text(x0, y, 3, tr('Fabric folded selvedge to selvedge, every piece on the grain. An estimate: buy a little extra for'), 'fill="#444"')
   y += 4
-  text(x0, y, 3, 'shrinkage, one-way prints or matching stripes.', 'fill="#444"')
+  text(x0, y, 3, tr('shrinkage, one-way prints or matching stripes.'), 'fill="#444"')
   y += 5
   if (o.interfacingMm != null) {
     const wide = o.units === 'in' ? '36″' : '90 cm'
-    text(x0, y, 3.4, escapeHtml(`Interfacing, ${wide} wide, single layer: ${formatFabricLength(o.interfacingMm, o.units)}`), 'font-weight="bold"')
+    text(x0, y, 3.4, escapeHtml(tr('Interfacing, {0} wide, single layer: {1}', wide, formatFabricLength(o.interfacingMm, o.units))), 'font-weight="bold"')
     y += 5
   }
   text(
@@ -983,24 +984,24 @@ function buildCoverSvg(o: {
     3.4,
     escapeHtml(
       o.seamAllowanceMm != null
-        ? `Seam allowance (${formatLen(o.seamAllowanceMm, o.units)}) is included: cut on the solid line, sew on the dashed line.`
-        : 'Seam allowance is NOT included: add it around each piece when you cut.'
+        ? tr('Seam allowance ({0}) is included: cut on the solid line, sew on the dashed line.', formatLen(o.seamAllowanceMm, o.units))
+        : tr('Seam allowance is NOT included: add it around each piece when you cut.')
     )
   )
 
   if (o.pageCount > 1) {
-    heading('Putting the pages together')
+    heading(tr('Putting the pages together'))
     const steps = [
       o.testSquarePage
-        ? `Print page ${o.testSquarePage} first and measure the test square. Wrong size? Print at “Actual size” / 100%.`
-        : 'Print at “Actual size” / 100%, never “Fit to page”.',
-      'Trim each page on its left and top line, then match it to its neighbour and tape.',
-      `Pages are named like a spreadsheet: A1, A2… across, B1, B2… on the next row.`,
+        ? tr('Print page {0} first and measure the test square. Wrong size? Print at “Actual size” / 100%.', o.testSquarePage)
+        : tr('Print at “Actual size” / 100%, never “Fit to page”.'),
+      tr('Trim each page on its left and top line, then match it to its neighbour and tape.'),
+      tr('Pages are named like a spreadsheet: A1, A2… across, B1, B2… on the next row.'),
       ...(o.skippedPages
-        ? [`${o.skippedPages} blank ${o.skippedPages === 1 ? 'page is' : 'pages are'} left out to save paper (grey on the map).`]
+        ? [tn(o.skippedPages, '{0} blank page is left out to save paper (grey on the map).', '{0} blank pages are left out to save paper (grey on the map).')]
         : []),
     ]
-    if (o.extraPages?.length) steps.push(`The next pages show ${o.extraPages.join(' and ')}.`)
+    if (o.extraPages?.length) steps.push(tr('The next pages show {0}.', o.extraPages.join(tr(' and '))))
     steps.forEach((t, i) => {
       text(x0, y, 3.3, `${i + 1}.`, 'font-weight="bold"')
       text(x0 + 5, y, 3.3, escapeHtml(t))

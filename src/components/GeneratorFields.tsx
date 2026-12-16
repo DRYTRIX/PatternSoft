@@ -2,6 +2,7 @@ import type { PatternPiece } from '../types/visual'
 import type { Units } from '../context/SettingsContext'
 import { LengthInput } from '../ui/LengthInput'
 import { num, type ShapeSpec, type Values } from '../services/generators/catalog'
+import { t } from '../i18n'
 
 /** The number fields of a shape from the generator catalogue, plus "Cut". */
 export function GeneratorFields({
@@ -73,13 +74,13 @@ export function GeneratorFields({
     {spec.cut === 0 ? (
       <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
         {piece && (piece.cutCount ?? 1) > 1
-          ? `Cut ${piece.cutCount}: too full for one piece of fabric, so it is two panels joined at the side seams.`
-          : 'Cut 1, with a seam at the centre back for the zip.'}
+          ? t('Cut {0}: too full for one piece of fabric, so it is two panels joined at the side seams.', piece.cutCount)
+          : t('Cut 1, with a seam at the centre back for the zip.')}
       </p>
     ) : (
     <label className="flex items-center justify-between text-small" style={{ gap: 'var(--space-2)' }}>
       <span className="font-medium" style={{ color: 'var(--color-text)' }}>
-        Cut
+        {t('Cut')}
       </span>
       <input
         type="number"
@@ -88,7 +89,7 @@ export function GeneratorFields({
         style={{ width: 90 }}
         value={num(v, 'cut')}
         onChange={(e) => set('cut', Math.max(1, Math.round(Number(e.target.value) || 1)))}
-        aria-label="How many to cut"
+        aria-label={t('How many to cut')}
       />
     </label>
     )}

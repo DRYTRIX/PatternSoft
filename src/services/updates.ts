@@ -4,7 +4,7 @@
  * Reads the public list of PatternSoft releases on GitHub (through the Rust `ps_fetch_releases`
  * command in the desktop app, or a plain fetch in the browser build), works out whether one is
  * newer than the running version, and picks the download that matches this computer (Windows
- * installer or portable exe, Apple silicon or Intel dmg, deb / rpm / AppImage).
+ * installer or portable exe, Apple silicon or Intel dmg, deb / rpm / AppImage for x86_64 or ARM).
  *
  * The check is an anonymous GET of a public page: nothing about the user is sent. It runs at
  * most once a day on its own (Settings → About → "Check for new versions automatically"), and
@@ -12,6 +12,7 @@
  * (`useUpdateState`).
  */
 import { useSyncExternalStore } from 'react'
+import { t } from '../i18n'
 
 export const RELEASES_PAGE = 'https://github.com/DRYTRIX/PatternSoft/releases'
 const RELEASES_API = 'https://api.github.com/repos/DRYTRIX/PatternSoft/releases?per_page=20'
@@ -167,33 +168,33 @@ export interface DownloadChoice {
 const DOWNLOADS: Record<DownloadKind, { test: RegExp; label: string; howTo: string }> = {
   'windows-installer': {
     test: /_x64-setup\.exe$/i,
-    label: 'Download for Windows',
-    howTo: 'Close PatternSoft, run the downloaded installer, and it replaces this version. Your patterns and settings are kept.',
+    label: t('Download for Windows'),
+    howTo: t('Close PatternSoft, run the downloaded installer, and it replaces this version. Your patterns and settings are kept.'),
   },
   'windows-portable': {
     test: /_portable\.exe$/i,
-    label: 'Download for Windows (portable)',
-    howTo: 'Replace your current PatternSoft .exe with the downloaded one. Your patterns and settings are kept.',
+    label: t('Download for Windows (portable)'),
+    howTo: t('Replace your current PatternSoft .exe with the downloaded one. Your patterns and settings are kept.'),
   },
   'mac-dmg': {
     test: /\.dmg$/i,
-    label: 'Download for Mac',
-    howTo: 'Close PatternSoft, open the downloaded file and drag PatternSoft to Applications, choosing Replace. Your patterns and settings are kept.',
+    label: t('Download for Mac'),
+    howTo: t('Close PatternSoft, open the downloaded file and drag PatternSoft to Applications, choosing Replace. Your patterns and settings are kept.'),
   },
   'linux-deb': {
     test: /\.deb$/i,
-    label: 'Download for Linux (.deb)',
-    howTo: 'Open the downloaded file with your software installer, or run: sudo apt install ./<file>.deb. Your patterns and settings are kept.',
+    label: t('Download for Linux (.deb)'),
+    howTo: t('Open the downloaded file with your software installer, or run: sudo apt install ./<file>.deb. Your patterns and settings are kept.'),
   },
   'linux-rpm': {
     test: /\.rpm$/i,
-    label: 'Download for Linux (.rpm)',
-    howTo: 'Open the downloaded file with your software installer, or run: sudo dnf install ./<file>.rpm. Your patterns and settings are kept.',
+    label: t('Download for Linux (.rpm)'),
+    howTo: t('Open the downloaded file with your software installer, or run: sudo dnf install ./<file>.rpm. Your patterns and settings are kept.'),
   },
   'linux-appimage': {
     test: /\.AppImage$/i,
-    label: 'Download for Linux (AppImage)',
-    howTo: 'Make the downloaded file executable and use it in place of your current AppImage. Your patterns and settings are kept.',
+    label: t('Download for Linux (AppImage)'),
+    howTo: t('Make the downloaded file executable and use it in place of your current AppImage. Your patterns and settings are kept.'),
   },
 }
 
@@ -222,7 +223,9 @@ export function pickDownload(assets: ReleaseAsset[], env: Pick<UpdateEnv, 'platf
     return find(assets, 'mac-dmg', appleSilicon ? /aarch64|arm64/i : /x64|x86_64|intel/i)
   }
   if (platform === 'linux') {
-    if (arch !== 'x86_64' && arch !== 'amd64') return null // only x86_64 Linux builds are published
+    // x86_64 builds are named amd64 / x86_64, ARM ones aarch64 / arm64.
+    const archName = arch === 'x86_64' || arch === 'amd64' ? /amd64|x86_64/i : arch === 'aarch64' || arch === 'arm64' ? /aarch64|arm64/i : null
+    if (!archName) return null
     const order: DownloadKind[] =
       env.installMethod === 'deb'
         ? ['linux-deb', 'linux-appimage']
@@ -230,7 +233,7 @@ export function pickDownload(assets: ReleaseAsset[], env: Pick<UpdateEnv, 'platf
           ? ['linux-rpm', 'linux-appimage']
           : ['linux-appimage', 'linux-deb']
     for (const k of order) {
-      const c = find(assets, k)
+      const c = find(assets, k, archName)
       if (c) return c
     }
   }
@@ -450,7 +453,7 @@ async function runCheck(opts: { manual?: boolean }, transport: UpdateTransport, 
   try {
     env = await transport.env()
   } catch {
-    if (opts.manual) setState({ status: 'error', error: "Couldn't tell which version this is." })
+    if (opts.manual) setState({ status: 'error', error: t("Couldn't tell which version this is.") })
     return state
   }
   if (!opts.manual && (!env.desktop || env.debugBuild)) return state
@@ -474,7 +477,7 @@ async function runCheck(opts: { manual?: boolean }, transport: UpdateTransport, 
     setState({
       status: opts.manual ? 'error' : info ? 'available' : 'idle',
       info,
-      error: opts.manual ? (message || "Couldn't reach GitHub.") : null,
+      error: opts.manual ? (message || t("Couldn't reach GitHub.")) : null,
     })
     return state
   }

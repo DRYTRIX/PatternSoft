@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { t } from '../i18n'
 
 export interface PanelProps {
   title: string
@@ -55,8 +56,8 @@ export function Panel({
               type="button"
               onClick={onHelpClick}
               className="flex h-8 w-8 items-center justify-center rounded text-[var(--color-text-muted)] hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)]"
-              aria-label={`Help for ${title}`}
-              title="Help"
+              aria-label={t('Help for {0}', title)}
+              title={t('Help')}
             >
               ?
             </button>
@@ -65,7 +66,7 @@ export function Panel({
             type="button"
             onClick={() => onCollapsedChange?.(!collapsed)}
             className="flex h-8 w-8 items-center justify-center rounded text-[var(--color-text-muted)] hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)]"
-            aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
+            aria-label={collapsed ? t('Expand {0}', title) : t('Collapse {0}', title)}
             aria-expanded={!collapsed}
           >
             {collapsed ? (

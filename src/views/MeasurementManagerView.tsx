@@ -12,6 +12,7 @@ import { labelForMeasurementKey } from '../services/measurements/labels'
 import { EmptyState } from '../components/EmptyState'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { PromptDialog } from '../components/PromptDialog'
+import { decimal, t } from '../i18n'
 
 type PromptMode = { kind: 'new' } | { kind: 'rename'; id: string; currentName: string } | null
 
@@ -42,7 +43,7 @@ export function MeasurementManagerView() {
       setSets(rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
     } catch (e) {
       if (seq !== refreshSeq.current) return
-      setLoadError(e instanceof Error ? e.message : 'Failed to load measurement sets')
+      setLoadError(e instanceof Error ? e.message : t('Failed to load measurement sets'))
     } finally {
       if (seq === refreshSeq.current) setLoading(false)
     }
@@ -98,7 +99,7 @@ export function MeasurementManagerView() {
       await refresh()
       setSelectedId(selected.id)
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Failed to save')
+      setSaveError(e instanceof Error ? e.message : t('Failed to save'))
     }
   }
 
@@ -106,10 +107,10 @@ export function MeasurementManagerView() {
     <div className="flex h-full min-h-0" style={{ gap: 'var(--space-4)' }}>
       <PromptDialog
         open={prompt?.kind === 'new'}
-        title="New measurement set"
-        placeholder="e.g. Studio standard sizes"
-        submitLabel="Create"
-        validate={(v) => (v.trim() ? null : 'Name is required')}
+        title={t('New measurement set')}
+        placeholder={t('e.g. Studio standard sizes')}
+        submitLabel={t('Create')}
+        validate={(v) => (v.trim() ? null : t('Name is required'))}
         onSubmit={async (value) => {
           setPrompt(null)
           if (!value?.trim()) return
@@ -128,10 +129,10 @@ export function MeasurementManagerView() {
       />
       <PromptDialog
         open={prompt?.kind === 'rename'}
-        title="Rename measurement set"
+        title={t('Rename measurement set')}
         defaultValue={prompt?.kind === 'rename' ? prompt.currentName : ''}
-        submitLabel="Rename"
-        validate={(v) => (v.trim() ? null : 'Name is required')}
+        submitLabel={t('Rename')}
+        validate={(v) => (v.trim() ? null : t('Name is required'))}
         onSubmit={async (value) => {
           const id = prompt?.kind === 'rename' ? prompt.id : null
           setPrompt(null)
@@ -143,9 +144,9 @@ export function MeasurementManagerView() {
       />
       <ConfirmDialog
         open={confirmDeleteId != null}
-        title="Delete measurement set"
-        message={`Delete "${sets.find((s) => s.id === confirmDeleteId)?.name ?? ''}"? This cannot be undone.`}
-        confirmLabel="Delete"
+        title={t('Delete measurement set')}
+        message={t('Delete "{0}"? This cannot be undone.', sets.find((s) => s.id === confirmDeleteId)?.name ?? '')}
+        confirmLabel={t('Delete')}
         variant="destructive"
         icon="warning"
         onConfirm={async () => {
@@ -160,21 +161,21 @@ export function MeasurementManagerView() {
 
       <aside className="panel-chrome flex flex-col min-h-0" style={{ width: '260px', padding: 'var(--space-3)', gap: 'var(--space-2)' }}>
         <div className="flex items-center justify-between">
-          <h3 className="text-panel-title" style={{ color: 'var(--color-text)' }}>Measurement sets</h3>
+          <h3 className="text-panel-title" style={{ color: 'var(--color-text)' }}>{t('Measurement sets')}</h3>
           <button
             type="button"
             className="btn-secondary px-2 py-1 text-small"
             onClick={() => setPrompt({ kind: 'new' })}
-            title="Create a new measurement set"
+            title={t('Create a new measurement set')}
           >
-            New
+            {t('New')}
           </button>
         </div>
         <div className="flex-1 overflow-auto" style={{ gap: 'var(--space-1)' }}>
-          {loading && <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>Loading…</p>}
+          {loading && <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>{t('Loading…')}</p>}
           {loadError && <p className="text-small" style={{ color: 'var(--color-error)' }}>{loadError}</p>}
           {!loading && !loadError && sets.length === 0 && (
-            <EmptyState compact title="No measurement sets yet" description="Create one to build a reusable size chart." />
+            <EmptyState compact title={t('No measurement sets yet')} description={t('Create one to build a reusable size chart.')} />
           )}
           {sets.map((s) => (
             <button
@@ -197,8 +198,8 @@ export function MeasurementManagerView() {
       <section className="flex-1 min-h-0 overflow-auto" style={{ gap: 'var(--space-4)' }}>
         {!selected ? (
           <EmptyState
-            title="No measurement set selected"
-            description="Pick one from the list, or create a new one, to edit named and derived measurements."
+            title={t('No measurement set selected')}
+            description={t('Pick one from the list, or create a new one, to edit named and derived measurements.')}
           />
         ) : (
           <div className="flex flex-col" style={{ gap: 'var(--space-4)' }}>
@@ -217,7 +218,7 @@ export function MeasurementManagerView() {
                   className="btn-secondary px-3 py-2 text-small"
                   onClick={() => setPrompt({ kind: 'rename', id: selected.id, currentName: selected.name })}
                 >
-                  Rename
+                  {t('Rename')}
                 </button>
                 <button
                   type="button"
@@ -225,16 +226,16 @@ export function MeasurementManagerView() {
                   style={{ color: 'var(--color-error)' }}
                   onClick={() => setConfirmDeleteId(selected.id)}
                 >
-                  Delete
+                  {t('Delete')}
                 </button>
                 <button
                   type="button"
                   className="btn-primary px-3 py-2 text-small"
                   disabled={!dirty}
                   onClick={handleSave}
-                  title={dirty ? 'Save changes' : 'No unsaved changes'}
+                  title={dirty ? t('Save changes') : t('No unsaved changes')}
                 >
-                  {dirty ? 'Save' : 'Saved'}
+                  {dirty ? t('Save') : t('Saved')}
                 </button>
               </div>
             </div>
@@ -242,7 +243,7 @@ export function MeasurementManagerView() {
 
             <section className="panel-chrome" style={{ padding: 'var(--space-4)' }}>
               <div className="flex items-center justify-between" style={{ marginBottom: 'var(--space-3)' }}>
-                <h3 className="text-panel-title" style={{ color: 'var(--color-text)' }}>Named measurements</h3>
+                <h3 className="text-panel-title" style={{ color: 'var(--color-text)' }}>{t('Named measurements')}</h3>
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small"
@@ -251,25 +252,25 @@ export function MeasurementManagerView() {
                     setDirty(true)
                   }}
                 >
-                  Add
+                  {t('Add')}
                 </button>
               </div>
               {namedRows.length === 0 && (
-                <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>No named measurements yet.</p>
+                <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>{t('No named measurements yet.')}</p>
               )}
               {namedRows.map((row, i) => (
                 <div key={i} className="flex items-center" style={{ gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
                   <input
                     className="input-base px-3 py-2 text-small"
                     style={{ width: '220px' }}
-                    placeholder="key (e.g. bust)"
+                    placeholder={t('key (e.g. bust)')}
                     value={row.key}
                     onChange={(e) => {
                       const key = e.target.value
                       setNamedRows((rows) => rows.map((r, j) => (j === i ? { ...r, key } : r)))
                       setDirty(true)
                     }}
-                    aria-label="Measurement key"
+                    aria-label={t('Measurement key')}
                   />
                   <input
                     className="input-base px-3 py-2 text-small"
@@ -281,7 +282,7 @@ export function MeasurementManagerView() {
                       setNamedRows((rows) => rows.map((r, j) => (j === i ? { ...r, value } : r)))
                       setDirty(true)
                     }}
-                    aria-label="Measurement value (mm)"
+                    aria-label={t('Measurement value (mm)')}
                   />
                   <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
                     mm{row.key ? ` · ${labelForMeasurementKey(row.key)}` : ''}
@@ -293,9 +294,9 @@ export function MeasurementManagerView() {
                       setNamedRows((rows) => rows.filter((_, j) => j !== i))
                       setDirty(true)
                     }}
-                    aria-label="Remove measurement"
+                    aria-label={t('Remove measurement')}
                   >
-                    Remove
+                    {t('Remove')}
                   </button>
                 </div>
               ))}
@@ -303,7 +304,7 @@ export function MeasurementManagerView() {
 
             <section className="panel-chrome" style={{ padding: 'var(--space-4)' }}>
               <div className="flex items-center justify-between" style={{ marginBottom: 'var(--space-3)' }}>
-                <h3 className="text-panel-title" style={{ color: 'var(--color-text)' }}>Derived measurements</h3>
+                <h3 className="text-panel-title" style={{ color: 'var(--color-text)' }}>{t('Derived measurements')}</h3>
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small"
@@ -312,12 +313,12 @@ export function MeasurementManagerView() {
                     setDirty(true)
                   }}
                 >
-                  Add
+                  {t('Add')}
                 </button>
               </div>
               {derivedRows.length === 0 && (
                 <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                  No derived measurements yet. Formulas can reference named measurements above, e.g. <code>bust + ease</code>.
+                  {t('No derived measurements yet. Formulas can reference named measurements above, e.g.')}{' '}<code>bust + ease</code>.
                 </p>
               )}
               {derivedRows.map((row, i) => {
@@ -328,31 +329,31 @@ export function MeasurementManagerView() {
                     <input
                       className="input-base px-3 py-2 text-small"
                       style={{ width: '160px' }}
-                      placeholder="name (e.g. bustEase)"
+                      placeholder={t('name (e.g. bustEase)')}
                       value={row.name}
                       onChange={(e) => {
                         const name = e.target.value
                         setDerivedRows((rows) => rows.map((r, j) => (j === i ? { ...r, name } : r)))
                         setDirty(true)
                       }}
-                      aria-label="Derived measurement name"
+                      aria-label={t('Derived measurement name')}
                     />
                     <input
                       className="input-base px-3 py-2 text-small flex-1"
-                      placeholder="formula (e.g. bust + ease)"
+                      placeholder={t('formula (e.g. bust + ease)')}
                       value={row.formula}
                       onChange={(e) => {
                         const formula = e.target.value
                         setDerivedRows((rows) => rows.map((r, j) => (j === i ? { ...r, formula } : r)))
                         setDirty(true)
                       }}
-                      aria-label="Formula"
+                      aria-label={t('Formula')}
                     />
                     <span
                       className="text-small"
                       style={{ color: resolved ? 'var(--color-text)' : 'var(--color-text-muted)', minWidth: '90px' }}
                     >
-                      {resolved ? `= ${value.toFixed(1)} mm` : 'unresolved'}
+                      {resolved ? `= ${decimal(value.toFixed(1))} mm` : t('unresolved')}
                     </span>
                     <button
                       type="button"
@@ -361,9 +362,9 @@ export function MeasurementManagerView() {
                         setDerivedRows((rows) => rows.filter((_, j) => j !== i))
                         setDirty(true)
                       }}
-                      aria-label="Remove derived measurement"
+                      aria-label={t('Remove derived measurement')}
                     >
-                      Remove
+                      {t('Remove')}
                     </button>
                   </div>
                 )

@@ -1,3 +1,4 @@
+import { t as tr, tName } from '../i18n'
 export interface TemplateManifestEntry {
   id: string
   name: string
@@ -56,6 +57,7 @@ async function loadManifestFromWebLocation(loc: string): Promise<TemplateManifes
   const list = Array.isArray(json.templates) ? json.templates : []
   return list.map((t) => ({
     ...t,
+    name: tName(t.name),
     id: namespacedId(base, t.id),
     basePath: base,
   }))
@@ -77,7 +79,7 @@ function titleCaseFromFilename(filename: string): string {
 }
 
 async function loadTemplatesFromLocalDir(loc: string): Promise<TemplateManifestEntry[]> {
-  if (!isTauri()) throw new Error('Local template folders require the desktop app (Tauri).')
+  if (!isTauri()) throw new Error(tr('Local template folders require the desktop app (Tauri).'))
   const dir = stripFilePrefix(normalizeLocation(loc))
   const list: TemplateManifestEntry[] = []
 
@@ -133,7 +135,7 @@ export async function getTemplateManifest(templateLocations?: string[]): Promise
         out.push(...await loadManifestFromWebLocation(loc))
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Unknown error'
+      const msg = e instanceof Error ? e.message : tr('Unknown error')
       errors.push(msg)
     }
   }
@@ -145,10 +147,10 @@ export async function getTemplateManifest(templateLocations?: string[]): Promise
 export async function loadTemplateSvg(template: TemplateManifestEntry, size?: string): Promise<string> {
   const filename = size ? template.files?.[size] : undefined
   const chosen = filename ?? template.filename
-  if (!chosen) throw new Error('Template has no filename')
+  if (!chosen) throw new Error(tr('Template has no filename'))
   const base = normalizeLocation(template.basePath ?? 'templates')
   if (base.startsWith('file:')) {
-    if (!isTauri()) throw new Error('Local template folders require the desktop app (Tauri).')
+    if (!isTauri()) throw new Error(tr('Local template folders require the desktop app (Tauri).'))
     const dir = stripFilePrefix(base)
     return await tauriInvoke<string>('ps_read_template_text_file', { dir, filename: chosen })
   }

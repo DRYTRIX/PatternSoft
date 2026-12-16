@@ -1,5 +1,6 @@
 import { useVisualActions } from '../../context/VisualActionsContext'
 import { useVisualSelection } from '../../context/VisualSelectionContext'
+import { t, tName } from '../../i18n'
 
 export function LayersPanelContent() {
   const { actions } = useVisualActions()
@@ -9,7 +10,7 @@ export function LayersPanelContent() {
   if (pieces.length === 0) {
     return (
       <p className="text-[var(--text-sm)] text-[var(--color-text-muted)]">
-        No pieces. Add points or import an SVG in the visual editor.
+        {t('No pieces. Add points or import an SVG in the visual editor.')}
       </p>
     )
   }
@@ -29,7 +30,7 @@ export function LayersPanelContent() {
               }}
               onClick={() => actions?.focusPiece(p.id)}
             >
-              {p.name || `Piece ${p.id.slice(0, 8)}`}
+              {p.name ? tName(p.name) : t('Piece {0}', p.id.slice(0, 8))}
             </button>
           </li>
         )

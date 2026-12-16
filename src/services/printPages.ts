@@ -12,6 +12,7 @@ import { flattenPoints, getBounds } from './visualEngine'
 import { pageName, tileOrigin, tilesWithContent, type TileGrid } from './printTiling'
 import { applyPlacement, centerOf } from './layout/placement'
 import { formatFabricLength, layoutCopies, layoutWidthMm, nestForCutting } from './layout/cutting'
+import { t as tr, tn } from '../i18n'
 
 type XY = { x: number; y: number }
 
@@ -76,24 +77,24 @@ export function buildAssemblySvg(o: {
     out.push(`<text x="${fmt(x)}" y="${fmt(yy)}" font-size="${size}" ${FONT} ${extra}>${body}</text>`)
 
   const total = Array.from({ length: grid.rows * grid.cols }, (_, k) => o.printed(Math.floor(k / grid.cols), k % grid.cols)).filter(Boolean).length
-  text(x0, y, 8, 'Putting the pages together', 'font-weight="bold"')
+  text(x0, y, 8, tr('Putting the pages together'), 'font-weight="bold"')
   y += 6.5
-  text(x0, y, 3.6, esc(`${o.title} · ${total} pages in ${grid.rows} ${grid.rows === 1 ? 'row' : 'rows'} of ${grid.cols}`), 'fill="#444"')
+  text(x0, y, 3.6, esc(`${o.title} · ${tn(grid.rows, '{1} pages in {0} row of {2}', '{1} pages in {0} rows of {2}', total, grid.cols)}`), 'fill="#444"')
   y += 8
 
   const overlap = grid.overlapMm > 0
   const steps = [
     o.testSquarePage
-      ? `Print at “Actual size” (100%). Measure the test square on page ${o.testSquarePage} before printing the rest.`
-      : 'Print at “Actual size” (100%), never “Fit to page”.',
+      ? tr('Print at “Actual size” (100%). Measure the test square on page {0} before printing the rest.', o.testSquarePage)
+      : tr('Print at “Actual size” (100%), never “Fit to page”.'),
     overlap
-      ? 'Trim every page along its left and top line (shaded on the map). Leave the right and bottom edges.'
-      : 'Trim every page along its left and top line (shaded on the map). The first column keeps its left edge, the top row its top edge.',
+      ? tr('Trim every page along its left and top line (shaded on the map). Leave the right and bottom edges.')
+      : tr('Trim every page along its left and top line (shaded on the map). The first column keeps its left edge, the top row its top edge.'),
     overlap
-      ? 'Lay each page over its neighbour so its trimmed edge sits on the dashed line, and the pattern lines run on.'
-      : 'Lay each page over its neighbour so its trimmed edge sits on the neighbour’s line, and the pattern lines run on.',
-    'Tape each row together first, left to right (follow the arrows). Then tape the rows to each other, top to bottom.',
-    'Tape along the whole join on the front; cut the pieces out once all their pages are taped.',
+      ? tr('Lay each page over its neighbour so its trimmed edge sits on the dashed line, and the pattern lines run on.')
+      : tr('Lay each page over its neighbour so its trimmed edge sits on the neighbour’s line, and the pattern lines run on.'),
+    tr('Tape each row together first, left to right (follow the arrows). Then tape the rows to each other, top to bottom.'),
+    tr('Tape along the whole join on the front; cut the pieces out once all their pages are taped.'),
   ]
   const colW = w * 0.58
   const stepTop = y
@@ -129,7 +130,7 @@ export function buildAssemblySvg(o: {
     // Tape.
     out.push(`<rect x="${fmt(rx - 2.5)}" y="${fmt(top + ph * 0.18)}" width="5" height="${fmt(ph * 0.5)}" fill="#f5d76e" fill-opacity="0.55"/>`)
     const capY = top + ph + 5
-    const cap = wrap('Cut off the shaded strip, lay the page on its neighbour line to line, then tape.', Math.floor(dw / 1.6))
+    const cap = wrap(tr('Cut off the shaded strip, lay the page on its neighbour line to line, then tape.'), Math.floor(dw / 1.6))
     cap.forEach((ln, j) => text(dx + 2, capY + j * 3.8, 2.8, esc(ln), 'fill="#444"'))
     y = Math.max(y, capY + cap.length * 3.8 + 2)
   }
@@ -193,7 +194,7 @@ export function buildAssemblySvg(o: {
 
   if (o.pieces.length) {
     y += 3
-    text(x0, y, 4.2, 'Which pages each piece is on', 'font-weight="bold"')
+    text(x0, y, 4.2, tr('Which pages each piece is on'), 'font-weight="bold"')
     out.push(`<line x1="${fmt(x0)}" y1="${fmt(y + 1.8)}" x2="${fmt(x0 + w)}" y2="${fmt(y + 1.8)}" stroke="#000" stroke-width="0.25"/>`)
     y += 7
     o.pieces.forEach((p, i) => {
@@ -226,14 +227,14 @@ export function buildCuttingLayoutSvg(o: {
   let y = o.marginMm + 10
   const text = (x: number, yy: number, size: number, body: string, extra = '') =>
     out.push(`<text x="${fmt(x)}" y="${fmt(yy)}" font-size="${size}" ${FONT} ${extra}>${body}</text>`)
-  text(x0, y, 8, 'Laying out the fabric', 'font-weight="bold"')
+  text(x0, y, 8, tr('Laying out the fabric'), 'font-weight="bold"')
   y += 6.5
   text(x0, y, 3.6, esc(`${o.title} · ${o.sizeLine}`), 'fill="#444"')
   y += 7
   const notes = [
-    'Fold the fabric in half lengthwise, right sides together, selvedges matching. The fold is on the left.',
-    'Pieces cut “on the fold” go right against the fold. Every grainline runs along the length, parallel to the selvedge.',
-    'Pin everything before cutting, then cut through both layers. Mark notches and dart points before unpinning.',
+    tr('Fold the fabric in half lengthwise, right sides together, selvedges matching. The fold is on the left.'),
+    tr('Pieces cut “on the fold” go right against the fold. Every grainline runs along the length, parallel to the selvedge.'),
+    tr('Pin everything before cutting, then cut through both layers. Mark notches and dart points before unpinning.'),
   ]
   for (const n of notes) {
     for (const ln of wrap(n, Math.floor(w / 1.75))) {
@@ -278,8 +279,8 @@ export function buildCuttingLayoutSvg(o: {
   layouts.forEach((l, i) => {
     const cx = x0 + i * (colW + gapX)
     const fw = o.widths[i]
-    text(cx, y, 4, esc(`${fw.label} wide`), 'font-weight="bold"')
-    text(cx, y + 5, 3.4, esc(l.length == null ? 'Too narrow: a piece is wider than the folded fabric.' : `${formatFabricLength(l.length, o.units)} of fabric`), `fill="${ACCENT}" font-weight="bold"`)
+    text(cx, y, 4, esc(tr('{0} wide', fw.label)), 'font-weight="bold"')
+    text(cx, y + 5, 3.4, esc(l.length == null ? tr('Too narrow: a piece is wider than the folded fabric.') : tr('{0} of fabric', formatFabricLength(l.length, o.units))), `fill="${ACCENT}" font-weight="bold"`)
     if (l.length == null) return
     const fx = cx + 6
     const fwPx = l.width * k

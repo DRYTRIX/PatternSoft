@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { isLanguageSetting, type LanguageSetting } from '../i18n'
 
 export type Units = 'mm' | 'cm' | 'in'
 export type RepositorySort = 'updated' | 'name'
@@ -7,6 +8,8 @@ export type PaperSize = 'A4' | 'A1' | 'A0' | 'Letter'
 export interface AppSettings {
   version: 1
   theme: 'light' | 'dark' | 'dark-dim' | 'system'
+  /** The app's language; 'system' follows the computer's. Takes effect when the window restarts. */
+  language: LanguageSetting
   units: Units
   repositorySort: RepositorySort
   /** When true, show Formula draft, DXF/OBJ/EPS/PS in export, and other advanced options. */
@@ -50,6 +53,7 @@ const IMPERIAL = prefersImperial()
 const DEFAULT_SETTINGS: AppSettings = {
   version: 1,
   theme: 'system',
+  language: 'system',
   // Home sewists think in cm or inches (tape measures, pattern books), not mm.
   units: IMPERIAL ? 'in' : 'cm',
   repositorySort: 'updated',
@@ -82,6 +86,7 @@ function parseSettings(raw: unknown): AppSettings {
   const r = raw as Partial<AppSettings>
 
   const theme = (r.theme === 'light' || r.theme === 'dark' || r.theme === 'dark-dim' || r.theme === 'system') ? r.theme : DEFAULT_SETTINGS.theme
+  const language = isLanguageSetting(r.language) ? r.language : DEFAULT_SETTINGS.language
   const units = r.units === 'mm' || r.units === 'cm' || r.units === 'in' ? r.units : DEFAULT_SETTINGS.units
   const repositorySort = r.repositorySort === 'updated' || r.repositorySort === 'name' ? r.repositorySort : DEFAULT_SETTINGS.repositorySort
   const expertMode = typeof r.expertMode === 'boolean' ? r.expertMode : DEFAULT_SETTINGS.expertMode
@@ -117,6 +122,7 @@ function parseSettings(raw: unknown): AppSettings {
   return {
     version: 1,
     theme,
+    language,
     units,
     repositorySort,
     expertMode,

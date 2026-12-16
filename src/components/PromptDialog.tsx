@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { DialogShell } from './DialogShell'
 import { Button } from '../ui/Button'
+import { t } from '../i18n'
 
 export interface PromptDialogProps {
   open: boolean
@@ -23,7 +24,7 @@ export function PromptDialog({
   defaultValue = '',
   placeholder,
   submitLabel = 'OK',
-  cancelLabel = 'Cancel',
+  cancelLabel = t('Cancel'),
   onSubmit,
   onCancel,
   validate,

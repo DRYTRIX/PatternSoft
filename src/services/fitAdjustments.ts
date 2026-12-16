@@ -4,6 +4,7 @@
 import type { PatternPiece, PathPoint } from '../types/visual'
 import { getBounds } from './visualEngine'
 import { crossingT, pointOnSegment, splitSegment } from './facingDarts'
+import { t as tr } from '../i18n'
 
 export interface LengthenLine {
   /** Stable key for UI selects. */
@@ -35,9 +36,9 @@ export function lengthenLines(piece: PatternPiece): LengthenLine[] {
     const named = (piece.pieceAnnotations ?? []).find(
       (n) => n.y <= y && y - n.y < 20 && Math.abs(n.x - left.x) < 60 && n.text.trim()
     )
-    out.push({ key: `line-${k}`, label: named?.text.trim() || `Line ${k + 1}`, y })
+    out.push({ key: `line-${k}`, label: named?.text.trim() || tr('Line {0}', k + 1), y })
   })
-  out.push({ key: 'middle', label: 'Middle of the piece', y: (b.minY + b.maxY) / 2 })
+  out.push({ key: 'middle', label: tr('Middle of the piece'), y: (b.minY + b.maxY) / 2 })
   return out
 }
 

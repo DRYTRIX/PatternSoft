@@ -104,7 +104,8 @@ function lineEntity(layer: string, a: XY, b: XY): string {
 }
 
 function textEntity(layer: string, at: XY, height: number, text: string): string {
-  // Plain TEXT (R12-safe). DXF strings are single-line, with no control characters.
+  // Plain TEXT (R12-safe). DXF strings are single-line, with no control characters; labels stay
+  // English (see `cutText`), since cutting-room software reads them in the file’s own code page.
   const clean = text.replace(/[\r\n\t]+/g, ' ').trim()
   if (!clean) return ''
   const parts: string[] = []
@@ -231,7 +232,7 @@ export function piecesToDxf(
     for (const piece of pieces) {
       if (!piece.closed || piece.points.length < 3) continue
       const at = interiorLabelPoint(piece)
-      const lines = [piece.name || 'Piece', cutText(piece), piece.labelSize ? `Size ${piece.labelSize}` : '']
+      const lines = [piece.name || 'Piece', cutText(piece, true), piece.labelSize ? `Size ${piece.labelSize}` : '']
       lines.forEach((line, i) => {
         entities.push(textEntity(layers.text, { x: at.x, y: at.y + i * 8 }, i === 0 ? 6 : 4, line))
       })

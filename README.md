@@ -32,7 +32,8 @@ Download the latest build for your platform from
 | Windows 10/11 | `PatternSoft_X.Y.Z_x64-setup.exe` (or the `.msi`, or the portable `.exe`) |
 | macOS, Apple silicon | `PatternSoft_X.Y.Z_aarch64.dmg` |
 | macOS, Intel | `PatternSoft_X.Y.Z_x64.dmg` |
-| Linux | `.AppImage` (any distribution), `.deb` (Debian/Ubuntu) or `.rpm` (Fedora/openSUSE) |
+| Linux, x64 | `_amd64.AppImage` (any distribution), `_amd64.deb` (Debian/Ubuntu) or `.x86_64.rpm` (Fedora/openSUSE) |
+| Linux, ARM64 | `_aarch64.AppImage`, `_arm64.deb` or `.aarch64.rpm` |
 
 The macOS and Windows builds are not code-signed yet. On macOS, right-click the app and choose
 **Open** the first time; on Windows, choose **More info → Run anyway** in SmartScreen.
@@ -69,7 +70,7 @@ Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json
 ### GitHub Actions builds
 
 - **CI** (`.github/workflows/ci.yml`): on pull requests and pushes to `main`, lints, type-checks
-  and tests, then builds Windows, macOS (Apple silicon and Intel) and Linux and keeps the
+  and tests, then builds Windows, macOS (Apple silicon and Intel) and Linux (x64 and ARM64) and keeps the
   installers as workflow artifacts.
 - **Release** (`.github/workflows/release.yml`): pushing a tag like `v0.4.0` checks the tag matches
   the version, drafts a GitHub Release with the CHANGELOG notes, builds every platform, attaches the

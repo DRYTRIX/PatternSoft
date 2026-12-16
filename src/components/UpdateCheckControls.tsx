@@ -2,13 +2,14 @@ import type { ReactNode } from 'react'
 import { useSettings } from '../context/SettingsContext'
 import { Button } from '../ui/Button'
 import { checkForUpdates, openUpdateDialog, useUpdateState } from '../services/updates'
+import { t } from '../i18n'
 
 function lastChecked(ts: number | null): string {
   if (!ts) return ''
   const d = new Date(ts)
   const sameDay = new Date().toDateString() === d.toDateString()
   return sameDay
-    ? `today at ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
+    ? t('today at {0}', d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))
     : d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
 }
 
@@ -22,30 +23,30 @@ export function UpdateCheckControls() {
   if (checking) {
     status = 'Checking…'
   } else if (s.status === 'error') {
-    status = <span style={{ color: 'var(--color-error)' }}>Couldn't check for updates ({s.error}). Check your internet connection and try again.</span>
+    status = <span style={{ color: 'var(--color-error)' }}>{t("Couldn't check for updates ({0}). Check your internet connection and try again.", s.error)}</span>
   } else if (s.info) {
     status = (
       <>
-        <span style={{ color: 'var(--color-text)' }}>Version {s.info.latest.version} is available.</span>{' '}
+        <span style={{ color: 'var(--color-text)' }}>{t('Version {0} is available.', s.info.latest.version)}</span>{' '}
         <button
           type="button"
           className="focus-outline rounded"
           style={{ color: 'var(--color-accent)', textDecoration: 'underline', textUnderlineOffset: 2 }}
           onClick={() => openUpdateDialog()}
         >
-          See what's new
+          {t("See what's new")}
         </button>
       </>
     )
   } else if (s.status === 'current') {
-    status = <>You have the latest version{s.lastCheckedAt ? ` (checked ${lastChecked(s.lastCheckedAt)})` : ''}.</>
+    status = <>{t('You have the latest version')}{s.lastCheckedAt ? t(' (checked {0})', lastChecked(s.lastCheckedAt)) : ''}.</>
   }
 
   return (
     <div style={{ marginTop: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
       <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
         <Button size="sm" variant="secondary" disabled={checking} onClick={() => void checkForUpdates({ manual: true })}>
-          {checking ? 'Checking…' : 'Check for updates'}
+          {checking ? t('Checking…') : t('Check for updates')}
         </Button>
         <span className="text-small" role="status" aria-live="polite">
           {status}
@@ -58,13 +59,12 @@ export function UpdateCheckControls() {
           style={{ marginTop: 2 }}
           checked={settings.checkForUpdates}
           onChange={(e) => updateSettings({ checkForUpdates: e.target.checked })}
-          aria-label="Check for new versions automatically"
+          aria-label={t('Check for new versions automatically')}
         />
         <span>
-          <span style={{ color: 'var(--color-text)' }}>Check for new versions automatically</span>
+          <span style={{ color: 'var(--color-text)' }}>{t('Check for new versions automatically')}</span>
           <span className="block" style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-1)' }}>
-            Once a day PatternSoft looks at its public release page on GitHub and tells you when a new
-            version is out. Nothing about you or your patterns is sent, and nothing installs without you.
+            {t('Once a day PatternSoft looks at its public release page on GitHub and tells you when a new version is out. Nothing about you or your patterns is sent, and nothing installs without you.')}
           </span>
         </span>
       </label>

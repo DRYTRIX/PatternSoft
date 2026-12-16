@@ -1,6 +1,7 @@
 import { readBackup, mergeProfiles } from './bundle'
 import { addPattern, getPattern, updatePattern } from './repository'
 import { loadBodyProfiles, saveBodyProfiles } from './blocks/bodyMeasurements'
+import { t, tn } from '../i18n'
 
 export interface RestoreResult {
   added: number
@@ -40,9 +41,9 @@ export async function restoreBackup(bytes: Uint8Array): Promise<RestoreResult> {
 
 export function describeRestore(r: RestoreResult): string {
   const parts: string[] = []
-  if (r.added) parts.push(`${r.added} pattern${r.added === 1 ? '' : 's'} added`)
-  if (r.updated) parts.push(`${r.updated} updated`)
-  if (r.people) parts.push(`${r.people} ${r.people === 1 ? 'person' : 'people'}’s measurements restored`)
-  if (!parts.length) return 'Nothing to restore: everything in the backup is already here.'
-  return `Restored: ${parts.join(', ')}.` + (r.kept ? ` ${r.kept} already up to date.` : '')
+  if (r.added) parts.push(tn(r.added, '{0} pattern added', '{0} patterns added'))
+  if (r.updated) parts.push(t('{0} updated', r.updated))
+  if (r.people) parts.push(tn(r.people, '{0} person’s measurements restored', '{0} people’s measurements restored'))
+  if (!parts.length) return t('Nothing to restore: everything in the backup is already here.')
+  return t('Restored: {0}.', parts.join(', ')) + (r.kept ? ' ' + t('{0} already up to date.', r.kept) : '')
 }
