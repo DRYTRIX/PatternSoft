@@ -128,6 +128,29 @@ describe('pickDownload', () => {
     expect(pick('freebsd', 'x86_64', 'binary')).toBeUndefined()
   })
 
+  it('picks the Linux package for the right processor once ARM builds are published', () => {
+    const withArm = [
+      ...assets,
+      ...parseReleases([
+        ghRelease('0.5.0', {
+          assets: ['PatternSoft_0.5.0_aarch64.AppImage', 'PatternSoft_0.5.0_arm64.deb', 'PatternSoft-0.5.0-1.aarch64.rpm'].map((name) => ({
+            name,
+            size: 1000,
+            browser_download_url: `https://github.com/DRYTRIX/PatternSoft/releases/download/v0.5.0/${name}`,
+          })),
+        }),
+      ])[0].assets,
+    ]
+    const p = (architecture: string, installMethod: string) =>
+      pickDownload(withArm, { platform: 'linux', architecture, installMethod })?.asset.name
+    expect(p('aarch64', 'deb')).toBe('PatternSoft_0.5.0_arm64.deb')
+    expect(p('aarch64', 'rpm')).toBe('PatternSoft-0.5.0-1.aarch64.rpm')
+    expect(p('aarch64', 'binary')).toBe('PatternSoft_0.5.0_aarch64.AppImage')
+    expect(p('x86_64', 'deb')).toBe('PatternSoft_0.5.0_amd64.deb')
+    expect(p('x86_64', 'rpm')).toBe('PatternSoft-0.5.0-1.x86_64.rpm')
+    expect(p('x86_64', 'binary')).toBe('PatternSoft_0.5.0_amd64.AppImage')
+  })
+
   it('explains the deb install with the real file name', () => {
     const c = pickDownload(assets, { platform: 'linux', architecture: 'x86_64', installMethod: 'deb' })
     expect(c?.howTo).toContain('sudo apt install ./PatternSoft_0.5.0_amd64.deb')

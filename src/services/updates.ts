@@ -4,7 +4,7 @@
  * Reads the public list of PatternSoft releases on GitHub (through the Rust `ps_fetch_releases`
  * command in the desktop app, or a plain fetch in the browser build), works out whether one is
  * newer than the running version, and picks the download that matches this computer (Windows
- * installer or portable exe, Apple silicon or Intel dmg, deb / rpm / AppImage).
+ * installer or portable exe, Apple silicon or Intel dmg, deb / rpm / AppImage for x86_64 or ARM).
  *
  * The check is an anonymous GET of a public page: nothing about the user is sent. It runs at
  * most once a day on its own (Settings → About → "Check for new versions automatically"), and
@@ -222,7 +222,9 @@ export function pickDownload(assets: ReleaseAsset[], env: Pick<UpdateEnv, 'platf
     return find(assets, 'mac-dmg', appleSilicon ? /aarch64|arm64/i : /x64|x86_64|intel/i)
   }
   if (platform === 'linux') {
-    if (arch !== 'x86_64' && arch !== 'amd64') return null // only x86_64 Linux builds are published
+    // x86_64 builds are named amd64 / x86_64, ARM ones aarch64 / arm64.
+    const archName = arch === 'x86_64' || arch === 'amd64' ? /amd64|x86_64/i : arch === 'aarch64' || arch === 'arm64' ? /aarch64|arm64/i : null
+    if (!archName) return null
     const order: DownloadKind[] =
       env.installMethod === 'deb'
         ? ['linux-deb', 'linux-appimage']
@@ -230,7 +232,7 @@ export function pickDownload(assets: ReleaseAsset[], env: Pick<UpdateEnv, 'platf
           ? ['linux-rpm', 'linux-appimage']
           : ['linux-appimage', 'linux-deb']
     for (const k of order) {
-      const c = find(assets, k)
+      const c = find(assets, k, archName)
       if (c) return c
     }
   }

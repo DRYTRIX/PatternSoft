@@ -118,20 +118,27 @@ jobs:
       matrix:
         include:
           - name: Windows x64
+            slug: windows-x64
             os: windows-latest
             args: ''
             rust-targets: ''
-          - name: macOS Apple silicon
+          # Both Macs build one after the other on one runner: GitHub often has no second macOS
+          # runner free, and a job that waits too long for one fails without running.
+          - name: macOS Apple silicon + Intel
+            slug: macos
             os: macos-latest
             args: --target aarch64-apple-darwin
-            rust-targets: aarch64-apple-darwin
-          - name: macOS Intel
-            os: macos-latest
-            args: --target x86_64-apple-darwin
-            rust-targets: x86_64-apple-darwin
+            args2: --target x86_64-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
           - name: Linux x64
+            slug: linux-x64
             # The oldest supported Ubuntu runner, so the .deb and AppImage run on older glibc too.
             os: ubuntu-22.04
+            args: ''
+            rust-targets: ''
+          - name: Linux ARM64
+            slug: linux-arm64
+            os: ubuntu-22.04-arm
             args: ''
             rust-targets: ''
     runs-on: ${{ matrix.os }}
@@ -156,7 +163,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: release-${{ matrix.os }}-${{ matrix.rust-targets }}
+          key: release-${{ matrix.slug }}
 
       - name: Install dependencies
         run: npm ci
@@ -174,6 +181,15 @@ jobs:
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           args: ${{ matrix.args }}
+
+      - name: Build and attach installers (second target)
+        if: matrix.args2
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          args: ${{ matrix.args2 }}
 
       - name: Let the AppImage use the system's Wayland libraries
         # The bundled ones leave the window blank on newer systems (issue #6). The fixed AppImage
@@ -202,7 +218,7 @@ jobs:
         if: env.IS_TAG != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: patternsoft-${{ needs.prepare.outputs.version }}-${{ matrix.os }}-${{ matrix.rust-targets || 'x64' }}
+          name: patternsoft-${{ needs.prepare.outputs.version }}-${{ matrix.slug }}
           if-no-files-found: error
           path: |
             src-tauri/target/**/release/bundle/**
@@ -226,7 +242,8 @@ jobs:
           ls -l
           # Every platform must have attached its installers before anything is published.
           missing=""
-          for pattern in '*x64-setup.exe' '*.msi' '*_portable.exe' '*aarch64.dmg' '*x64.dmg' '*.AppImage' '*.deb' '*.rpm'; do
+          for pattern in '*x64-setup.exe' '*.msi' '*_portable.exe' '*aarch64.dmg' '*x64.dmg' \
+            '*amd64.AppImage' '*amd64.deb' '*x86_64.rpm' '*aarch64.AppImage' '*arm64.deb' '*aarch64.rpm'; do
             ls $pattern >/dev/null 2>&1 || missing="$missing $pattern"
           done
           if [ -n "$missing" ]; then
