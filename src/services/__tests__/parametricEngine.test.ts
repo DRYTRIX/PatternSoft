@@ -4,6 +4,7 @@ import {
   resolvePieceGraph,
   ParametricResolutionError,
 } from '../parametricEngine'
+import { SHAPES } from '../generators/catalog'
 
 function graph(overrides: Partial<PieceGraph> = {}): PieceGraph {
   return {
@@ -295,25 +296,119 @@ describe('resolvePieceGraph — other feature nodes', () => {
     expect(piece.grainLineLocked).toBe(true)
   })
 
-  it('throws a clear error for an unresolved generator node', () => {
-    const g = graph({
-      nodes: [
-        {
-          id: 'gen',
-          kind: 'generator',
-          generatorKind: 'circleSkirt',
-          params: {},
-          outputPointIds: [],
-        },
-      ],
-    })
-    expect(() => resolvePieceGraph(g, 'M')).toThrow(/generator/i)
-  })
-
   it('throws when the graph has no segmentPath node', () => {
     const g = graph({
       nodes: [{ id: 'a', kind: 'point', xExpr: '0', yExpr: '0' }],
     })
     expect(() => resolvePieceGraph(g, 'M')).toThrow(ParametricResolutionError)
+  })
+})
+
+describe('resolvePieceGraph — generator nodes', () => {
+  const skirt = (params: Record<string, string>, extra: Partial<PieceGraph> = {}): PieceGraph =>
+    graph({
+      parameters: [{ id: 'w', name: 'waist', expr: '700' }],
+      nodes: [
+        {
+          id: 'gen',
+          kind: 'generator',
+          generatorKind: 'circleSkirt',
+          params,
+          options: { fullness: 'half' },
+          outputPointIds: [],
+        },
+      ],
+      ...extra,
+    })
+
+  it('runs the shape with params worked out from the parameters', () => {
+    const piece = resolvePieceGraph(skirt({ waist: 'waist', length: '500', seam: '15' }), 'M')
+    const direct = SHAPES.find((s) => s.kind === 'circleSkirt')!.build({ waist: 700, length: 500, fullness: 'half', seam: 15 }, 'x')
+    expect(piece.points.map((p) => [p.x, p.y])).toEqual(direct.points.map((p) => [p.x, p.y]))
+    expect(piece.closed).toBe(direct.closed)
+    expect(piece.seamAllowance?.defaultMm).toBe(15)
+    expect(piece.grainLine).toBeTruthy()
+    expect(piece.cutCount).toBeGreaterThan(0)
+    expect(piece.points.every((p, i) => p.id === `gen-p${i}`)).toBe(true)
+  })
+
+  it('a bigger waist parameter makes a bigger waist opening', () => {
+    const small = resolvePieceGraph(skirt({ waist: 'waist', length: '500' }), 'M')
+    const big = resolvePieceGraph(
+      { ...skirt({ waist: 'waist', length: '500' }), parameters: [{ id: 'w', name: 'waist', expr: '900' }] },
+      'M'
+    )
+    const span = (p: typeof small) => Math.max(...p.points.map((q) => q.x)) - Math.min(...p.points.map((q) => q.x))
+    expect(span(big)).toBeGreaterThan(span(small))
+  })
+
+  it('keeps stable point ids, so overrides and notches attach to generated points', () => {
+    const base = resolvePieceGraph(skirt({ waist: 'waist', length: '500' }), 'M')
+    const ids = base.points.map((_, i) => `pt${i}`)
+    const g = skirt({ waist: 'waist', length: '500' })
+    const gen = g.nodes[0] as Extract<PieceGraph['nodes'][number], { kind: 'generator' }>
+    gen.outputPointIds = ids
+    g.nodes.push(
+      { id: 'o', kind: 'override', targetPointId: 'pt0', dxExpr: '10', dyExpr: '-5', enabled: true },
+      { id: 'n', kind: 'notch', pointId: 'pt1', tExpr: '0.5', side: 'left' }
+    )
+    const piece = resolvePieceGraph(g, 'M')
+    expect(piece.points[0]).toMatchObject({ id: 'pt0', x: base.points[0].x + 10, y: base.points[0].y - 5 })
+    expect(piece.points[1].id).toBe('pt1')
+    expect(piece.notches.some((n) => n.pointId === 'pt1' && n.t === 0.5)).toBe(true)
+    // A curve handle on a moved point moves with it.
+    const curved = base.points.findIndex((p, i) => i > 1 && p.curve)
+    if (curved >= 0) {
+      g.nodes.push({ id: 'o2', kind: 'override', targetPointId: `pt${curved}`, dxExpr: '7', dyExpr: '0', enabled: true })
+      const moved = resolvePieceGraph(g, 'M').points[curved]
+      expect(moved.curve!.out.x).toBeCloseTo(base.points[curved].curve!.out.x + 7)
+    }
+  })
+
+  it('grades: a graded parameter regenerates the shape per size', () => {
+    const g = skirt(
+      { waist: 'waist', length: '500' },
+      {
+        parameters: [{ id: 'w', name: 'waist', expr: '700', gradeRuleId: 'r' }],
+        rules: [{ id: 'r', name: 'waist', dxExpr: '40 * step', dyExpr: '0' }],
+      }
+    )
+    const ctx = { baseSize: 'M', sizes: ['S', 'M', 'L'] }
+    const m = resolvePieceGraph(g, 'M', ctx)
+    const l = resolvePieceGraph(g, 'L', ctx)
+    const direct = SHAPES.find((s) => s.kind === 'circleSkirt')!.build({ waist: 740, length: 500, fullness: 'half', seam: 15 }, 'x')
+    expect(l.points.map((p) => [p.x, p.y])).toEqual(direct.points.map((p) => [p.x, p.y]))
+    expect(l.points).not.toEqual(m.points)
+  })
+
+  it('the graph\'s own boundary and seam allowance win over the generated ones', () => {
+    const g = skirt({ waist: 'waist', length: '500' })
+    g.nodes.push(
+      { id: 'a', kind: 'point', xExpr: '0', yExpr: '0' },
+      { id: 'b', kind: 'point', xExpr: '100', yExpr: '0' },
+      { id: 'c', kind: 'point', xExpr: '0', yExpr: '100' },
+      { id: 'bnd', kind: 'segmentPath', pointIds: ['a', 'b', 'c'], closed: true },
+      { id: 'sa', kind: 'seamAllowance', defaultExpr: '8' }
+    )
+    const piece = resolvePieceGraph(g, 'M')
+    expect(piece.points.map((p) => p.id)).toEqual(['a', 'b', 'c'])
+    expect(piece.seamAllowance?.defaultMm).toBe(8)
+  })
+
+  it('every shape in the catalog resolves with its defaults', () => {
+    for (const spec of SHAPES) {
+      const piece = resolvePieceGraph(
+        graph({ nodes: [{ id: 'g', kind: 'generator', generatorKind: spec.kind, params: {}, outputPointIds: [] }] }),
+        'M'
+      )
+      expect(piece.points.length, spec.kind).toBeGreaterThan(2)
+    }
+  })
+
+  it('a bad param formula is a clear error', () => {
+    expect(() => resolvePieceGraph(skirt({ waist: 'nope + 1' }), 'M')).toThrow(/Circle skirt.*waist/)
+    expect(() =>
+      resolvePieceGraph(graph({ nodes: [{ id: 'g', kind: 'generator', generatorKind: 'nope' as never, params: {}, outputPointIds: [] }] }), 'M')
+    ).toThrow(ParametricResolutionError)
   })
 })
