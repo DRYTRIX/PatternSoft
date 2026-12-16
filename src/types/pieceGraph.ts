@@ -10,6 +10,7 @@
  * with that file's unrelated (older, FreeSewing-era) MeasurementTable types.
  */
 import type { GradeRule } from './visual'
+import type { GeneratorKind } from '../services/generators/catalog'
 
 export type NodeId = string
 
@@ -106,8 +107,8 @@ export type FeatureNode =
   /** Rollback/insertion support: marks another node (by id) as skipped without removing it from history. */
   | { id: NodeId; kind: 'suppressed'; wraps: NodeId }
 
-export type GeneratorKind =
-  'flounce' | 'circleSkirt' | 'biasStrip' | 'waistband' | 'sleeve' | 'pocket' | 'patchPocket'
+/** Any shape from "Make a shape" (`services/generators/catalog.ts`). */
+export type { GeneratorKind } from '../services/generators/catalog'
 
 /** Non-parametric passthrough metadata carried straight onto the resolved PatternPiece. */
 export interface PieceGraphMetadata {

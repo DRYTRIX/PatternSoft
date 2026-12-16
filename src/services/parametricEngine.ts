@@ -17,8 +17,12 @@
  *      paths, the boundary's segment path) assemble the final PatternPiece from the fully
  *      resolved point coordinates.
  *
- * `generator` nodes are not yet resolvable — full per-generator param dispatch is Phase 5 work
- * (see docs/PARAMETRIC_MODEL.md); resolving a graph that contains one throws a clear error.
+ * `generator` nodes run one of the shape generators (`generators/catalog.ts`) between steps 1
+ * and 2: numeric params are formulas over the parameters, options pass through (e.g. circle-skirt
+ * fullness), and the generated outline's points get the node's stable `outputPointIds`, so
+ * overrides, grading, notches and darts can attach to them like to any point. A graph without a
+ * `segmentPath` takes the generator's outline as its boundary, and the generator's own seam
+ * allowance, grainline, notches, internal lines and cut count fill in whatever the graph doesn't set.
  */
 import type {
   Dart,
@@ -31,6 +35,7 @@ import type {
 import type { FeatureNode, NodeId, PieceGraph } from '../types/pieceGraph'
 import { evaluateExpression, ExprError } from './expr'
 import { evaluatePointGraph, type FormulaPointInput } from './formulaGraph'
+import { SHAPES, finish, num, type Values } from './generators/catalog'
 
 export class ParametricResolutionError extends Error {
   constructor(message: string) {
@@ -110,6 +115,36 @@ export interface SizeContext {
 interface PointExtras {
   curve?: PathPoint['curve']
   arc?: PathPoint['arc']
+  /** Where a generator put the point: its curve handles move along with any later override or grading. */
+  generatedAt?: { x: number; y: number }
+}
+
+/** The stable id of a generator's i-th output point. */
+export function generatorPointId(node: Extract<FeatureNode, { kind: 'generator' }>, i: number): NodeId {
+  return node.outputPointIds[i] ?? `${node.id}-p${i}`
+}
+
+/** Runs a generator node: the finished piece (grainline, cut count and seam allowance included). */
+export function runGenerator(node: Extract<FeatureNode, { kind: 'generator' }>, vars: Record<string, number>, name: string): PatternPiece {
+  const spec = SHAPES.find((sp) => sp.kind === node.generatorKind)
+  if (!spec) throw new ParametricResolutionError(`Unknown generator "${node.generatorKind}".`)
+  const values: Values = { ...spec.defaults }
+  for (const [k, expr] of Object.entries(node.params)) {
+    try {
+      values[k] = evaluateExpression(expr, vars)
+    } catch (e) {
+      throw new ParametricResolutionError(`Generator "${spec.label}", "${k}": ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  for (const [k, v] of Object.entries(node.options ?? {})) values[k] = v
+  let built: PatternPiece
+  try {
+    built = spec.build(values, name)
+  } catch (e) {
+    throw new ParametricResolutionError(`Generator "${spec.label}" failed: ${e instanceof Error ? e.message : String(e)}`)
+  }
+  const cut = spec.cut === 0 ? (built.cutCount ?? 1) : Math.max(1, Math.round(num(values, 'cut') || spec.cut))
+  return finish(built, cut, num(values, 'seam'))
 }
 
 export function resolvePieceGraph(
@@ -170,6 +205,30 @@ export function resolvePieceGraph(
     }
   }
 
+  // 1b. `generator` nodes -> generated points (and defaults for the rest of the piece).
+  const generated = new Map<NodeId, { x: number; y: number }>()
+  const genExtras = new Map<NodeId, PointExtras>()
+  let genPiece: PatternPiece | undefined
+  let genPointIds: NodeId[] | undefined
+  for (const n of nodes) {
+    if (n.kind !== 'generator') continue
+    const piece = runGenerator(n, vars, graph.name)
+    const ids = piece.points.map((_, i) => generatorPointId(n, i))
+    piece.points.forEach((pt, i) => {
+      generated.set(ids[i], { x: pt.x, y: pt.y })
+      genExtras.set(ids[i], {
+        ...(pt.curve ? { curve: pt.curve } : {}),
+        ...(pt.arc ? { arc: pt.arc } : {}),
+        generatedAt: { x: pt.x, y: pt.y },
+      })
+    })
+    // The first generator gives the piece its defaults; later ones only add points.
+    if (!genPiece) {
+      genPiece = piece
+      genPointIds = ids
+    }
+  }
+
   // 2. `point` nodes -> base coordinates, via formulaGraph's reused algorithm.
   const pointNodes = nodes.filter(
     (n): n is Extract<FeatureNode, { kind: 'point' }> => n.kind === 'point'
@@ -184,7 +243,7 @@ export function resolvePieceGraph(
   if (pointResult.errors.length > 0) {
     throw new ParametricResolutionError(pointResult.errors.join('; '))
   }
-  const coords = new Map<NodeId, { x: number; y: number }>()
+  const coords = new Map<NodeId, { x: number; y: number }>(generated)
   for (const r of pointResult.points) coords.set(r.id, { x: r.x, y: r.y })
   // Points also become named vars (Name_x/Name_y) for override/curve/arc/etc. expressions.
   for (const n of pointNodes) {
@@ -212,7 +271,7 @@ export function resolvePieceGraph(
   }
 
   // 5. Remaining node kinds -> assemble the final PatternPiece.
-  const extras = new Map<NodeId, PointExtras>()
+  const extras = new Map<NodeId, PointExtras>(genExtras)
   const notches: Notch[] = []
   const darts: Dart[] = []
   const internalPaths: InternalPath[] = []
@@ -228,11 +287,23 @@ export function resolvePieceGraph(
         `Unknown point reference: "${pointId}"`
       )
     const ex = extras.get(pointId)
+    let curve = ex?.curve
+    if (curve && ex?.generatedAt) {
+      // Generated handles are absolute: carry them along with the point's override/grading.
+      const dx = c.x - ex.generatedAt.x
+      const dy = c.y - ex.generatedAt.y
+      if (dx || dy) {
+        curve = {
+          in: { x: curve.in.x + dx, y: curve.in.y + dy },
+          out: { x: curve.out.x + dx, y: curve.out.y + dy },
+        }
+      }
+    }
     return {
       id: pointId,
       x: c.x,
       y: c.y,
-      ...(ex?.curve ? { curve: ex.curve } : {}),
+      ...(curve ? { curve } : {}),
       ...(ex?.arc ? { arc: ex.arc } : {}),
     }
   }
@@ -241,8 +312,9 @@ export function resolvePieceGraph(
     switch (n.kind) {
       case 'point':
       case 'override':
+      case 'generator':
       case 'suppressed':
-        break // 'point'/'override' handled above; 'suppressed' nodes are filtered out before this loop
+        break // 'point'/'override'/'generator' handled above; 'suppressed' nodes are filtered out before this loop
       case 'curveHandles': {
         const evalSide = (side?: { x: string; y: string }) =>
           side
@@ -330,17 +402,30 @@ export function resolvePieceGraph(
         internalPaths.push(n.pointIds.map(buildPathPoint))
         break
       }
-      case 'generator': {
-        throw new ParametricResolutionError(
-          `Piece "${graph.name}" contains an unresolved generator node ("${n.generatorKind}") — generator dispatch is Phase 5 work, not yet implemented.`
-        )
-      }
       default: {
         const exhaustive: never = n
         throw new ParametricResolutionError(
           `Unknown node kind: ${JSON.stringify(exhaustive)}`
         )
       }
+    }
+  }
+
+  // The generator fills in whatever the graph doesn't set itself.
+  if (genPiece && genPointIds) {
+    const gp = genPiece
+    const ids = genPointIds
+    if (!segmentPathNode) segmentPathNode = { id: 'generated-outline', kind: 'segmentPath', pointIds: ids, closed: gp.closed }
+    if (!seamAllowance && gp.seamAllowance) seamAllowance = gp.seamAllowance
+    if (grainLine === undefined && gp.grainLine) grainLine = gp.grainLine
+    const idOf = new Map(gp.points.map((pt, i) => [pt.id, ids[i]]))
+    for (const nt of gp.notches ?? []) {
+      const pointId = idOf.get(nt.pointId)
+      if (pointId && !notches.some((x) => x.pointId === pointId && Math.abs(x.t - nt.t) < 1e-6)) notches.push({ ...nt, id: `${pointId}-n${notches.length}`, pointId })
+    }
+    if (!internalPaths.length && gp.internalPaths?.length) {
+      // Generated internal lines are fixed shapes (placement lines); keep them as made.
+      internalPaths.push(...gp.internalPaths)
     }
   }
 
@@ -366,7 +451,9 @@ export function resolvePieceGraph(
       : {}),
     ...(graph.metadata?.cutCount !== undefined
       ? { cutCount: graph.metadata.cutCount }
-      : {}),
+      : genPiece?.cutCount !== undefined
+        ? { cutCount: genPiece.cutCount }
+        : {}),
     ...(graph.metadata?.group !== undefined
       ? { group: graph.metadata.group }
       : {}),
