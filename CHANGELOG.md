@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-16
+
 ### Added
 
 - **3D view on a dress form**: a new **3D view** button next to Check pattern shows the garment on
