@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import type { CommandItem } from '../../context/CommandPaletteContext'
+import { t as tr } from '../../i18n'
 
 export interface CommandPaletteProps {
   open: boolean
@@ -135,7 +136,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Command palette"
+      aria-label={tr('Command palette')}
     >
       <div
         ref={dialogRef}
@@ -151,9 +152,9 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search commands…"
+            placeholder={tr('Search commands…')}
             className="flex-1 h-12 bg-transparent border-none outline-none text-[var(--text-base)] placeholder:text-[var(--color-text-muted)]"
-            aria-label="Search commands"
+            aria-label={tr('Search commands')}
             autoComplete="off"
           />
         </div>
@@ -161,11 +162,11 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
           ref={listRef}
           className="max-h-[60vh] overflow-y-auto py-2"
           role="listbox"
-          aria-label="Commands"
+          aria-label={tr('Commands')}
         >
           {filtered.length === 0 ? (
             <div className="px-4 py-3 text-[var(--text-sm)] text-[var(--color-text-muted)]">
-              No matching commands
+              {tr('No matching commands')}
             </div>
           ) : (
             filtered.map((cmd, i) => (

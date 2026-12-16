@@ -22,6 +22,7 @@ import { dartInwardSide } from '../darts'
 import { dartWedge } from '../pieceRendering'
 import { generateInSeamPocketBag, generatePatchPocket } from '../generators/pocket'
 import { generateBeltLoops, generateFlyShield, generateKangarooPocket } from '../generators/details'
+import { t as tr } from '../../i18n'
 
 export type ExtraId = 'pockets' | 'zip' | 'fly' | 'beltLoops' | 'chestPocket' | 'kangaroo'
 
@@ -38,12 +39,12 @@ export type ExtrasChoice = Partial<Record<ExtraId, boolean>>
 
 const POCKETS = (on: boolean): ExtraOption => ({
   id: 'pockets',
-  label: 'In-seam pockets',
-  hint: 'Hidden in the side seams: notches mark the opening, plus 4 pocket bags.',
+  label: tr('In-seam pockets'),
+  hint: tr('Hidden in the side seams: notches mark the opening, plus 4 pocket bags.'),
   defaultOn: on,
   adds: 'Pocket bag ×4',
 })
-const ZIP = (where: string): ExtraOption => ({ id: 'zip', label: 'Invisible zip', hint: `In the centre back seam${where}; the zip stop is notched.`, defaultOn: true })
+const ZIP = (where: string): ExtraOption => ({ id: 'zip', label: tr('Invisible zip'), hint: tr('In the centre back seam{0}; the zip stop is notched.', where), defaultOn: true })
 
 /** The details each garment offers, by block id. */
 export const GARMENT_EXTRAS: Record<string, ExtraOption[]> = {
@@ -63,15 +64,15 @@ export const GARMENT_EXTRAS: Record<string, ExtraOption[]> = {
   'dress-shift': [ZIP(', 55 cm from the neckline'), POCKETS(false)],
   'dress-tee': [POCKETS(false)],
   trousers: [
-    { id: 'fly', label: 'Fly-front zip', hint: 'A fly extension on both fronts, the topstitching line, and a fly shield.', defaultOn: true, adds: 'Fly shield' },
+    { id: 'fly', label: tr('Fly-front zip'), hint: tr('A fly extension on both fronts, the topstitching line, and a fly shield.'), defaultOn: true, adds: 'Fly shield' },
     POCKETS(true),
-    { id: 'beltLoops', label: 'Belt loops', hint: 'One strip, cut into 5 loops.', defaultOn: true, adds: 'Belt loops' },
+    { id: 'beltLoops', label: tr('Belt loops'), hint: tr('One strip, cut into 5 loops.'), defaultOn: true, adds: 'Belt loops' },
   ],
   'trousers-pull-on': [POCKETS(true)],
   shorts: [POCKETS(true)],
-  shirt: [{ id: 'chestPocket', label: 'Chest pocket', hint: 'A patch pocket on the left front, its place marked.', defaultOn: true, adds: 'Chest pocket' }],
-  hoodie: [{ id: 'kangaroo', label: 'Kangaroo pocket', hint: 'Across the front above the hem band, its place marked.', defaultOn: true, adds: 'Kangaroo pocket' }],
-  sweatshirt: [{ id: 'kangaroo', label: 'Kangaroo pocket', hint: 'Across the front above the hem band, its place marked.', defaultOn: false, adds: 'Kangaroo pocket' }],
+  shirt: [{ id: 'chestPocket', label: tr('Chest pocket'), hint: tr('A patch pocket on the left front, its place marked.'), defaultOn: true, adds: 'Chest pocket' }],
+  hoodie: [{ id: 'kangaroo', label: tr('Kangaroo pocket'), hint: tr('Across the front above the hem band, its place marked.'), defaultOn: true, adds: 'Kangaroo pocket' }],
+  sweatshirt: [{ id: 'kangaroo', label: tr('Kangaroo pocket'), hint: tr('Across the front above the hem band, its place marked.'), defaultOn: false, adds: 'Kangaroo pocket' }],
 }
 
 export function extrasFor(blockId: string): ExtraOption[] {

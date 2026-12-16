@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import type { Units } from '../context/SettingsContext'
+import { t } from '../i18n'
 
 /**
  * Parses input like "50", "50 90", "50, 90", "50 90°" into length (mm) and optional angle (degrees).
@@ -89,7 +90,7 @@ export function HeadsUpInput({
         placeholder={placeholder ?? `e.g. 50 or 50, 90° (${units})`}
         className="input-base w-full px-2 py-1.5 text-small font-mono shadow-[var(--shadow-lg)]"
         style={{ background: 'var(--color-surface)' }}
-        aria-label={`Enter length (${units}) or length, angle (degrees)`}
+        aria-label={t('Enter length ({0}) or length, angle (degrees)', units)}
       />
     </div>
   )

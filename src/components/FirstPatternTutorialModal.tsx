@@ -1,23 +1,24 @@
 import { useState } from 'react'
 import { DialogShell } from './DialogShell'
+import { t } from '../i18n'
 
 const STEPS: { title: string; body: string; actionLabel?: string }[] = [
   {
-    title: '1 · Measure and draft',
-    body: 'On Home, pick a garment under **Draft from your measurements**, enter a few body measurements (each field shows how to take it) and PatternSoft drafts a pattern that fits you. Your measurements are remembered for the next pattern.',
-    actionLabel: 'Start a pattern',
+    title: t('1 · Measure and draft'),
+    body: t('On Home, pick a garment under **Draft from your measurements**, enter a few body measurements (each field shows how to take it) and PatternSoft drafts a pattern that fits you. Your measurements are remembered for the next pattern.'),
+    actionLabel: t('Start a pattern'),
   },
   {
-    title: '2 · Adjust the fit',
-    body: 'Click a piece to select it. Drag points to reshape it, or click a length written on the piece and type the one you want. Seam allowance, cut count and "cut on fold" live there too.',
+    title: t('2 · Adjust the fit'),
+    body: t('Click a piece to select it. Drag points to reshape it, or click a length written on the piece and type the one you want. Seam allowance, cut count and "cut on fold" live there too.'),
   },
   {
-    title: '3 · Check',
-    body: 'The panel shows **Pattern looks good** when every piece is closed, has a grainline and draws its seam allowance cleanly. If something needs fixing, the **Check** tab says what and takes you to it.',
+    title: t('3 · Check'),
+    body: t('The panel shows **Pattern looks good** when every piece is closed, has a grainline and draws its seam allowance cleanly. If something needs fixing, the **Check** tab says what and takes you to it.'),
   },
   {
-    title: '4 · Print and cut',
-    body: '**Print & export → Print at home** tiles the pattern onto Letter or A4 pages with a test square. Then open **Cutting layout** to see how much fabric to buy for your fabric width.',
+    title: t('4 · Print and cut'),
+    body: t('**Print & export → Print at home** tiles the pattern onto Letter or A4 pages with a test square. Then open **Cutting layout** to see how much fabric to buy for your fabric width.'),
   },
 ]
 
@@ -46,7 +47,7 @@ export function FirstPatternTutorialModal({
   }
 
   return (
-    <DialogShell open={open} onClose={onClose} header="First pattern walkthrough" maxWidth="max-w-md" titleId="tutorial-title">
+    <DialogShell open={open} onClose={onClose} header={t('First pattern walkthrough')} maxWidth="max-w-md" titleId="tutorial-title">
       <div className="flex flex-col gap-4">
         <div className="flex gap-1">
           {STEPS.map((_, i) => (
@@ -58,7 +59,7 @@ export function FirstPatternTutorialModal({
                 background: i === step ? 'var(--color-accent)' : 'var(--color-border-subtle)',
               }}
               onClick={() => setStep(i)}
-              aria-label={`Step ${i + 1}`}
+              aria-label={t('Step {0}', i + 1)}
             />
           ))}
         </div>
@@ -89,7 +90,7 @@ export function FirstPatternTutorialModal({
               style={{ color: 'var(--color-text-muted)' }}
               onClick={onClose}
             >
-              Skip tour
+              {t('Skip tour')}
             </button>
           )}
           <div className="flex gap-2">
@@ -99,14 +100,14 @@ export function FirstPatternTutorialModal({
               disabled={isFirst}
               onClick={() => setStep((s) => Math.max(0, s - 1))}
             >
-              Back
+              {t('Back')}
             </button>
             <button
               type="button"
               className="btn-primary px-3 py-1.5 text-small"
               onClick={() => (isLast ? onClose() : setStep((s) => s + 1))}
             >
-              {isLast ? 'Done' : 'Next'}
+              {isLast ? t('Done') : t('Next')}
             </button>
           </div>
         </div>

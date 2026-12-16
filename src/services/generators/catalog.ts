@@ -11,6 +11,7 @@ import { generateSleeve } from './sleeve'
 import { generateInSeamPocketBag, generatePatchPocket } from './pocket'
 import { interiorLabelPoint, getBounds } from '../visualEngine'
 import { generateBeltLoops, generateCuff, generateGusset, generateHood, generateKangarooPocket, generatePeterPanCollar, generatePlacket } from './details'
+import { t } from '../../i18n'
 
 export type GeneratorKind =
   | 'flounce'
@@ -53,27 +54,27 @@ export interface ShapeSpec {
 }
 
 export const num = (v: Values, k: string) => Number(v[k]) || 0
-const SEAM: Field = { key: 'seam', label: 'Seam allowance', kind: 'length', hint: 'Added around the outline; 0 for none.' }
+const SEAM: Field = { key: 'seam', label: t('Seam allowance'), kind: 'length', hint: t('Added around the outline; 0 for none.') }
 
 export const SHAPES: ShapeSpec[] = [
   {
     kind: 'circleSkirt',
-    label: 'Circle skirt',
-    description: 'A skirt cut from a circle: it hangs in soft folds with no darts. Pick how full you want it.',
+    label: t('Circle skirt'),
+    description: t('A skirt cut from a circle: it hangs in soft folds with no darts. Pick how full you want it.'),
     fields: [
-      { key: 'waist', label: 'Waist', kind: 'length', minMm: 100, hint: 'Around your natural waist. The waist opening is cut to this.' },
-      { key: 'length', label: 'Skirt length', kind: 'length', minMm: 50, hint: 'From the waist down to the hem.' },
+      { key: 'waist', label: t('Waist'), kind: 'length', minMm: 100, hint: t('Around your natural waist. The waist opening is cut to this.') },
+      { key: 'length', label: t('Skirt length'), kind: 'length', minMm: 50, hint: t('From the waist down to the hem.') },
       {
         key: 'fullness',
-        label: 'Fullness',
+        label: t('Fullness'),
         kind: 'choice',
         options: [
-          { value: 'quarter', label: '¼ circle' },
-          { value: 'half', label: '½ circle' },
-          { value: 'three-quarter', label: '¾ circle' },
-          { value: 'full', label: 'Full circle' },
+          { value: 'quarter', label: t('¼ circle') },
+          { value: 'half', label: t('½ circle') },
+          { value: 'three-quarter', label: t('¾ circle') },
+          { value: 'full', label: t('Full circle') },
         ],
-        hint: 'A full circle twirls; a quarter circle is a gentle A-line.',
+        hint: t('A full circle twirls; a quarter circle is a gentle A-line.'),
       },
       SEAM,
     ],
@@ -90,12 +91,12 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'flounce',
-    label: 'Flounce',
-    description: 'A curved ruffle that ripples when its inner edge is sewn straight: for hems, sleeves and necklines.',
+    label: t('Flounce'),
+    description: t('A curved ruffle that ripples when its inner edge is sewn straight: for hems, sleeves and necklines.'),
     fields: [
-      { key: 'inner', label: 'Inner radius', kind: 'length', minMm: 5, hint: 'Smaller = more ripples. The inner edge is sewn to the garment.' },
-      { key: 'outer', label: 'Outer radius', kind: 'length', minMm: 10, hint: 'Inner radius + the flounce depth.' },
-      { key: 'sweep', label: 'Sweep angle', kind: 'angle', hint: '360° is a full ring; 180° a half ring.' },
+      { key: 'inner', label: t('Inner radius'), kind: 'length', minMm: 5, hint: t('Smaller = more ripples. The inner edge is sewn to the garment.') },
+      { key: 'outer', label: t('Outer radius'), kind: 'length', minMm: 10, hint: t('Inner radius + the flounce depth.') },
+      { key: 'sweep', label: t('Sweep angle'), kind: 'angle', hint: t('360° is a full ring; 180° a half ring.') },
       SEAM,
     ],
     defaults: { inner: 100, outer: 180, sweep: 180, seam: 10 },
@@ -111,11 +112,11 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'waistband',
-    label: 'Waistband',
-    description: 'A straight band, folded in half lengthwise. Length = your waist + overlap for the closure.',
+    label: t('Waistband'),
+    description: t('A straight band, folded in half lengthwise. Length = your waist + overlap for the closure.'),
     fields: [
-      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'Waist measurement plus 3–4 cm for the button overlap.' },
-      { key: 'width', label: 'Width (unfolded)', kind: 'length', minMm: 10, hint: 'Twice the finished width.' },
+      { key: 'length', label: t('Length'), kind: 'length', minMm: 50, hint: t('Waist measurement plus 3–4 cm for the button overlap.') },
+      { key: 'width', label: t('Width (unfolded)'), kind: 'length', minMm: 10, hint: t('Twice the finished width.') },
       SEAM,
     ],
     defaults: { length: 780, width: 80, seam: 15 },
@@ -125,11 +126,11 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'biasStrip',
-    label: 'Bias strip',
-    description: 'A strip cut at 45° for binding necklines, armholes and curved edges.',
+    label: t('Bias strip'),
+    description: t('A strip cut at 45° for binding necklines, armholes and curved edges.'),
     fields: [
-      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'The edge you are binding, plus 5 cm.' },
-      { key: 'width', label: 'Width', kind: 'length', minMm: 10, hint: '4× the finished binding width for double-fold binding.' },
+      { key: 'length', label: t('Length'), kind: 'length', minMm: 50, hint: t('The edge you are binding, plus 5 cm.') },
+      { key: 'width', label: t('Width'), kind: 'length', minMm: 10, hint: t('4× the finished binding width for double-fold binding.') },
       SEAM,
     ],
     defaults: { length: 600, width: 40, seam: 0 },
@@ -139,12 +140,12 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'sleeve',
-    label: 'Simple sleeve',
-    description: 'A straight tapered sleeve for loose tops and dropped shoulders. For a fitted sleeve, draft a bodice with sleeve.',
+    label: t('Simple sleeve'),
+    description: t('A straight tapered sleeve for loose tops and dropped shoulders. For a fitted sleeve, draft a bodice with sleeve.'),
     fields: [
-      { key: 'top', label: 'Width at the top', kind: 'length', minMm: 50, hint: 'Around the upper arm plus 5–10 cm ease.' },
-      { key: 'bottom', label: 'Width at the cuff', kind: 'length', minMm: 50, hint: 'Around the wrist plus ease, or the cuff length.' },
-      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'Shoulder to wrist (or to where it should end).' },
+      { key: 'top', label: t('Width at the top'), kind: 'length', minMm: 50, hint: t('Around the upper arm plus 5–10 cm ease.') },
+      { key: 'bottom', label: t('Width at the cuff'), kind: 'length', minMm: 50, hint: t('Around the wrist plus ease, or the cuff length.') },
+      { key: 'length', label: t('Length'), kind: 'length', minMm: 50, hint: t('Shoulder to wrist (or to where it should end).') },
       SEAM,
     ],
     defaults: { top: 400, bottom: 240, length: 580, seam: 15 },
@@ -154,13 +155,13 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'patchPocket',
-    label: 'Patch pocket',
-    description: 'A pocket sewn on the outside, with rounded corners and a fold-over at the top.',
+    label: t('Patch pocket'),
+    description: t('A pocket sewn on the outside, with rounded corners and a fold-over at the top.'),
     fields: [
-      { key: 'width', label: 'Width', kind: 'length', minMm: 30, hint: 'Finished width. A hand needs about 14–17 cm.' },
-      { key: 'depth', label: 'Depth', kind: 'length', minMm: 30, hint: 'Finished depth, from the fold to the bottom.' },
-      { key: 'corner', label: 'Corner rounding', kind: 'length', hint: '0 for square corners.' },
-      { key: 'hem', label: 'Fold-over at the top', kind: 'length', hint: 'Turned to the inside along the fold line; 2.5–4 cm.' },
+      { key: 'width', label: t('Width'), kind: 'length', minMm: 30, hint: t('Finished width. A hand needs about 14–17 cm.') },
+      { key: 'depth', label: t('Depth'), kind: 'length', minMm: 30, hint: t('Finished depth, from the fold to the bottom.') },
+      { key: 'corner', label: t('Corner rounding'), kind: 'length', hint: t('0 for square corners.') },
+      { key: 'hem', label: t('Fold-over at the top'), kind: 'length', hint: t('Turned to the inside along the fold line; 2.5–4 cm.') },
       SEAM,
     ],
     defaults: { width: 150, depth: 170, corner: 30, hem: 30, seam: 10 },
@@ -170,13 +171,13 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'pocket',
-    label: 'In-seam pocket',
-    description: 'A pocket bag hidden in the side seam. Its straight edge is sewn into the seam between the notches: that gap is the hand opening.',
+    label: t('In-seam pocket'),
+    description: t('A pocket bag hidden in the side seam. Its straight edge is sewn into the seam between the notches: that gap is the hand opening.'),
     fields: [
-      { key: 'width', label: 'Bag width', kind: 'length', minMm: 60 },
-      { key: 'height', label: 'Bag height', kind: 'length', minMm: 80 },
-      { key: 'opening', label: 'Hand opening', kind: 'length', minMm: 20, hint: 'Along the side seam; 15–17 cm fits most hands.' },
-      { key: 'top', label: 'Opening starts', kind: 'length', hint: 'Below the top of the bag (put the bag top about 2 cm below the waist).' },
+      { key: 'width', label: t('Bag width'), kind: 'length', minMm: 60 },
+      { key: 'height', label: t('Bag height'), kind: 'length', minMm: 80 },
+      { key: 'opening', label: t('Hand opening'), kind: 'length', minMm: 20, hint: t('Along the side seam; 15–17 cm fits most hands.') },
+      { key: 'top', label: t('Opening starts'), kind: 'length', hint: t('Below the top of the bag (put the bag top about 2 cm below the waist).') },
       SEAM,
     ],
     defaults: { width: 180, height: 260, opening: 160, top: 30, seam: 10 },
@@ -193,12 +194,12 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'cuff',
-    label: 'Cuff',
-    description: 'A shirt cuff, folded in half lengthwise and interfaced, with the buttonhole marked.',
+    label: t('Cuff'),
+    description: t('A shirt cuff, folded in half lengthwise and interfaced, with the buttonhole marked.'),
     fields: [
-      { key: 'wrist', label: 'Around the wrist', kind: 'length', minMm: 100, hint: 'Wrist plus 2–3 cm ease.' },
-      { key: 'overlap', label: 'Button overlap', kind: 'length', hint: '2–3 cm.' },
-      { key: 'width', label: 'Finished width', kind: 'length', minMm: 15 },
+      { key: 'wrist', label: t('Around the wrist'), kind: 'length', minMm: 100, hint: t('Wrist plus 2–3 cm ease.') },
+      { key: 'overlap', label: t('Button overlap'), kind: 'length', hint: t('2–3 cm.') },
+      { key: 'width', label: t('Finished width'), kind: 'length', minMm: 15 },
       SEAM,
     ],
     defaults: { wrist: 200, overlap: 25, width: 60, seam: 10 },
@@ -207,12 +208,12 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'placket',
-    label: 'Button placket',
-    description: 'A separate front band for buttons and buttonholes, folded in half and interfaced, buttonholes marked.',
+    label: t('Button placket'),
+    description: t('A separate front band for buttons and buttonholes, folded in half and interfaced, buttonholes marked.'),
     fields: [
-      { key: 'length', label: 'Length', kind: 'length', minMm: 50, hint: 'The opening it finishes, neckline to hem.' },
-      { key: 'width', label: 'Finished width', kind: 'length', minMm: 15, hint: '2.5–3.5 cm.' },
-      { key: 'buttons', label: 'Buttons', kind: 'count' },
+      { key: 'length', label: t('Length'), kind: 'length', minMm: 50, hint: t('The opening it finishes, neckline to hem.') },
+      { key: 'width', label: t('Finished width'), kind: 'length', minMm: 15, hint: t('2.5–3.5 cm.') },
+      { key: 'buttons', label: t('Buttons'), kind: 'count' },
       SEAM,
     ],
     defaults: { length: 600, width: 30, buttons: 6, seam: 10 },
@@ -221,11 +222,11 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'collar',
-    label: 'Peter Pan collar',
-    description: 'A flat, rounded collar. Its sewn edge is as long as half the neckline; cut on the fold at the centre back.',
+    label: t('Peter Pan collar'),
+    description: t('A flat, rounded collar. Its sewn edge is as long as half the neckline; cut on the fold at the centre back.'),
     fields: [
-      { key: 'neck', label: 'Neckline', kind: 'length', minMm: 200, hint: 'The whole neckline of the garment (front + back).' },
-      { key: 'width', label: 'Collar width', kind: 'length', minMm: 20, hint: '5–8 cm.' },
+      { key: 'neck', label: t('Neckline'), kind: 'length', minMm: 200, hint: t('The whole neckline of the garment (front + back).') },
+      { key: 'width', label: t('Collar width'), kind: 'length', minMm: 20, hint: t('5–8 cm.') },
       SEAM,
     ],
     defaults: { neck: 420, width: 65, seam: 10 },
@@ -234,11 +235,11 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'gusset',
-    label: 'Underarm gusset',
-    description: 'A diamond set into the underarm of a kimono or cut-on sleeve, so the arm can lift.',
+    label: t('Underarm gusset'),
+    description: t('A diamond set into the underarm of a kimono or cut-on sleeve, so the arm can lift.'),
     fields: [
-      { key: 'length', label: 'Length', kind: 'length', minMm: 40 },
-      { key: 'width', label: 'Width', kind: 'length', minMm: 30 },
+      { key: 'length', label: t('Length'), kind: 'length', minMm: 40 },
+      { key: 'width', label: t('Width'), kind: 'length', minMm: 30 },
       SEAM,
     ],
     defaults: { length: 120, width: 80, seam: 10 },
@@ -247,12 +248,12 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'beltLoops',
-    label: 'Belt loops',
-    description: 'One strip, edges folded to the middle and folded again, stitched, then cut into loops.',
+    label: t('Belt loops'),
+    description: t('One strip, edges folded to the middle and folded again, stitched, then cut into loops.'),
     fields: [
-      { key: 'loops', label: 'Loops', kind: 'count' },
-      { key: 'loop', label: 'Each loop', kind: 'length', minMm: 40, hint: 'Belt width plus 3–4 cm.' },
-      { key: 'width', label: 'Finished width', kind: 'length', minMm: 6, hint: '1 cm.' },
+      { key: 'loops', label: t('Loops'), kind: 'count' },
+      { key: 'loop', label: t('Each loop'), kind: 'length', minMm: 40, hint: t('Belt width plus 3–4 cm.') },
+      { key: 'width', label: t('Finished width'), kind: 'length', minMm: 6, hint: t('1 cm.') },
     ],
     defaults: { loops: 5, loop: 90, width: 10 },
     cut: 1,
@@ -260,11 +261,11 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'kangarooPocket',
-    label: 'Kangaroo pocket',
-    description: 'The front pocket of a hoodie: cut on the fold, hand openings on both sides.',
+    label: t('Kangaroo pocket'),
+    description: t('The front pocket of a hoodie: cut on the fold, hand openings on both sides.'),
     fields: [
-      { key: 'width', label: 'Width', kind: 'length', minMm: 160, hint: 'Across the front at the bottom, about two thirds of it.' },
-      { key: 'height', label: 'Height', kind: 'length', minMm: 80 },
+      { key: 'width', label: t('Width'), kind: 'length', minMm: 160, hint: t('Across the front at the bottom, about two thirds of it.') },
+      { key: 'height', label: t('Height'), kind: 'length', minMm: 80 },
       SEAM,
     ],
     defaults: { width: 340, height: 200, seam: 10 },
@@ -273,12 +274,12 @@ export const SHAPES: ShapeSpec[] = [
   },
   {
     kind: 'hood',
-    label: 'Hood',
-    description: 'A two-piece hood with a centre seam. Its neck edge is half the neckline it is sewn to.',
+    label: t('Hood'),
+    description: t('A two-piece hood with a centre seam. Its neck edge is half the neckline it is sewn to.'),
     fields: [
-      { key: 'neck', label: 'Neckline', kind: 'length', minMm: 300, hint: 'The whole neckline of the garment.' },
-      { key: 'height', label: 'Height', kind: 'length', minMm: 200, hint: 'Base of the neck over the head to the crown: 33–37 cm.' },
-      { key: 'depth', label: 'Depth', kind: 'length', minMm: 200, hint: 'Face to the back of the head: 24–28 cm.' },
+      { key: 'neck', label: t('Neckline'), kind: 'length', minMm: 300, hint: t('The whole neckline of the garment.') },
+      { key: 'height', label: t('Height'), kind: 'length', minMm: 200, hint: t('Base of the neck over the head to the crown: 33–37 cm.') },
+      { key: 'depth', label: t('Depth'), kind: 'length', minMm: 200, hint: t('Face to the back of the head: 24–28 cm.') },
       SEAM,
     ],
     defaults: { neck: 520, height: 350, depth: 260, seam: 10 },

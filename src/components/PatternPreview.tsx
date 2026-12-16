@@ -3,6 +3,7 @@ import type { PatternPiece } from '../types/visual'
 import { getBoundsForPieces, pieceToPathD, pieceToSeamAllowancePathD } from '../services/visualEngine'
 import { dartWedge, notchPath, pieceLabelPlacement, pieceMarkings } from '../services/pieceRendering'
 import { formatPieceLabel } from '../utils/pieceLabel'
+import { t } from '../i18n'
 
 export interface PatternPreviewProps {
   pieces: PatternPiece[]
@@ -38,7 +39,7 @@ export function PatternPreview({ pieces, detailed = true, className, style, labe
   if (!content) {
     return (
       <div className={className} style={{ ...style, display: 'grid', placeItems: 'center', color: 'var(--color-text-muted)' }}>
-        <span className="text-small">Nothing to preview</span>
+        <span className="text-small">{t('Nothing to preview')}</span>
       </div>
     )
   }
@@ -51,7 +52,7 @@ export function PatternPreview({ pieces, detailed = true, className, style, labe
       viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={label ?? 'Pattern preview'}
+      aria-label={label ?? t('Pattern preview')}
     >
       {drawable.map((p) => {
         const sa = detailed ? pieceToSeamAllowancePathD(p) : ''

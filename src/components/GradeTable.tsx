@@ -1,4 +1,5 @@
 import type { PatternPiece, GradingTable } from '../types/visual'
+import { t } from '../i18n'
 
 interface GradeTableProps {
   piece: PatternPiece
@@ -18,7 +19,7 @@ export function GradeTable({ piece, grading, onSetPointGrading }: GradeTableProp
   if (sizes.length === 0 || points.length === 0) {
     return (
       <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-        Add sizes (beyond base) and points to use the grade table.
+        {t('Add sizes (beyond base) and points to use the grade table.')}
       </div>
     )
   }
@@ -29,7 +30,7 @@ export function GradeTable({ piece, grading, onSetPointGrading }: GradeTableProp
         <thead>
           <tr style={{ background: 'var(--color-panel)' }}>
             <th className="text-left px-2 py-1.5 font-medium sticky left-0 z-10 border-b border-r" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              Point
+              {t('Point')}
             </th>
             {sizes.map((sizeName) => (
               <th key={sizeName} className="px-2 py-1.5 font-medium border-b" style={{ borderColor: 'var(--color-border-subtle)' }} colSpan={2}>
@@ -60,7 +61,7 @@ export function GradeTable({ piece, grading, onSetPointGrading }: GradeTableProp
                       value={d.dx}
                       onChange={(e) => onSetPointGrading(sizeName, pt.id, Number(e.target.value) || 0, d.dy)}
                       className="input-base w-full px-1 py-0.5 text-xs font-mono border-0 rounded-none"
-                      title="Manual dx"
+                      title={t('Manual dx')}
                       aria-label={`${pt.id} ${sizeName} dx`}
                     />
                   </td>,
@@ -70,7 +71,7 @@ export function GradeTable({ piece, grading, onSetPointGrading }: GradeTableProp
                       value={d.dy}
                       onChange={(e) => onSetPointGrading(sizeName, pt.id, d.dx, Number(e.target.value) || 0)}
                       className="input-base w-full px-1 py-0.5 text-xs font-mono border-0 rounded-none"
-                      title="Manual dy"
+                      title={t('Manual dy')}
                       aria-label={`${pt.id} ${sizeName} dy`}
                     />
                   </td>,

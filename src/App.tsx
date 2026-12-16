@@ -27,6 +27,7 @@ import { useCommandPalette } from './context/CommandPaletteContext'
 import { useRecentDocuments } from './hooks/useRecentDocuments'
 import { CommandPalette } from './components/CommandPalette'
 import { CommandPaletteCommands } from './components/CommandPalette/CommandPaletteCommands'
+import { t as tr } from './i18n'
 
 function ThemeSync() {
   const { settings } = useSettings()
@@ -162,15 +163,15 @@ function MainContent() {
 
   return (
     <EmptyState
-      title="No pattern open"
-      description="Open one of your patterns from Home, or start a new one."
+      title={tr('No pattern open')}
+      description={tr('Open one of your patterns from Home, or start a new one.')}
       action={{
-        label: 'Go to Home',
+        label: tr('Go to Home'),
         onClick: () => {
           openDocument({ id: 'repository', type: 'repository', name: 'Home' })
         },
       }}
-      secondaryAction={{ label: 'New pattern', onClick: () => startPattern('chooser') }}
+      secondaryAction={{ label: tr('New pattern'), onClick: () => startPattern('chooser') }}
     />
   )
 }
@@ -285,9 +286,9 @@ function QuitGuard() {
   return (
     <ConfirmDialog
       open={confirmOpen}
-      title="Unsaved changes"
-      message="Some open patterns have unsaved changes. Quitting now will discard them."
-      confirmLabel="Quit without saving"
+      title={tr('Unsaved changes')}
+      message={tr('Some open patterns have unsaved changes. Quitting now will discard them.')}
+      confirmLabel={tr('Quit without saving')}
       variant="destructive"
       icon="warning"
       onConfirm={() => void handleQuitAnyway()}
@@ -377,9 +378,9 @@ export default function App() {
                 type="button"
                 className="absolute top-2 right-2 z-10 btn-secondary px-3 py-2 text-small"
                 onClick={() => setKioskMode(false)}
-                title="Exit fullscreen (Esc)"
+                title={tr('Exit fullscreen (Esc)')}
               >
-                Exit fullscreen
+                {tr('Exit fullscreen')}
               </button>
             )}
           </div>

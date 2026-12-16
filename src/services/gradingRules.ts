@@ -1,5 +1,6 @@
 import type { GradeRule, GradingTable } from '../types/visual'
 import { evaluateExpression } from './expr'
+import { t } from '../i18n'
 
 const GRADE_RULE_LIBRARY_VERSION = 1
 
@@ -59,7 +60,7 @@ export function parseGradeRuleLibrary(json: string): GradeRuleLibraryFile {
   const obj = parsed as Record<string, unknown>
   if (!Array.isArray(obj.rules)) throw new GradeRuleLibraryError('Missing "rules" array.')
   const rules = obj.rules.filter(isValidGradeRule)
-  if (rules.length === 0) throw new GradeRuleLibraryError('No valid rules found in file.')
+  if (rules.length === 0) throw new GradeRuleLibraryError(t('No valid rules found in file.'))
   return {
     version: 1,
     name: typeof obj.name === 'string' ? obj.name : undefined,

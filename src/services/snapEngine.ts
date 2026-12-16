@@ -4,6 +4,7 @@
  */
 import type { PatternPiece, PathPoint } from '../types/visual'
 import { flattenPoints } from './visualEngine'
+import { t as tr } from '../i18n'
 
 type XY = { x: number; y: number }
 
@@ -276,7 +277,7 @@ export function getSnapTarget(
       y: Math.round(cursorMm.y / g) * g,
     }
     if (distSq(cursorMm, snapped) <= maxDistSq) {
-      best = { point: snapped, kind: 'grid', label: 'Grid' }
+      best = { point: snapped, kind: 'grid', label: tr('Grid') }
     }
   }
 

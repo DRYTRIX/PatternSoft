@@ -7,11 +7,12 @@ import { useSettings } from '../context/SettingsContext'
 import { LengthInput } from '../ui/LengthInput'
 import { DialogShell } from './DialogShell'
 import { markUsed } from '../services/census'
+import { t, tn } from '../i18n'
 
 const PAPERS: { id: PrintPaperSize; label: string; hint: string }[] = [
-  { id: 'Letter', label: 'Letter', hint: 'Home printer' },
-  { id: 'A4', label: 'A4', hint: 'Home printer' },
-  { id: 'A0', label: 'A0', hint: 'Copy shop' },
+  { id: 'Letter', label: 'Letter', hint: t('Home printer') },
+  { id: 'A4', label: 'A4', hint: t('Home printer') },
+  { id: 'A0', label: 'A0', hint: t('Copy shop') },
 ]
 
 function Check({ checked, onChange, children, hint }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; hint?: string }) {
@@ -143,14 +144,14 @@ export function PrintPreviewDialog({
   const totalPages = preview.svgs.length
   // Help pages first (as printed), then the pattern pages.
   const extras = [
-    { name: 'Cutting list', svg: preview.coverSvg },
-    { name: 'Taping the pages', svg: preview.assemblySvg },
-    { name: 'Fabric layout', svg: preview.cuttingLayoutSvg },
+    { name: t('Cutting list'), svg: preview.coverSvg },
+    { name: t('Taping the pages'), svg: preview.assemblySvg },
+    { name: t('Fabric layout'), svg: preview.cuttingLayoutSvg },
   ].filter((x): x is { name: string; svg: string } => !!x.svg)
   const printedPages = totalPages + extras.length
   // Negative indices are the help pages: -extras.length … -1.
   const page = Math.max(-extras.length, Math.min(pageIndex, totalPages - 1))
-  const pageName = page < 0 ? extras[extras.length + page].name : `Page ${preview.pageNames[page] ?? ''}`
+  const pageName = page < 0 ? extras[extras.length + page].name : t('Page {0}', preview.pageNames[page] ?? '')
   const pageSvg = page < 0 ? extras[extras.length + page].svg : (preview.svgs[page] ?? '')
   const multi = preview.sizes.length > 1
   const isCopyShop = paperSize === 'A0' || paperSize === 'A1'
@@ -161,7 +162,7 @@ export function PrintPreviewDialog({
       printPatternTiledFromPieces({ ...options, title })
       markUsed('exports', 'print')
     } catch (e) {
-      setPrintError(e instanceof Error ? e.message : 'Could not open the print window.')
+      setPrintError(e instanceof Error ? e.message : t('Could not open the print window.'))
     }
   }
 
@@ -169,30 +170,30 @@ export function PrintPreviewDialog({
     <div className="flex items-center justify-between w-full" style={{ gap: 'var(--space-4)' }}>
       <div>
         <h2 className="text-panel-title" style={{ color: 'var(--color-text)' }}>
-          Print your pattern
+          {t('Print your pattern')}
         </h2>
         <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-          {title} · {multi ? `Sizes ${preview.sizes.join(', ')}` : sizeText(sizeName)} · {totalPages} {paperSize}{' '}
-          {totalPages === 1 ? 'page' : 'pages'}
-          {totalPages > 1 && ` (${preview.rows} rows × ${preview.cols})`}
-          {extras.length > 0 && ` + ${extras.length} help ${extras.length === 1 ? 'page' : 'pages'}`}
+          {title} · {multi ? t('Sizes {0}', preview.sizes.join(', ')) : sizeText(sizeName)} · {totalPages} {paperSize}{' '}
+          {totalPages === 1 ? t('page') : t('pages')}
+          {totalPages > 1 && t(' ({0} rows × {1})', preview.rows, preview.cols)}
+          {extras.length > 0 && tn(extras.length, ' + {0} help page', ' + {0} help pages')}
         </p>
       </div>
       <button type="button" className="btn-primary px-4 py-2 text-small focus-outline" onClick={doPrint}>
-        Print {printedPages} {printedPages === 1 ? 'page' : 'pages'}…
+        {t('Print')}{' '}{printedPages} {printedPages === 1 ? t('page') : t('pages')}…
       </button>
     </div>
   )
 
   return (
-    <DialogShell open={open} onClose={onClose} header={header} maxWidth="max-w-6xl" ariaLabel="Print your pattern">
+    <DialogShell open={open} onClose={onClose} header={header} maxWidth="max-w-6xl" ariaLabel={t('Print your pattern')}>
       <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)]" style={{ gap: 'var(--space-5)' }}>
         {/* Settings */}
         <div className="flex flex-col" style={{ gap: 'var(--space-4)' }}>
           {(sizes?.length ?? 0) > 1 && (
             <section>
-              <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>Sizes</h3>
-              <div className="flex flex-wrap" style={{ gap: 6 }} role="group" aria-label="Sizes to print">
+              <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>{t('Sizes')}</h3>
+              <div className="flex flex-wrap" style={{ gap: 6 }} role="group" aria-label={t('Sizes to print')}>
                 {sizes!.map((sz) => {
                   const on = sizeNames.includes(sz)
                   return (
@@ -216,14 +217,14 @@ export function PrintPreviewDialog({
               </div>
               <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 6 }}>
                 {multi
-                  ? 'Printed nested: each size has its own line, with a key on every page.'
-                  : 'Pick more than one to print them nested on the same pages.'}
+                  ? t('Printed nested: each size has its own line, with a key on every page.')
+                  : t('Pick more than one to print them nested on the same pages.')}
               </p>
             </section>
           )}
           <section>
-            <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>Paper</h3>
-            <div className="grid grid-cols-3" style={{ gap: 'var(--space-2)' }} role="radiogroup" aria-label="Paper size">
+            <h3 className="section-label" style={{ marginBottom: 'var(--space-2)' }}>{t('Paper')}</h3>
+            <div className="grid grid-cols-3" style={{ gap: 'var(--space-2)' }} role="radiogroup" aria-label={t('Paper size')}>
               {PAPERS.map((p) => (
                 <button
                   key={p.id}
@@ -252,57 +253,57 @@ export function PrintPreviewDialog({
           </section>
 
           <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
-            <h3 className="section-label">On the pattern</h3>
-            <Check checked={includeSeamAllowance} onChange={setIncludeSeamAllowance} hint="Cut on the solid line, sew on the dashed line.">
-              Seam allowance
+            <h3 className="section-label">{t('On the pattern')}</h3>
+            <Check checked={includeSeamAllowance} onChange={setIncludeSeamAllowance} hint={t('Cut on the solid line, sew on the dashed line.')}>
+              {t('Seam allowance')}
             </Check>
             <Check checked={includePieceLabels} onChange={setIncludePieceLabels}>
-              Piece names, size and cut count
+              {t('Piece names, size and cut count')}
             </Check>
             <Check checked={includeNotches} onChange={setIncludeNotches}>
-              Notches
+              {t('Notches')}
             </Check>
             <Check checked={includeGrainlines} onChange={setIncludeGrainlines}>
-              Grainlines
+              {t('Grainlines')}
             </Check>
             <Check
               checked={includeTestSquare}
               onChange={setIncludeTestSquare}
               hint={
                 includeTestSquare && preview.testSquarePage
-                  ? `On page ${preview.testSquarePage}.`
+                  ? t('On page {0}.', preview.testSquarePage)
                   : includeTestSquare
-                    ? 'No free space found on any page.'
+                    ? t('No free space found on any page.')
                     : undefined
               }
             >
-              Test square
+              {t('Test square')}
             </Check>
           </section>
 
           <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
-            <h3 className="section-label">Help pages</h3>
+            <h3 className="section-label">{t('Help pages')}</h3>
             {isCopyShop ? (
               <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                Fabric needed: {preview.fabric.map((f) => (f.lengthMm == null ? `${f.widthLabel} wide: too narrow` : `${formatFabricLength(f.lengthMm, units)} of ${f.widthLabel} wide`)).join(' · ')}
+                {t('Fabric needed:')}{' '}{preview.fabric.map((f) => (f.lengthMm == null ? t('{0} wide: too narrow', f.widthLabel) : t('{0} of {1} wide', formatFabricLength(f.lengthMm, units), f.widthLabel))).join(' · ')}
               </p>
             ) : (
               <Check
                 checked={includeCover}
                 onChange={setIncludeCover}
-                hint={`Fabric needed: ${preview.fabric.map((f) => (f.lengthMm == null ? `${f.widthLabel} wide: too narrow` : `${formatFabricLength(f.lengthMm, units)} of ${f.widthLabel} wide`)).join(' · ')}`}
+                hint={t('Fabric needed: {0}', preview.fabric.map((f) => (f.lengthMm == null ? t('{0} wide: too narrow', f.widthLabel) : t('{0} of {1} wide', formatFabricLength(f.lengthMm, units), f.widthLabel))).join(' · '))}
               >
-                Cutting list &amp; fabric needed
+                {t('Cutting list & fabric needed')}
               </Check>
             )}
             {!isCopyShop && totalPages > 1 && (
-              <Check checked={includeAssembly} onChange={setIncludeAssembly} hint="A map of the pages: which edges to trim and the order to tape them.">
-                How to tape the pages together
+              <Check checked={includeAssembly} onChange={setIncludeAssembly} hint={t('A map of the pages: which edges to trim and the order to tape them.')}>
+                {t('How to tape the pages together')}
               </Check>
             )}
             {!isCopyShop && (
-              <Check checked={includeLayout} onChange={setIncludeLayout} hint="The pieces on folded fabric, for each common width.">
-                How to lay out the fabric
+              <Check checked={includeLayout} onChange={setIncludeLayout} hint={t('The pieces on folded fabric, for each common width.')}>
+                {t('How to lay out the fabric')}
               </Check>
             )}
           </section>
@@ -319,11 +320,11 @@ export function PrintPreviewDialog({
               <span aria-hidden style={{ display: 'inline-block', transform: showPageOptions ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }}>
                 ›
               </span>
-              Page options
+              {t('Page options')}
             </button>
             <div id="print-page-options" hidden={!showPageOptions} className="flex flex-col" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
               <label className="flex items-center justify-between" style={{ gap: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--color-text-muted)' }}>Scale</span>
+                <span style={{ color: 'var(--color-text-muted)' }}>{t('Scale')}</span>
                 <span className="flex items-center" style={{ gap: 6 }}>
                   <input
                     type="number"
@@ -336,27 +337,27 @@ export function PrintPreviewDialog({
                     }}
                     className="input-base text-small font-mono"
                     style={{ width: 72, padding: '4px 8px' }}
-                    aria-label="Scale percent"
+                    aria-label={t('Scale percent')}
                   />
                   %
                 </span>
               </label>
               <label className="flex items-center justify-between" style={{ gap: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--color-text-muted)' }}>Printer margin</span>
-                <LengthInput valueMm={marginMm} units={units} ariaLabel="Printer margin" onCommit={(v) => setMarginMm(Math.min(30, v))} />
+                <span style={{ color: 'var(--color-text-muted)' }}>{t('Printer margin')}</span>
+                <LengthInput valueMm={marginMm} units={units} ariaLabel={t('Printer margin')} onCommit={(v) => setMarginMm(Math.min(30, v))} />
               </label>
               <label className="flex items-center justify-between" style={{ gap: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--color-text-muted)' }}>Overlap pages by</span>
-                <LengthInput valueMm={overlapMm} units={units} ariaLabel="Page overlap" onCommit={(v) => setOverlapMm(Math.min(40, v))} />
+                <span style={{ color: 'var(--color-text-muted)' }}>{t('Overlap pages by')}</span>
+                <LengthInput valueMm={overlapMm} units={units} ariaLabel={t('Page overlap')} onCommit={(v) => setOverlapMm(Math.min(40, v))} />
               </label>
               <Check checked={includeTrimBorder} onChange={setIncludeTrimBorder}>
-                Trim line around each page
+                {t('Trim line around each page')}
               </Check>
               <Check checked={includeCornerMarks} onChange={setIncludeCornerMarks}>
-                Corner marks
+                {t('Corner marks')}
               </Check>
               <Check checked={includePageNames} onChange={setIncludePageNames}>
-                Page names and neighbours
+                {t('Page names and neighbours')}
               </Check>
             </div>
           </section>
@@ -371,23 +372,23 @@ export function PrintPreviewDialog({
             }}
           >
             <h3 className="font-medium" style={{ marginBottom: 'var(--space-1)' }}>
-              Before you print
+              {t('Before you print')}
             </h3>
             <ol className="list-decimal" style={{ paddingLeft: 18, color: 'var(--color-text)' }}>
               <li>
-                In the print window choose <strong>Actual size</strong> or <strong>100%</strong> — not “Fit to page”.
+                {t('In the print window choose')}{' '}<strong>{t('Actual size')}</strong>{' '}{t('or')}{' '}<strong>100%</strong>{' '}{t('— not “Fit to page”.')}
               </li>
               {includeTestSquare && preview.testSquarePage && !isCopyShop && (
                 <li>
-                  Print page <strong>{preview.testSquarePage}</strong> first and measure the test square.
+                  {t('Print page')}{' '}<strong>{preview.testSquarePage}</strong>{' '}{t('first and measure the test square.')}
                 </li>
               )}
               {totalPages > 1 && (
                 <li>
                   {overlapMm > 0
-                    ? 'Trim each page on its left and top line, then lay it over its neighbour so the line meets the dashed one.'
-                    : 'Trim each page on its left and top line, then butt it against its neighbour and tape.'}{' '}
-                  Pages are named like a spreadsheet: A1, A2… across, B1, B2… on the next row.
+                    ? t('Trim each page on its left and top line, then lay it over its neighbour so the line meets the dashed one.')
+                    : t('Trim each page on its left and top line, then butt it against its neighbour and tape.')}{' '}
+                  {t('Pages are named like a spreadsheet: A1, A2… across, B1, B2… on the next row.')}
                 </li>
               )}
             </ol>
@@ -402,7 +403,7 @@ export function PrintPreviewDialog({
         {/* Preview */}
         <div className="grid min-w-0" style={{ gap: 'var(--space-4)', gridTemplateColumns: printedPages > 1 ? 'minmax(0,1fr) 260px' : 'minmax(0,1fr)' }}>
           <div className="flex flex-col min-w-0" style={{ gap: 'var(--space-2)' }}>
-            <p className="section-label">{totalPages > 1 ? 'How the pages fit together — click a page' : 'Preview'}</p>
+            <p className="section-label">{totalPages > 1 ? t('How the pages fit together — click a page') : t('Preview')}</p>
             <div
               className="paper-grid print-overview"
               style={{
@@ -436,7 +437,7 @@ export function PrintPreviewDialog({
                     className="icon-btn"
                     disabled={page <= -extras.length}
                     onClick={() => setPageIndex(page - 1)}
-                    aria-label="Previous page"
+                    aria-label={t('Previous page')}
                   >
                     ‹
                   </button>
@@ -448,7 +449,7 @@ export function PrintPreviewDialog({
                     className="icon-btn"
                     disabled={page >= totalPages - 1}
                     onClick={() => setPageIndex(page + 1)}
-                    aria-label="Next page"
+                    aria-label={t('Next page')}
                   >
                     ›
                   </button>

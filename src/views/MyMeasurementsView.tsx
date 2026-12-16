@@ -21,6 +21,7 @@ import { TabButton } from '../ui/TabButton'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CupNote } from '../components/CupNote'
 import { MeasurementManagerView } from './MeasurementManagerView'
+import { t as tr } from '../i18n'
 
 const GROUPS = ['Around the body', 'Lengths', 'Arms & shoulders'] as const
 
@@ -95,8 +96,8 @@ export function MyMeasurementsView() {
     const size =
       STANDARD_SIZES.find((s) => s.id === sizeId) ?? STANDARD_SIZES[2]
     const taken = new Set(profiles.map((p) => p.name))
-    let name = profiles.length === 0 ? 'Me' : 'New person'
-    for (let i = 2; taken.has(name); i++) name = `New person ${i}`
+    let name = profiles.length === 0 ? 'Me' : tr('New person')
+    for (let i = 2; taken.has(name); i++) name = tr('New person {0}', i)
     const p: BodyProfile = {
       id: createBodyProfileId(),
       name,
@@ -130,14 +131,13 @@ export function MyMeasurementsView() {
             className="text-window-title"
             style={{ color: 'var(--color-text)' }}
           >
-            My measurements
+            {tr('My measurements')}
           </h2>
           <p
             className="text-small"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            Measure once, then draft skirts, bodices and dresses that fit.
-            Changes save as you type.
+            {tr('Measure once, then draft skirts, bodices and dresses that fit. Changes save as you type.')}
           </p>
         </div>
         {settings.expertMode && (
@@ -152,7 +152,7 @@ export function MyMeasurementsView() {
               aria-selected={tab === 'people'}
               onClick={() => setTab('people')}
             >
-              People
+              {tr('People')}
             </TabButton>
             <TabButton
               active={tab === 'tables'}
@@ -160,7 +160,7 @@ export function MyMeasurementsView() {
               aria-selected={tab === 'tables'}
               onClick={() => setTab('tables')}
             >
-              Formula tables
+              {tr('Formula tables')}
             </TabButton>
           </div>
         )}
@@ -180,14 +180,12 @@ export function MyMeasurementsView() {
             margin: 'var(--space-6) auto 0',
           }}
         >
-          <h3 className="text-panel-title">Take your measurements</h3>
+          <h3 className="text-panel-title">{tr('Take your measurements')}</h3>
           <p
             className="text-small"
             style={{ color: 'var(--color-text-muted)', maxWidth: 460 }}
           >
-            You need a tape measure and about ten minutes. Wear close-fitting
-            clothes, stand relaxed, and keep the tape snug but not tight. Start
-            from the standard size you usually buy and change what differs.
+            {tr('You need a tape measure and about ten minutes. Wear close-fitting clothes, stand relaxed, and keep the tape snug but not tight. Start from the standard size you usually buy and change what differs.')}
           </p>
           <div className="flex flex-wrap justify-center" style={{ gap: 6 }}>
             {STANDARD_SIZES.map((s) => (
@@ -197,7 +195,7 @@ export function MyMeasurementsView() {
                 className="toggle-chip"
                 onClick={() => addPerson(s.id)}
               >
-                Start from {s.label}
+                {tr('Start from {0}', s.label)}
               </button>
             ))}
           </div>
@@ -213,7 +211,7 @@ export function MyMeasurementsView() {
           <aside
             className="panel-chrome flex flex-col min-h-0"
             style={{ padding: 'var(--space-2)', gap: 2 }}
-            aria-label="People"
+            aria-label={tr('People')}
           >
             {profiles.map((p) => {
               const active = p.id === selectedId
@@ -237,13 +235,13 @@ export function MyMeasurementsView() {
                     className="block text-small font-medium"
                     style={{ color: 'var(--color-text)' }}
                   >
-                    {p.name || 'Unnamed'}
+                    {p.name || tr('Unnamed')}
                   </span>
                   <span
                     className="block text-xs"
                     style={{ color: 'var(--color-text-muted)' }}
                   >
-                    About {size.label}
+                    {tr('About {0}', size.label)}
                   </span>
                 </button>
               )
@@ -254,7 +252,7 @@ export function MyMeasurementsView() {
               style={{ padding: '8px 10px', color: 'var(--color-accent)' }}
               onClick={() => addPerson()}
             >
-              + Add a person
+              {tr('+ Add a person')}
             </button>
           </aside>
 
@@ -272,7 +270,7 @@ export function MyMeasurementsView() {
                     className="text-xs"
                     style={{ color: 'var(--color-text-muted)' }}
                   >
-                    Name
+                    {tr('Name')}
                   </span>
                   <input
                     className="input-base text-small focus-outline"
@@ -281,7 +279,7 @@ export function MyMeasurementsView() {
                     onChange={(e) =>
                       save({ ...selected, name: e.target.value })
                     }
-                    aria-label="Name"
+                    aria-label={tr('Name')}
                   />
                 </label>
                 <label className="flex flex-col" style={{ gap: 2 }}>
@@ -289,7 +287,7 @@ export function MyMeasurementsView() {
                     className="text-xs"
                     style={{ color: 'var(--color-text-muted)' }}
                   >
-                    Reset to a standard size
+                    {tr('Reset to a standard size')}
                   </span>
                   <select
                     className="input-base text-small focus-outline"
@@ -301,10 +299,10 @@ export function MyMeasurementsView() {
                       )
                       if (s) save({ ...selected, measurements: { ...s.m } })
                     }}
-                    aria-label="Reset to a standard size"
+                    aria-label={tr('Reset to a standard size')}
                   >
                     <option value="" disabled>
-                      Choose…
+                      {tr('Choose…')}
                     </option>
                     {STANDARD_SIZES.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -318,7 +316,7 @@ export function MyMeasurementsView() {
                   style={{ color: 'var(--color-text-muted)', paddingBottom: 6 }}
                   aria-live="polite"
                 >
-                  Closest standard size:{' '}
+                  {tr('Closest standard size:')}{' '}
                   <strong style={{ color: 'var(--color-text)' }}>
                     {closestStandardSize(selected.measurements).label}
                   </strong>
@@ -329,7 +327,7 @@ export function MyMeasurementsView() {
                         color: 'var(--color-success, var(--color-accent))',
                       }}
                     >
-                      Saved
+                      {tr('Saved')}
                     </span>
                   )}
                 </span>
@@ -343,13 +341,13 @@ export function MyMeasurementsView() {
                       startPattern('measurements', { profileId: selected.id })
                     }
                   >
-                    Draft a garment for {selected.name || 'this person'}
+                    {tr('Draft a garment for')}{' '}{selected.name || tr('this person')}
                   </Button>
                   <Button
                     onClick={() => setConfirmDelete(true)}
-                    aria-label={`Delete ${selected.name}`}
+                    aria-label={tr('Delete {0}', selected.name)}
                   >
-                    Delete
+                    {tr('Delete')}
                   </Button>
                 </div>
               </div>
@@ -371,7 +369,7 @@ export function MyMeasurementsView() {
                       className="section-label"
                       style={{ marginBottom: 'var(--space-2)' }}
                     >
-                      {g}
+                      {tr(g)}
                     </legend>
                     {BODY_MEASUREMENTS.filter((info) => info.group === g).map(
                       (info) => (
@@ -433,9 +431,9 @@ export function MyMeasurementsView() {
 
       <ConfirmDialog
         open={confirmDelete}
-        title={`Delete ${selected?.name || 'this person'}?`}
-        message="Their measurements are removed from this device. Patterns already drafted from them are kept."
-        confirmLabel="Delete"
+        title={tr('Delete {0}?', selected?.name || 'this person')}
+        message={tr('Their measurements are removed from this device. Patterns already drafted from them are kept.')}
+        confirmLabel={tr('Delete')}
         variant="destructive"
         onConfirm={remove}
         onCancel={() => setConfirmDelete(false)}

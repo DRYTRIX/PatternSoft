@@ -1,4 +1,5 @@
 import type { ValidationResult, ValidationIssue } from '../services/validation'
+import { t } from '../i18n'
 
 interface ValidationPanelProps {
   result: ValidationResult | null
@@ -43,7 +44,7 @@ export function ValidationPanel({ result, onValidate, showValidateButton = true,
         >
           <span className="min-w-0 flex-1">
             <span className="block font-medium" style={{ color: 'var(--color-text)' }}>
-              <span className="sr-only">{isError ? 'Must fix: ' : 'Worth checking: '}</span>
+              <span className="sr-only">{isError ? t('Must fix: ') : t('Worth checking: ')}</span>
               {issue.message}
             </span>
             {issue.hint && (
@@ -54,7 +55,7 @@ export function ValidationPanel({ result, onValidate, showValidateButton = true,
           </span>
           {clickable && (
             <span className="text-xs shrink-0" style={{ color: 'var(--color-accent-hover)' }} aria-hidden>
-              Show
+              {t('Show')}
             </span>
           )}
         </div>
@@ -65,16 +66,16 @@ export function ValidationPanel({ result, onValidate, showValidateButton = true,
   return (
     <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
       <div className="flex items-center justify-between gap-2">
-        <h4 className="section-label">Pattern check</h4>
+        <h4 className="section-label">{t('Pattern check')}</h4>
         {showValidateButton && onValidate && (
           <button type="button" className="btn-secondary px-2 py-1 text-small" onClick={onValidate}>
-            Check again
+            {t('Check again')}
           </button>
         )}
       </div>
       {!result ? (
         <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-          Checks your pieces for problems before you print or cut.
+          {t('Checks your pieces for problems before you print or cut.')}
         </p>
       ) : result.issues.length === 0 ? (
         <div
@@ -85,9 +86,9 @@ export function ValidationPanel({ result, onValidate, showValidateButton = true,
             background: 'color-mix(in srgb, var(--color-success) 8%, transparent)',
           }}
         >
-          <p className="font-medium" style={{ color: 'var(--color-text)' }}>Everything looks good.</p>
+          <p className="font-medium" style={{ color: 'var(--color-text)' }}>{t('Everything looks good.')}</p>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 4, lineHeight: 1.5 }}>
-            Every piece is closed, has a grainline, and its seam allowance draws cleanly. Ready to print.
+            {t('Every piece is closed, has a grainline, and its seam allowance draws cleanly. Ready to print.')}
           </p>
         </div>
       ) : (
@@ -95,7 +96,7 @@ export function ValidationPanel({ result, onValidate, showValidateButton = true,
           {errors.length > 0 && (
             <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
               <p className="text-xs font-medium" style={{ color: 'var(--color-error)' }}>
-                Fix before printing ({errors.length})
+                {t('Fix before printing ({0})', errors.length)}
               </p>
               <ul className="flex flex-col" style={{ gap: 'var(--space-2)' }}>{errors.map(renderIssue)}</ul>
             </section>
@@ -103,7 +104,7 @@ export function ValidationPanel({ result, onValidate, showValidateButton = true,
           {warnings.length > 0 && (
             <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
               <p className="text-xs font-medium" style={{ color: 'var(--color-warning)' }}>
-                Worth checking ({warnings.length})
+                {t('Worth checking ({0})', warnings.length)}
               </p>
               <ul className="flex flex-col" style={{ gap: 'var(--space-2)' }}>{warnings.map(renderIssue)}</ul>
             </section>

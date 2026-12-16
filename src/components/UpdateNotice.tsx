@@ -12,6 +12,7 @@ import {
   useUpdateState,
   type UpdateInfo,
 } from '../services/updates'
+import { t } from '../i18n'
 
 function open(url: string) {
   void openPatternSoftUrl(url)
@@ -139,7 +140,7 @@ export function UpdateNotice() {
       className="fixed bottom-10 right-6 z-[90] panel-chrome"
       role="status"
       aria-live="polite"
-      aria-label="Update available"
+      aria-label={t('Update available')}
       style={{
         width: 340,
         background: 'var(--color-surface)',
@@ -160,26 +161,26 @@ export function UpdateNotice() {
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-small" style={{ color: 'var(--color-text)' }}>
-            PatternSoft {info.latest.version} is available
+            {t('PatternSoft {0} is available', info.latest.version)}
           </p>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
-            You have {info.currentVersion}.{' '}
-            {info.newer.length > 1 ? `${info.newer.length} updates with new features and fixes.` : 'See what changed before you update.'}
+            {t('You have')}{' '}{info.currentVersion}.{' '}
+            {info.newer.length > 1 ? t('{0} updates with new features and fixes.', info.newer.length) : t('See what changed before you update.')}
           </p>
           <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
             <Button size="sm" variant="primary" onClick={() => openUpdateDialog()}>
-              What's new
+              {t("What's new")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => dismissUpdateNotice()}>
-              Later
+              {t('Later')}
             </Button>
           </div>
         </div>
         <button
           type="button"
           className="shrink-0 focus-outline rounded"
-          aria-label="Close update notice"
-          title="Remind me next time"
+          aria-label={t('Close update notice')}
+          title={t('Remind me next time')}
           style={{ color: 'var(--color-text-muted)', padding: 2, lineHeight: 0 }}
           onClick={() => dismissUpdateNotice()}
         >
@@ -208,11 +209,11 @@ export function UpdateBadge() {
         border: '1px solid var(--color-accent)',
         background: 'transparent',
       }}
-      title={`PatternSoft ${s.info.latest.version} is available`}
+      title={t('PatternSoft {0} is available', s.info.latest.version)}
       onClick={() => openUpdateDialog()}
     >
       <span aria-hidden style={{ width: 7, height: 7, borderRadius: 999, background: 'var(--color-accent)' }} />
-      Update
+      {t('Update')}
     </button>
   )
 }
@@ -231,11 +232,11 @@ export function UpdateDialog() {
       header={
         <div className="min-w-0">
           <h3 id="update-dialog-title" className="text-panel-title">
-            PatternSoft {info.latest.version} is available
+            {t('PatternSoft {0} is available', info.latest.version)}
           </h3>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
-            You have {info.currentVersion}
-            {info.latest.publishedAt ? ` · released ${formatDate(info.latest.publishedAt)}` : ''}
+            {t('You have')}{' '}{info.currentVersion}
+            {info.latest.publishedAt ? t(' · released {0}', formatDate(info.latest.publishedAt)) : ''}
           </p>
         </div>
       }
@@ -250,19 +251,19 @@ export function UpdateDialog() {
           marginBottom: 'var(--space-4)',
         }}
         tabIndex={0}
-        aria-label="What's new"
+        aria-label={t("What's new")}
       >
         {info.newer.map((r) => (
           <section key={r.version} style={{ marginBottom: 'var(--space-3)' }}>
             {info.newer.length > 1 && (
               <h3 className="font-semibold text-small" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-1)' }}>
-                Version {r.version}
+                {t('Version')}{' '}{r.version}
                 {r.publishedAt && (
                   <span className="font-normal" style={{ color: 'var(--color-text-muted)' }}> · {formatDate(r.publishedAt)}</span>
                 )}
               </h3>
             )}
-            {r.notes ? <ReleaseNotes markdown={r.notes} /> : <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>Fixes and improvements.</p>}
+            {r.notes ? <ReleaseNotes markdown={r.notes} /> : <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>{t('Fixes and improvements.')}</p>}
           </section>
         ))}
       </div>
@@ -273,7 +274,7 @@ export function UpdateDialog() {
         </p>
       ) : (
         <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-4)' }}>
-          Pick the download for your computer on the release page. Your patterns and settings are kept.
+          {t('Pick the download for your computer on the release page. Your patterns and settings are kept.')}
         </p>
       )}
 
@@ -284,11 +285,11 @@ export function UpdateDialog() {
           style={{ color: 'var(--color-text-muted)', textDecoration: 'underline', textUnderlineOffset: 2 }}
           onClick={() => skipUpdateVersion(info.latest.version)}
         >
-          Skip this version
+          {t('Skip this version')}
         </button>
         <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
           <Button variant="secondary" onClick={() => open(dl ? info.latest.url : RELEASES_PAGE)}>
-            {dl ? 'Other downloads' : 'All releases'}
+            {dl ? t('Other downloads') : t('All releases')}
           </Button>
           <Button
             variant="primary"
@@ -298,7 +299,7 @@ export function UpdateDialog() {
               dismissUpdateNotice()
             }}
           >
-            {dl ? `${dl.label}${dl.asset.size ? ` · ${formatSize(dl.asset.size)}` : ''}` : 'Open the release page'}
+            {dl ? `${dl.label}${dl.asset.size ? ` · ${formatSize(dl.asset.size)}` : ''}` : t('Open the release page')}
           </Button>
         </div>
       </div>

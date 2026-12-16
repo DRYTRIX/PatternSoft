@@ -24,6 +24,7 @@ import {
   IconDart,
 } from '../Icons/ToolIcons'
 import { ToolButton } from '../AppShell/ToolButton'
+import { t } from '../../i18n'
 
 const TOOL_ICONS: Record<VisualTool, () => ReactElement> = {
   select: IconSelect,
@@ -60,10 +61,10 @@ export const TOOL_SHORTCUTS: Partial<Record<VisualTool, string>> = {
 /** Grouped the way a sewist works: draw the shape, mark it up, check it. Precision drafting
  *  aids (rarely needed when starting from a drafted block) live under "More". */
 const TOOL_GROUPS: { label: string; tools: VisualTool[] }[] = [
-  { label: 'Select', tools: ['select'] },
-  { label: 'Draw', tools: ['addPoint', 'curve', 'line', 'rectangle'] },
-  { label: 'Mark', tools: ['grainline', 'notch', 'dart', 'offset'] },
-  { label: 'Check', tools: ['measure', 'annotate'] },
+  { label: t('Select'), tools: ['select'] },
+  { label: t('Draw'), tools: ['addPoint', 'curve', 'line', 'rectangle'] },
+  { label: t('Mark'), tools: ['grainline', 'notch', 'dart', 'offset'] },
+  { label: t('Check'), tools: ['measure', 'annotate'] },
 ]
 const MORE_TOOLS: VisualTool[] = ['constrainedPoint', 'perpendicular', 'bisect', 'compass']
 
@@ -96,7 +97,7 @@ export function Ribbon() {
       className="ribbon flex items-center shrink-0 border-b border-[var(--color-border-subtle)] bg-[var(--color-panel)]"
       style={{ padding: 'var(--space-1) var(--space-3)', gap: 'var(--space-3)' }}
       role="toolbar"
-      aria-label="Pattern tools"
+      aria-label={t('Pattern tools')}
     >
       {TOOL_GROUPS.map((group) => (
         <div
@@ -136,9 +137,9 @@ export function Ribbon() {
         <summary
           className="btn-tool btn-tool-horizontal list-none focus-outline"
           aria-pressed={moreActive}
-          title="More drafting tools"
+          title={t('More drafting tools')}
         >
-          <span className="ribbon-more-label">{moreActive ? VISUAL_TOOL_LABELS[activeTool] : 'More'}</span>
+          <span className="ribbon-more-label">{moreActive ? VISUAL_TOOL_LABELS[activeTool] : t('More')}</span>
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
             <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
           </svg>

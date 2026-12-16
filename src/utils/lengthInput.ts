@@ -1,5 +1,6 @@
 import type { Units } from '../context/SettingsContext'
 import { mmToUnit, unitToMm } from './units'
+import { decimal } from '../i18n'
 
 /**
  * Parses a length typed by a sewist: "72", "72.5", "72,5", "28 1/2", "5/8", "1-1/4",
@@ -57,7 +58,7 @@ export function formatLengthForInput(mm: number, units: Units): string {
   // Half up, with a nudge for float error (20.45 cm is 204.49999… tenths), like formatLengthMm.
   const nudge = v >= 0 ? 1e-9 : -1e-9
   if (units === 'mm') return String(Math.round(v + nudge))
-  if (units === 'cm') return String(Math.round(v * 10 + nudge) / 10)
+  if (units === 'cm') return decimal(Math.round(v * 10 + nudge) / 10)
   const whole = Math.floor(v)
   const rest = v - whole
   if (rest < 1 / 16) return String(whole)
@@ -65,7 +66,7 @@ export function formatLengthForInput(mm: number, units: Units): string {
   for (const [f, label] of FRACTIONS) {
     if (Math.abs(rest - f) < 1 / 16) return whole ? `${whole} ${label}` : label
   }
-  return (Math.round(v * 100) / 100).toString()
+  return decimal(Math.round(v * 100) / 100)
 }
 
 export function unitShort(units: Units): string {

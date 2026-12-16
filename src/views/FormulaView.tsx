@@ -14,6 +14,7 @@ import { useSettings } from '../context/SettingsContext'
 import { evaluatePointGraph, computeDependencyLinks } from '../services/formulaGraph'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { svgStringToDataUrl } from '../services/thumbnail'
+import { t } from '../i18n'
 
 type VarRow = { id: string; name: string; value: string }
 type PtRow = { id: string; name: string; x: string; y: string }
@@ -172,7 +173,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
       id,
       type: 'formula',
       name: safeName,
-      description: 'Formula-based draft (beta)',
+      description: t('Formula-based draft (beta)'),
       notes: openedPattern?.notes ?? '',
       tags: ['formula'],
       sizes: ['One'],
@@ -191,7 +192,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
     } else {
       await addPattern(record)
     }
-    return { record, message: openedPattern?.id ? `Updated “${safeName}”.` : `Saved “${safeName}”.` }
+    return { record, message: openedPattern?.id ? t('Updated “{0}”.', safeName) : t('Saved “{0}”.', safeName) }
   }, [closed, name, openedPattern?.createdAt, openedPattern?.id, openedPattern?.notes, piece, pts, vars])
 
   useEffect(() => {
@@ -219,7 +220,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
       id,
       type: 'visual',
       name: `${(name ?? 'Formula draft').trim() || 'Formula draft'} (snapshot)`,
-      description: 'Snapshot from formula draft',
+      description: t('Snapshot from formula draft'),
       notes: '',
       tags: ['visual', 'from-formula'],
       sizes: grading.sizes,
@@ -230,36 +231,36 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
       visual: { pieces: [piece], grading },
     }
     openDocument({ id, type: 'visual', name: record.name, pattern: record })
-    setMessage('Opened snapshot in visual editor.', 2200)
+    setMessage(t('Opened snapshot in visual editor.'), 2200)
   }
 
   return (
     <div className="flex flex-col h-full min-h-0" style={{ gap: 'var(--space-4)' }}>
       <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
-        <span className="text-panel-title" style={{ color: 'var(--color-text)' }}>Formula draft (beta)</span>
+        <span className="text-panel-title" style={{ color: 'var(--color-text)' }}>{t('Formula draft (beta)')}</span>
         <input
           className="input-base px-3 py-2 text-small focus-outline"
           style={{ width: 256 }}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Pattern name"
-          aria-label="Formula pattern name"
+          placeholder={t('Pattern name')}
+          aria-label={t('Formula pattern name')}
         />
         <label className="text-small flex items-center select-none" style={{ gap: 'var(--space-2)' }}>
-          <input type="checkbox" className="checkbox-ds" checked={closed} onChange={(e) => setClosed(e.target.checked)} aria-label="Closed path" />
-          Closed path
+          <input type="checkbox" className="checkbox-ds" checked={closed} onChange={(e) => setClosed(e.target.checked)} aria-label={t('Closed path')} />
+          {t('Closed path')}
         </label>
-        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => piece.points.length ? setExportOpen(true) : setMessage('Nothing to export yet.', 2200)} aria-label="Export">
-          Export…
+        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => piece.points.length ? setExportOpen(true) : setMessage(t('Nothing to export yet.'), 2200)} aria-label={t('Export')}>
+          {t('Export…')}
         </button>
-        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => piece.points.length ? setPrintOpen(true) : setMessage('Nothing to print yet.', 2200)} aria-label="Print">
-          Print…
+        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => piece.points.length ? setPrintOpen(true) : setMessage(t('Nothing to print yet.'), 2200)} aria-label={t('Print')}>
+          {t('Print…')}
         </button>
-        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={openInVisual} aria-label="Open snapshot in Visual">
-          Open snapshot in Visual
+        <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={openInVisual} aria-label={t('Open snapshot in Visual')}>
+          {t('Open snapshot in Visual')}
         </button>
         <label className="btn-secondary px-3 py-2 text-small cursor-pointer focus-outline inline-flex">
-          Import JSON
+          {t('Import JSON')}
           <input
             ref={fileInputRef}
             type="file"
@@ -288,9 +289,9 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
                   }
                   if (typeof obj?.closed === 'boolean') setClosed(obj.closed)
                   if (typeof obj?.name === 'string') setName(obj.name)
-                  setMessage('Imported formula JSON.', 1800)
+                  setMessage(t('Imported formula JSON.'), 1800)
                 } catch (err) {
-                  setMessage(err instanceof Error ? err.message : 'Import failed', 3000)
+                  setMessage(err instanceof Error ? err.message : t('Import failed'), 3000)
                 }
               }
               reader.readAsText(file)
@@ -302,12 +303,12 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
 
       {evalRes.errors.length > 0 && (
         <div className="panel-chrome px-4 py-3 text-small" style={{ color: 'var(--color-error)', borderColor: 'var(--color-error)' }}>
-          <div className="font-medium mb-1">Check formula</div>
+          <div className="font-medium mb-1">{t('Check formula')}</div>
           {evalRes.errors.slice(0, 6).map((e) => (
             <div key={e}>{e}</div>
           ))}
-          {evalRes.errors.length > 6 && <div>…and {evalRes.errors.length - 6} more</div>}
-          <p className="mt-2 text-small" style={{ color: 'var(--color-text-muted)' }}>Fix the x/y expressions in the points table above.</p>
+          {evalRes.errors.length > 6 && <div>{t('…and {0} more', evalRes.errors.length - 6)}</div>}
+          <p className="mt-2 text-small" style={{ color: 'var(--color-text-muted)' }}>{t('Fix the x/y expressions in the points table above.')}</p>
         </div>
       )}
 
@@ -345,7 +346,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
         </div>
 
         <div className="w-96 panel-chrome p-4 overflow-auto shrink-0" style={{ scrollbarGutter: 'stable' }}>
-          <h3 className="text-panel-title mb-2">Variables</h3>
+          <h3 className="text-panel-title mb-2">{t('Variables')}</h3>
           <div className="space-y-2 mb-4">
             {vars.map((v) => (
               <div key={v.id} className="flex items-center gap-2">
@@ -353,13 +354,13 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
                   className="input-base px-2 py-1.5 text-small w-28 font-mono"
                   value={v.name}
                   onChange={(e) => setVars((prev) => prev.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))}
-                  placeholder="name"
+                  placeholder={t('name')}
                 />
                 <input
                   className="input-base px-2 py-1.5 text-small w-28 font-mono"
                   value={v.value}
                   onChange={(e) => setVars((prev) => prev.map((x) => (x.id === v.id ? { ...x, value: e.target.value } : x)))}
-                  placeholder="value"
+                  placeholder={t('value')}
                 />
                 <button
                   type="button"
@@ -367,31 +368,31 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
                   style={{ color: 'var(--color-error)' }}
                   onClick={() => setVars((prev) => prev.filter((x) => x.id !== v.id))}
                 >
-                  Remove
+                  {t('Remove')}
                 </button>
               </div>
             ))}
             <button type="button" className="btn-secondary px-3 py-1.5 text-small" onClick={() => setVars((prev) => [...prev, { id: makeId('var'), name: '', value: '' }])}>
-              Add variable
+              {t('Add variable')}
             </button>
             <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-              Built-ins: <span className="font-mono">pi</span>, <span className="font-mono">e</span>.
+              {t('Built-ins:')}{' '}<span className="font-mono">{t('pi')}</span>, <span className="font-mono">e</span>.
             </p>
           </div>
 
-          <h3 className="text-panel-title mb-2">Points</h3>
+          <h3 className="text-panel-title mb-2">{t('Points')}</h3>
           {selectedPtId && (
             <div className="flex items-center flex-wrap text-xs mb-2" style={{ gap: 'var(--space-2)', color: 'var(--color-text-muted)' }}>
               <span className="inline-flex items-center gap-1">
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-info)', display: 'inline-block' }} />
-                drives selected
+                {t('drives selected')}
               </span>
               <span className="inline-flex items-center gap-1">
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-warning)', display: 'inline-block' }} />
-                driven by selected
+                {t('driven by selected')}
               </span>
               <button type="button" className="btn-secondary px-2 py-0.5 text-xs" onClick={() => setSelectedPtId(null)}>
-                Clear selection
+                {t('Clear selection')}
               </button>
             </div>
           )}
@@ -427,8 +428,8 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
                     value={p.x}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, x: e.target.value } : x)))}
-                    placeholder="x expr"
-                    title={referencesAnotherPoint(p.x) ? 'Computed from another point' : undefined}
+                    placeholder={t('x expr')}
+                    title={referencesAnotherPoint(p.x) ? t('Computed from another point') : undefined}
                   />
                   <input
                     className="input-base px-2 py-1.5 text-small font-mono"
@@ -436,8 +437,8 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
                     value={p.y}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => setPts((prev) => prev.map((x) => (x.id === p.id ? { ...x, y: e.target.value } : x)))}
-                    placeholder="y expr"
-                    title={referencesAnotherPoint(p.y) ? 'Computed from another point' : undefined}
+                    placeholder={t('y expr')}
+                    title={referencesAnotherPoint(p.y) ? t('Computed from another point') : undefined}
                   />
                   <button
                     type="button"
@@ -458,15 +459,11 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
               className="btn-secondary px-3 py-1.5 text-small"
               onClick={() => setPts((prev) => [...prev, { id: createPointId(), name: `P${prev.length + 1}`, x: '0', y: '0' }])}
             >
-              Add point
+              {t('Add point')}
             </button>
             <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-              Expressions support <span className="font-mono">+ - * / ( )</span>, variable names, and other points'
-              resolved coordinates as <span className="font-mono">Name_x</span> / <span className="font-mono">Name_y</span>
-              {' '}(e.g. <span className="font-mono">B_x + 20</span>) — points resolve in dependency order, not table
-              order, so it doesn't matter which one you define first. A cycle (two points referencing each other) is
-              reported as an error, not silently guessed. Click a point (on canvas or in this table) to highlight
-              what drives it and what it drives.
+              {t('Expressions support')}{' '}<span className="font-mono">+ - * / ( )</span>{t(", variable names, and other points' resolved coordinates as")}{' '}<span className="font-mono">{t('Name_x')}</span> / <span className="font-mono">{t('Name_y')}</span>
+              {' '}(e.g. <span className="font-mono">B_x + 20</span>{t(") — points resolve in dependency order, not table order, so it doesn't matter which one you define first. A cycle (two points referencing each other) is reported as an error, not silently guessed. Click a point (on canvas or in this table) to highlight what drives it and what it drives.")}
             </p>
           </div>
         </div>
@@ -474,7 +471,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
       <ExportDialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        title={(name || 'Formula draft').trim() || 'Formula draft'}
+        title={(name || 'Formula draft').trim() || t('Formula draft')}
         pieces={[piece]}
         defaultPaperSize={settings.export.paperSize}
         defaultScalePercent={settings.export.scalePercent}
@@ -483,7 +480,7 @@ export function FormulaView({ openedPattern }: FormulaViewProps) {
       <PrintPreviewDialog
         open={printOpen}
         onClose={() => setPrintOpen(false)}
-        title={(name || 'Formula draft').trim() || 'Formula draft'}
+        title={(name || 'Formula draft').trim() || t('Formula draft')}
         pieces={[piece]}
         grading={SINGLE_SIZE_GRADING}
         sizeName="One"

@@ -4,6 +4,7 @@
  * presentational: the actual transforms (`rotateActivePiece`/`flipActivePiece`,
  * backed by `visualEngine.ts`'s `mirrorPiece`) stay owned by the parent.
  */
+import { t } from '../../i18n'
 export interface PieceTransformControlsProps {
   isEditingBase: boolean
   onRotate: (angleDeg: number) => void
@@ -18,7 +19,7 @@ export function PieceTransformControls({ isEditingBase, onRotate, onFlip }: Piec
         className="btn-secondary px-2 py-1 text-small"
         onClick={() => onRotate(-90)}
         disabled={!isEditingBase}
-        title="Rotate piece -90°"
+        title={t('Rotate piece -90°')}
       >
         ⟲ 90°
       </button>
@@ -27,7 +28,7 @@ export function PieceTransformControls({ isEditingBase, onRotate, onFlip }: Piec
         className="btn-secondary px-2 py-1 text-small"
         onClick={() => onRotate(90)}
         disabled={!isEditingBase}
-        title="Rotate piece +90°"
+        title={t('Rotate piece +90°')}
       >
         ⟳ 90°
       </button>
@@ -36,7 +37,7 @@ export function PieceTransformControls({ isEditingBase, onRotate, onFlip }: Piec
         className="btn-secondary px-2 py-1 text-small"
         onClick={() => onRotate(180)}
         disabled={!isEditingBase}
-        title="Rotate piece 180°"
+        title={t('Rotate piece 180°')}
       >
         180°
       </button>
@@ -45,18 +46,18 @@ export function PieceTransformControls({ isEditingBase, onRotate, onFlip }: Piec
         className="btn-secondary px-2 py-1 text-small"
         onClick={() => onFlip('h')}
         disabled={!isEditingBase}
-        title="Flip piece horizontally"
+        title={t('Flip piece horizontally')}
       >
-        Flip ↔
+        {t('Flip ↔')}
       </button>
       <button
         type="button"
         className="btn-secondary px-2 py-1 text-small"
         onClick={() => onFlip('v')}
         disabled={!isEditingBase}
-        title="Flip piece vertically"
+        title={t('Flip piece vertically')}
       >
-        Flip ↕
+        {t('Flip ↕')}
       </button>
     </div>
   )

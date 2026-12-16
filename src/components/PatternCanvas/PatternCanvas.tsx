@@ -14,6 +14,7 @@ import {
 } from '../../constants/visual'
 import { formatRulerTickMm } from '../../utils/units'
 import type { Units } from '../../context/SettingsContext'
+import { t as tr } from '../../i18n'
 
 /**
  * PatternCanvas — zoomable, pannable SVG canvas with optional grid, rulers, and fit controls.
@@ -679,27 +680,27 @@ export function PatternCanvas({
           className="btn-secondary px-2 py-1 text-small"
           onClick={fitAll}
           disabled={!canFitAll}
-          title={canFitAll ? 'Zoom to fit all' : 'Nothing to fit'}
-          aria-label="Zoom to fit all"
+          title={canFitAll ? tr('Zoom to fit all') : tr('Nothing to fit')}
+          aria-label={tr('Zoom to fit all')}
         >
-          Fit all
+          {tr('Fit all')}
         </button>
         <button
           type="button"
           className="btn-secondary px-2 py-1 text-small"
           onClick={fitSelection}
           disabled={!canFit}
-          title={canFit ? 'Zoom to selection' : 'Nothing selected to zoom to'}
-          aria-label="Zoom to selection"
+          title={canFit ? tr('Zoom to selection') : tr('Nothing selected to zoom to')}
+          aria-label={tr('Zoom to selection')}
         >
-          Fit
+          {tr('Fit')}
         </button>
         <button
           type="button"
           className="btn-secondary px-2 py-1 text-small"
           onClick={() => zoomAboutLocalPoint(centerX, centerY, zoom / 1.12)}
-          title="Zoom out"
-          aria-label="Zoom out"
+          title={tr('Zoom out')}
+          aria-label={tr('Zoom out')}
         >
           −
         </button>
@@ -710,8 +711,8 @@ export function PatternCanvas({
             zoomAboutLocalPoint(centerX, centerY, 1)
             setPan({ x: 0, y: 0 })
           }}
-          title="Zoom is shown here — click to go back to 100%"
-          aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to 100%`}
+          title={tr('Zoom is shown here — click to go back to 100%')}
+          aria-label={tr('Zoom {0}%, reset to 100%', Math.round(zoom * 100))}
           style={{ minWidth: '3.6em', fontVariantNumeric: 'tabular-nums' }}
         >
           {Math.round(zoom * 100)}%
@@ -720,8 +721,8 @@ export function PatternCanvas({
           type="button"
           className="btn-secondary px-2 py-1 text-small"
           onClick={() => zoomAboutLocalPoint(centerX, centerY, zoom * 1.12)}
-          title="Zoom in"
-          aria-label="Zoom in"
+          title={tr('Zoom in')}
+          aria-label={tr('Zoom in')}
         >
           +
         </button>
@@ -743,7 +744,7 @@ export function PatternCanvas({
       tabIndex={0}
       role="region"
       aria-label={
-        toolName ? `Pattern canvas — tool: ${toolName}` : 'Pattern canvas'
+        toolName ? tr('Pattern canvas — tool: {0}', toolName) : tr('Pattern canvas')
       }
       className="flex-1 min-h-0 overflow-hidden relative focus-outline"
       style={{

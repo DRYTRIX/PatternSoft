@@ -1,16 +1,17 @@
+import { t } from '../../i18n'
 const LABELS: Record<string, string> = {
-  neck: 'Neck',
-  chest: 'Chest',
-  waist: 'Waist',
-  hips: 'Hips',
-  seat: 'Seat',
-  shoulderToShoulder: 'Shoulder to shoulder',
-  shoulderSlope: 'Shoulder slope',
-  biceps: 'Biceps',
-  wrist: 'Wrist',
-  inseam: 'Inseam',
-  outseam: 'Outseam',
-  height: 'Height',
+  neck: t('Neck'),
+  chest: t('Chest'),
+  waist: t('Waist'),
+  hips: t('Hips'),
+  seat: t('Seat'),
+  shoulderToShoulder: t('Shoulder to shoulder'),
+  shoulderSlope: t('Shoulder slope'),
+  biceps: t('Biceps'),
+  wrist: t('Wrist'),
+  inseam: t('Inseam'),
+  outseam: t('Outseam'),
+  height: t('Height'),
 }
 
 export function labelForMeasurementKey(key: string): string {

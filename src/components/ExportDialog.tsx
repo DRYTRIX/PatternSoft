@@ -22,6 +22,7 @@ import { DialogShell } from './DialogShell'
 import { mmToUnit, unitToMm } from '../utils/units'
 import { markUsed } from '../services/census'
 import { safeFileStem } from '../utils/fileName'
+import { t } from '../i18n'
 
 type ExportFormat = 'pdf' | 'pdf-graded' | 'svg' | 'dxf' | 'dxf-clo3d' | 'png' | 'eps' | 'obj' | 'hpgl' | 'techpack'
 
@@ -452,13 +453,13 @@ export function ExportDialog({
 
       onClose()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Export failed'
+      const msg = e instanceof Error ? e.message : t('Export failed')
       const lower = msg.toLowerCase()
       const friendly =
         !pieces?.length || pieces.every((p) => !(p.points?.length))
-          ? 'Add at least one piece with points, then try again.'
+          ? t('Add at least one piece with points, then try again.')
           : lower.includes('measurement') || lower.includes('required')
-            ? 'Check that measurements and options are valid, then try again.'
+            ? t('Check that measurements and options are valid, then try again.')
             : msg
       setError(friendly)
     } finally {
@@ -468,21 +469,21 @@ export function ExportDialog({
 
   const exportHeader = (
     <>
-      <div className="text-panel-title">Export</div>
+      <div className="text-panel-title">{t('Export')}</div>
       <div className="text-small" style={{ color: 'var(--color-text-muted)' }}>
         {sheetWidthMm != null && sheetWidthMm > 0
-          ? 'Export from layout (current arrangement). Tiled PDF uses the layout sheet width.'
-          : 'Export a file to share or print.'}
+          ? t('Export from layout (current arrangement). Tiled PDF uses the layout sheet width.')
+          : t('Export a file to share or print.')}
       </div>
     </>
   )
 
   return (
-    <DialogShell open={open} onClose={onClose} header={exportHeader} maxWidth="max-w-2xl" ariaLabel="Export">
+    <DialogShell open={open} onClose={onClose} header={exportHeader} maxWidth="max-w-2xl" ariaLabel={t('Export')}>
       <div className="overflow-auto flex flex-col" style={{ gap: 'var(--space-4)' }}>
           <div className="flex flex-wrap items-end" style={{ gap: 'var(--space-2)' }}>
             <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Preset</span>
+              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Preset')}</span>
               <select
                 className="input-base px-3 py-2 text-small focus-outline"
                 style={{ width: 192 }}
@@ -494,9 +495,9 @@ export function ExportDialog({
                   const p = presets.find((x) => x.id === id)
                   if (p) applyPreset(p.data)
                 }}
-                aria-label="Apply saved preset"
+                aria-label={t('Apply saved preset')}
               >
-                <option value="">Apply preset…</option>
+                <option value="">{t('Apply preset…')}</option>
                 {presets.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -507,13 +508,13 @@ export function ExportDialog({
             <Button
               onClick={() => setPresetNamePromptOpen(true)}
             >
-              Save current…
+              {t('Save current…')}
             </Button>
             <PromptDialog
               open={presetNamePromptOpen}
-              title="Preset name"
+              title={t('Preset name')}
               defaultValue="A4 tiled with grain"
-              submitLabel="Save"
+              submitLabel={t('Save')}
               onSubmit={(name) => {
                 setPresetNamePromptOpen(false)
                 if (name != null && name.trim() !== '') {
@@ -525,26 +526,26 @@ export function ExportDialog({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
             <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Format</span>
+              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Format')}</span>
               <select
                 value={format}
                 onChange={(e) => setFormat(e.target.value as ExportFormat)}
                 className="input-base w-full px-3 py-2 text-small focus-outline"
-                aria-label="Export format"
+                aria-label={t('Export format')}
               >
                 <option value="pdf">PDF</option>
                 {showGradedOption && (
-                  <option value="pdf-graded">PDF (graded — one page per size)</option>
+                  <option value="pdf-graded">{t('PDF (graded — one page per size)')}</option>
                 )}
                 <option value="svg">SVG</option>
                 <option value="png">PNG</option>
-                <option value="techpack">Tech pack (PDF)</option>
+                <option value="techpack">{t('Tech pack (PDF)')}</option>
                 {settings.expertMode && (
                   <>
                     <option value="dxf">DXF</option>
-                    <option value="dxf-clo3d">DXF (CLO3D)</option>
-                    <option value="hpgl">HP-GL (plotter)</option>
-                    <option value="eps">EPS / PostScript</option>
+                    <option value="dxf-clo3d">{t('DXF (CLO3D)')}</option>
+                    <option value="hpgl">{t('HP-GL (plotter)')}</option>
+                    <option value="eps">{t('EPS / PostScript')}</option>
                     <option value="obj">OBJ</option>
                   </>
                 )}
@@ -552,7 +553,7 @@ export function ExportDialog({
             </label>
 
             <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Paper</span>
+              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Paper')}</span>
               <select
                 value={paperSize}
                 onChange={(e) => {
@@ -562,12 +563,12 @@ export function ExportDialog({
                 }}
                 className="input-base w-full px-3 py-2 text-small focus-outline"
                 disabled={!isPdf || format === 'pdf-graded'}
-                title={!isPdf ? 'Paper size is only used for PDF export' : (paperSize === 'A0' ? 'A0: single sheet (copyshop)' : (tiled ? 'Paper size for tiled export' : 'Paper size is only used for tiled export'))}
-                aria-label="Paper size"
+                title={!isPdf ? t('Paper size is only used for PDF export') : (paperSize === 'A0' ? t('A0: single sheet (copyshop)') : (tiled ? t('Paper size for tiled export') : t('Paper size is only used for tiled export')))}
+                aria-label={t('Paper size')}
               >
                 <option value="A4">A4</option>
                 <option value="A1">A1</option>
-                <option value="A0">A0 (single sheet / copyshop)</option>
+                <option value="A0">{t('A0 (single sheet / copyshop)')}</option>
                 <option value="Letter">Letter</option>
               </select>
             </label>
@@ -575,58 +576,58 @@ export function ExportDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
             <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-              <input type="checkbox" className="checkbox-ds" checked={tiled} onChange={(e) => setTiled(e.target.checked)} disabled={!isPdf || format === 'pdf-graded' || paperSize === 'A0'} title={paperSize === 'A0' ? 'A0 uses single sheet' : undefined} aria-label="Tiled (multi-page)" />
-              Tiled (multi-page)
+              <input type="checkbox" className="checkbox-ds" checked={tiled} onChange={(e) => setTiled(e.target.checked)} disabled={!isPdf || format === 'pdf-graded' || paperSize === 'A0'} title={paperSize === 'A0' ? t('A0 uses single sheet') : undefined} aria-label={t('Tiled (multi-page)')} />
+              {t('Tiled (multi-page)')}
             </label>
             {showLayerToggles && (
               <>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} aria-label="Seam allowance" />
-                  Seam allowance
+                  <input type="checkbox" className="checkbox-ds" checked={includeSeamAllowance} onChange={(e) => setIncludeSeamAllowance(e.target.checked)} aria-label={t('Seam allowance')} />
+                  {t('Seam allowance')}
                 </label>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} aria-label="Grainlines" />
-                  Grainlines
+                  <input type="checkbox" className="checkbox-ds" checked={includeGrainlines} onChange={(e) => setIncludeGrainlines(e.target.checked)} aria-label={t('Grainlines')} />
+                  {t('Grainlines')}
                 </label>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} aria-label="Notches" />
-                  Notches
+                  <input type="checkbox" className="checkbox-ds" checked={includeNotches} onChange={(e) => setIncludeNotches(e.target.checked)} aria-label={t('Notches')} />
+                  {t('Notches')}
                 </label>
               </>
             )}
             {showPieceLabelsToggle && (
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} aria-label="Piece labels" />
-                Piece labels
+                <input type="checkbox" className="checkbox-ds" checked={includePieceLabels} onChange={(e) => setIncludePieceLabels(e.target.checked)} aria-label={t('Piece labels')} />
+                {t('Piece labels')}
               </label>
             )}
             {isPdf && tiled && (
               <>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={includeRegistrationMarks} onChange={(e) => setIncludeRegistrationMarks(e.target.checked)} aria-label="Registration marks" />
-                  Registration marks
+                  <input type="checkbox" className="checkbox-ds" checked={includeRegistrationMarks} onChange={(e) => setIncludeRegistrationMarks(e.target.checked)} aria-label={t('Registration marks')} />
+                  {t('Registration marks')}
                 </label>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={includePageNumbers} onChange={(e) => setIncludePageNumbers(e.target.checked)} aria-label="Page numbers" />
-                  Page numbers
+                  <input type="checkbox" className="checkbox-ds" checked={includePageNumbers} onChange={(e) => setIncludePageNumbers(e.target.checked)} aria-label={t('Page numbers')} />
+                  {t('Page numbers')}
                 </label>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={includeCuttingList} onChange={(e) => setIncludeCuttingList(e.target.checked)} aria-label="Cover page with cutting list" />
-                  Cover page (cutting list, fabric needed)
+                  <input type="checkbox" className="checkbox-ds" checked={includeCuttingList} onChange={(e) => setIncludeCuttingList(e.target.checked)} aria-label={t('Cover page with cutting list')} />
+                  {t('Cover page (cutting list, fabric needed)')}
                 </label>
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={includeTestSquare} onChange={(e) => setIncludeTestSquare(e.target.checked)} aria-label="Measurement test square" />
-                  Test square, to check the print scale
+                  <input type="checkbox" className="checkbox-ds" checked={includeTestSquare} onChange={(e) => setIncludeTestSquare(e.target.checked)} aria-label={t('Measurement test square')} />
+                  {t('Test square, to check the print scale')}
                 </label>
                 {includeTestSquare && (
                   <label className="flex items-center text-small" style={{ gap: 'var(--space-2)' }}>
-                    <span style={{ color: 'var(--color-text-muted)' }}>Square size</span>
+                    <span style={{ color: 'var(--color-text-muted)' }}>{t('Square size')}</span>
                     <LengthInput
                       valueMm={testSquareSizeMm}
                       units={settings.units}
                       minMm={10}
                       width={96}
-                      ariaLabel="Test square size"
+                      ariaLabel={t('Test square size')}
                       onCommit={(mm) => setTestSquareSizeMm(Math.max(10, Math.min(200, mm)))}
                     />
                   </label>
@@ -635,15 +636,15 @@ export function ExportDialog({
             )}
             {isPdf && (
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={paperless} onChange={(e) => setPaperless(e.target.checked)} aria-label="Paperless (grid for transfer to fabric)" />
-                Paperless (grid for transfer to fabric)
+                <input type="checkbox" className="checkbox-ds" checked={paperless} onChange={(e) => setPaperless(e.target.checked)} aria-label={t('Paperless (grid for transfer to fabric)')} />
+                {t('Paperless (grid for transfer to fabric)')}
               </label>
             )}
           </div>
 
           {showSizeToggles && (
             <div style={{ borderTop: '1px solid var(--color-border-subtle)', paddingTop: 'var(--space-3)' }}>
-              <div className="text-small font-medium" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>Sizes to include</div>
+              <div className="text-small font-medium" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>{t('Sizes to include')}</div>
               <div className="flex flex-wrap" style={{ gap: 'var(--space-3)' }}>
                 {gradingSizes.map((sizeName) => (
                   <label key={sizeName} className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
@@ -669,33 +670,33 @@ export function ExportDialog({
           {format === 'pdf' && (
             <div style={{ borderTop: '1px solid var(--color-border-subtle)', paddingTop: 'var(--space-3)', marginTop: 'var(--space-3)' }}>
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={techPackPage} onChange={(e) => setTechPackPage(e.target.checked)} aria-label="Tech pack page (materials, cut list)" />
-                Tech pack page (materials, cut list)
+                <input type="checkbox" className="checkbox-ds" checked={techPackPage} onChange={(e) => setTechPackPage(e.target.checked)} aria-label={t('Tech pack page (materials, cut list)')} />
+                {t('Tech pack page (materials, cut list)')}
               </label>
               {techPackPage && (
                 <div className="grid grid-cols-1" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
                   <label className="block text-small">
-                    <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Materials (optional)</span>
+                    <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Materials (optional)')}</span>
                     <textarea
                       className="input-base w-full px-3 py-2 text-small focus-outline"
                       style={{ minHeight: 60 }}
-                      placeholder="e.g. 1.5 m main fabric, 0.5 m lining"
+                      placeholder={t('e.g. 1.5 m main fabric, 0.5 m lining')}
                       value={techPackMaterials}
                       onChange={(e) => setTechPackMaterials(e.target.value)}
                       rows={2}
-                      aria-label="Tech pack materials"
+                      aria-label={t('Tech pack materials')}
                     />
                   </label>
                   <label className="block text-small">
-                    <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Cut list (optional)</span>
+                    <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Cut list (optional)')}</span>
                     <textarea
                       className="input-base w-full px-3 py-2 text-small focus-outline"
                       style={{ minHeight: 60 }}
-                      placeholder="e.g. Front x 1, Back x 2"
+                      placeholder={t('e.g. Front x 1, Back x 2')}
                       value={techPackCutList}
                       onChange={(e) => setTechPackCutList(e.target.value)}
                       rows={2}
-                      aria-label="Tech pack cut list"
+                      aria-label={t('Tech pack cut list')}
                     />
                   </label>
                 </div>
@@ -706,32 +707,32 @@ export function ExportDialog({
           {format === 'dxf' && (
             <div className="grid grid-cols-1 sm:grid-cols-2" style={{ gap: 'var(--space-3)' }}>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>DXF variant</span>
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('DXF variant')}</span>
                 <select
                   value={dxfVariant}
                   onChange={(e) => setDxfVariant(e.target.value as 'R12' | 'R2000')}
                   className="input-base w-full px-3 py-2 text-small focus-outline"
-                  aria-label="DXF variant"
+                  aria-label={t('DXF variant')}
                 >
-                  <option value="R12">R12 (AC1009)</option>
-                  <option value="R2000">R2000+ (AC1015)</option>
+                  <option value="R12">{t('R12 (AC1009)')}</option>
+                  <option value="R2000">{t('R2000+ (AC1015)')}</option>
                 </select>
               </label>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Layer scheme</span>
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Layer scheme')}</span>
                 <select
                   value={dxfLayerScheme}
                   onChange={(e) => setDxfLayerScheme(e.target.value as 'named' | 'astm')}
                   className="input-base w-full px-3 py-2 text-small focus-outline"
-                  aria-label="DXF layer scheme"
+                  aria-label={t('DXF layer scheme')}
                   title={
                     dxfLayerScheme === 'astm'
-                      ? 'Numbered layers per ASTM D6673 / AAMA (1=boundary, 4=notch, 7=grainline, 14=sew line) — for cut-room CAM/nesting software'
-                      : 'Named layers (PATTERN/SEAM_ALLOW/GRAINLINE/NOTCH)'
+                      ? t('Numbered layers per ASTM D6673 / AAMA (1=boundary, 4=notch, 7=grainline, 14=sew line) — for cut-room CAM/nesting software')
+                      : t('Named layers (PATTERN/SEAM_ALLOW/GRAINLINE/NOTCH)')
                   }
                 >
-                  <option value="named">Named (PATTERN/SEAM_ALLOW/…)</option>
-                  <option value="astm">ASTM/AAMA numbered layers</option>
+                  <option value="named">{t('Named (PATTERN/SEAM_ALLOW/…)')}</option>
+                  <option value="astm">{t('ASTM/AAMA numbered layers')}</option>
                 </select>
               </label>
             </div>
@@ -740,7 +741,7 @@ export function ExportDialog({
           {format === 'png' && (
             <div className="grid grid-cols-1 sm:grid-cols-3" style={{ gap: 'var(--space-3)' }}>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>DPI</span>
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('DPI')}</span>
                 <input
                   type="number"
                   min={36}
@@ -748,19 +749,19 @@ export function ExportDialog({
                   value={pngDpi}
                   onChange={(e) => setPngDpi(Number(e.target.value) || 300)}
                   className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
-                  aria-label="PNG DPI"
+                  aria-label={t('PNG DPI')}
                 />
               </label>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Background</span>
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Background')}</span>
                 <select
                   value={pngBackground}
                   onChange={(e) => setPngBackground(e.target.value as 'transparent' | 'white')}
                   className="input-base w-full px-3 py-2 text-small focus-outline"
-                  aria-label="PNG background"
+                  aria-label={t('PNG background')}
                 >
-                  <option value="transparent">Transparent</option>
-                  <option value="white">White</option>
+                  <option value="transparent">{t('Transparent')}</option>
+                  <option value="white">{t('White')}</option>
                 </select>
               </label>
             </div>
@@ -768,7 +769,7 @@ export function ExportDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-3" style={{ gap: 'var(--space-3)' }}>
             <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Scale</span>
+              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Scale')}</span>
               <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
                 <input
                   type="number"
@@ -778,13 +779,13 @@ export function ExportDialog({
                   onChange={(e) => setScalePercent(Number(e.target.value) || 100)}
                   className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
                   disabled={!isPdf}
-                  aria-label="Scale percent"
+                  aria-label={t('Scale percent')}
                 />
                 <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>%</span>
               </div>
             </label>
             <label className="block text-small">
-              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Margin ({settings.units})</span>
+              <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Margin ({0})', settings.units)}</span>
               <div className="flex items-center" style={{ gap: 'var(--space-2)' }}>
                 <input
                   type="number"
@@ -794,7 +795,7 @@ export function ExportDialog({
                   onChange={(e) => setMarginMm(Math.max(0, unitToMm(Number(e.target.value) || 0, settings.units)))}
                   className="input-base w-full px-3 py-2 text-small font-mono focus-outline"
                   disabled={!isPdf}
-                  aria-label={`Margin in ${settings.units}`}
+                  aria-label={t('Margin in {0}', settings.units)}
                 />
                 <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>{settings.units}</span>
               </div>
@@ -803,8 +804,8 @@ export function ExportDialog({
               <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
                 <ValidationPanel result={validationResult} showValidateButton={false} />
                 <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                  <input type="checkbox" className="checkbox-ds" checked={blockExportOnErrors} onChange={(e) => setBlockExportOnErrors(e.target.checked)} aria-label="Block export when there are errors" />
-                  Block export when there are errors
+                  <input type="checkbox" className="checkbox-ds" checked={blockExportOnErrors} onChange={(e) => setBlockExportOnErrors(e.target.checked)} aria-label={t('Block export when there are errors')} />
+                  {t('Block export when there are errors')}
                 </label>
               </div>
             )}
@@ -816,7 +817,7 @@ export function ExportDialog({
                 disabled={!canExport}
                 onClick={() => void exportFile()}
               >
-                {busy ? 'Exporting…' : 'Export'}
+                {busy ? t('Exporting…') : t('Export')}
               </Button>
             </div>
           </div>
@@ -825,8 +826,8 @@ export function ExportDialog({
             <div className="flex items-center justify-between panel-chrome" style={{ gap: 'var(--space-3)', padding: 'var(--space-3)', borderColor: 'var(--color-error)', background: 'var(--color-surface)' }} role="alert">
               <span className="text-small min-w-0" style={{ color: 'var(--color-error)' }}>{error}</span>
               <span className="shrink-0">
-                <Button size="sm" onClick={() => setError(null)} aria-label="Dismiss">
-                  Dismiss
+                <Button size="sm" onClick={() => setError(null)} aria-label={t('Dismiss')}>
+                  {t('Dismiss')}
                 </Button>
               </span>
             </div>

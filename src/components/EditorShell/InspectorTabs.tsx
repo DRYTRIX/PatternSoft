@@ -6,11 +6,12 @@ import { useSettings } from '../../context/SettingsContext'
 import { useVisualValidation } from '../../hooks/useVisualValidation'
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import { useVisualActions } from '../../context/VisualActionsContext'
+import { t } from '../../i18n'
 
 const TABS = [
-  { id: 'properties', label: 'Piece' },
-  { id: 'validation', label: 'Check' },
-  { id: 'piece', label: 'Advanced' },
+  { id: 'properties', label: t('Piece') },
+  { id: 'validation', label: t('Check') },
+  { id: 'piece', label: t('Advanced') },
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
@@ -30,7 +31,7 @@ export function InspectorTabs() {
         className="flex shrink-0 border-b border-[var(--color-border-subtle)]"
         style={{ padding: '0 var(--space-2)' }}
         role="tablist"
-        aria-label="Inspector tabs"
+        aria-label={t('Inspector tabs')}
       >
         {TABS.map((tab) => (
           <button
@@ -45,9 +46,9 @@ export function InspectorTabs() {
             style={{ gap: 6 }}
             title={
               tab.id === 'piece'
-                ? 'Layers, grading tables, annotations and other expert settings'
+                ? t('Layers, grading tables, annotations and other expert settings')
                 : tab.id === 'validation'
-                  ? 'Problems that would stop the pattern printing or sewing correctly'
+                  ? t('Problems that would stop the pattern printing or sewing correctly')
                   : undefined
             }
             onClick={() => setActiveTab(tab.id)}
@@ -57,7 +58,7 @@ export function InspectorTabs() {
               <span
                 className="inline-grid place-items-center text-xs font-semibold"
                 style={{ minWidth: 18, height: 18, padding: '0 5px', borderRadius: 999, background: 'var(--color-warning)', color: 'white' }}
-                aria-label={`${issueCount} issues`}
+                aria-label={t('{0} issues', issueCount)}
               >
                 {issueCount}
               </span>

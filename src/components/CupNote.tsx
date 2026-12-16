@@ -1,4 +1,5 @@
 import { cupFromMeasurements, type BodyMeasurements } from '../services/blocks'
+import { t } from '../i18n'
 
 /** What the bust/high-bust difference means for the bodice draft. */
 export function CupNote({ m }: { m: BodyMeasurements }) {
@@ -15,10 +16,10 @@ export function CupNote({ m }: { m: BodyMeasurements }) {
       }}
     >
       {big
-        ? `About ${a} ${cup} cup: bodices get a full bust adjustment, with extra room and a deeper dart at the front only.`
+        ? t('About {0} {1} cup: bodices get a full bust adjustment, with extra room and a deeper dart at the front only.', a, cup)
         : small
-          ? `About ${a} ${cup} cup: bodices get a little less room at the front (small bust adjustment).`
-          : `About ${a} ${cup} cup, the cup standard patterns use. No bust adjustment needed.`}
+          ? t('About {0} {1} cup: bodices get a little less room at the front (small bust adjustment).', a, cup)
+          : t('About {0} {1} cup, the cup standard patterns use. No bust adjustment needed.', a, cup)}
     </p>
   )
 }
