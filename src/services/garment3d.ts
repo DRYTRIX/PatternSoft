@@ -1228,14 +1228,17 @@ type Role =
   | 'kangaroo'
   | 'chestPocket'
   | 'beltLoops'
+  | 'welt'
   | 'inside'
 
 export function roleOf(p: PatternPiece): Role | null {
   if (!p.closed || p.points.length < 3) return null
   const name = p.name
   if (has(p, 'Sleeve cap')) return 'sleeve'
+  // A raglan sleeve: no cap, its seams run up to the neckline.
+  if (has(p, 'Raglan seam') && has(p, 'Underarm seam')) return 'sleeve'
   if (has(p, 'Crotch seam')) return 'trouser'
-  if (/pocket bag|facing|fly shield|interfacing|lining/i.test(name)) return 'inside'
+  if (/pocket bag|facing|fly shield|interfacing|lining|sleeve placket/i.test(name)) return 'inside'
   if (/waistband/i.test(name)) return 'waistband'
   if (/hem band/i.test(name)) return 'hemband'
   if (/cuff/i.test(name)) return 'cuff'
@@ -1245,7 +1248,8 @@ export function roleOf(p: PatternPiece): Role | null {
   if (/kangaroo/i.test(name)) return 'kangaroo'
   if (/chest pocket|patch pocket/i.test(name)) return 'chestPocket'
   if (/belt loop/i.test(name)) return 'beltLoops'
-  const armhole = has(p, 'Armhole') || has(p, 'Sleeve hem')
+  if (/^welt$/i.test(name)) return 'welt'
+  const armhole = has(p, 'Armhole') || has(p, 'Sleeve hem') || has(p, 'Raglan seam')
   if (armhole && has(p, 'Waist')) return 'bodice'
   if (armhole && (has(p, 'Hem') || has(p, 'Band seam'))) return 'top'
   if ((has(p, 'Waist') || has(p, 'Casing')) && has(p, 'Hem') && !has(p, 'Neckline')) return 'skirt'
@@ -1546,6 +1550,26 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     })
   }
 
+  // Raglan seams: from the neckline, a third of the way out, down round to the underarm.
+  for (const p of uppers) {
+    if (!has(p, 'Raglan seam')) continue
+    const front = /front/i.test(p.name)
+    if (!front && !/back/i.test(p.name)) continue
+    const neckLine = edgePolyline(p, ['Neckline'])
+    const depth = neckLine.length ? bbox(neckLine).h : front ? 70 : 20
+    const tc = front ? Math.PI / 2 : -Math.PI / 2
+    for (const ts of [0, Math.PI]) {
+      const toSide = wrap(ts - tc)
+      const pts: { t: number; u: number }[] = []
+      for (let k = 0; k <= 8; k++) {
+        const f = k / 8
+        // Steep over the shoulder at first, then round to the side just ahead of the side seam.
+        pts.push({ t: tc + toSide * lerp(0.3, 0.9, Math.sqrt(f)), u: lerp(B.napeY - 4 - depth * 0.55, B.underarmY - 15, f) })
+      }
+      grooves.push({ pts, depth: 1.4, width: 2.8 })
+    }
+  }
+
   // ── The torso shell, ring by ring from the top down ──
   const M = 240
   const ys: number[] = []
@@ -1687,8 +1711,11 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     }
     return null
   }
-  /** A point on the front of the shell, `s` mm round the surface from the centre front (+ to the wearer's left). */
-  const shellPointArc = (s: number, y: number): { p: V3; n: V3 } | null => {
+  /**
+   * A point on the front of the shell, `s` mm round the surface from the centre front (+ to the
+   * wearer's left); with `back`, from the centre back.
+   */
+  const shellPointArc = (s: number, y: number, back = false): { p: V3; n: V3 } | null => {
     const { k, u } = ringIndex(y)
     const at = (i: number) => {
       const j = ((i % M) + M) % M
@@ -1697,7 +1724,7 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
       return { x: rr * Math.cos(t), z: rr * Math.sin(t), t }
     }
     const step = s >= 0 ? -1 : 1
-    let i = M / 4
+    let i = back ? (3 * M) / 4 : M / 4
     let acc = 0
     let p = at(i)
     for (let n = 0; n < M / 2; n++) {
@@ -1994,9 +2021,13 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     if (!isFinite(bicepY)) bicepY = bb.minY + bb.h * 0.25
     const capH = Math.max(1, bicepY - bb.minY)
     const bicepW = widthAtY(poly, bicepY + 2)
+    // A raglan sleeve's top lies over the shoulder, up to the neck (the body's torso already
+    // covers that): the arm starts about 60% of the way down its raglan seams.
+    const raglan = has(sleevePiece, 'Raglan seam')
+    const over = raglan ? capH * 0.6 : 0
     for (const arm of B.arms) {
-      const t0 = arm.rTop * 0.05
-      const sleeveEnd = Math.min(t0 + bb.h, arm.upper + arm.fore + 25)
+      const t0 = raglan ? -arm.rTop * 0.5 : arm.rTop * 0.05
+      const sleeveEnd = Math.min(t0 + bb.h - over, arm.upper + arm.fore + 25)
       const cuffT = cuffInfo ? sleeveEnd - cuffInfo.h : sleeveEnd
       const style: FoldStyle = { n: foldCount(bicepW * 2, 4, 9), seed: 3.3 + arm.side }
       const rs = sleeveRings(
@@ -2004,7 +2035,12 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
         t0,
         cuffT,
         (t) => {
-          const y = bb.minY + (t - t0)
+          const y = bb.minY + over + (t - t0)
+          if (raglan && y < bicepY) {
+            // Close round the shoulder at first, out to the sleeve's width at the underarm.
+            const u = clamp((y - bb.minY - over) / Math.max(1, capH - over), 0, 1)
+            return { hull: lerp(arm.rTop + 3, Math.max(arm.rTop + ease, bicepW / TAU), smooth(0, 1, u)), T: null }
+          }
           if (y < bicepY) {
             const u = clamp((y - bb.minY) / capH, 0, 1)
             return { hull: lerp(arm.rTop * 1.1 + 3, Math.max(arm.rTop + ease, bicepW / TAU), Math.sin((u * Math.PI) / 2)), T: null }
@@ -2015,7 +2051,7 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
         },
         style,
         0,
-        kimono ? undefined : { len: Math.min(capH, 110), rise: arm.rTop * 0.85 },
+        kimono || raglan ? undefined : { len: Math.min(capH, 110), rise: arm.rTop * 0.85 },
       )
       cloth.push({ name: 'Sleeve', mesh: buildShell(rs, { rimStart: false, rimEnd: !cuffInfo }), cut: false })
       if (cuffInfo) {
@@ -2238,8 +2274,60 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
     }
     return onShell(q, 3.5)
   }
-  const collar = byRole('collar')[0]
-  if (collar && neck) {
+  // A shirt collar on a stand: the stand rises close round the neck and buttons shut at the
+  // front; the collar turns over it, falling deepest at its points, which spread apart.
+  const collarStand = byRole('collar').find((p) => /stand/i.test(p.name))
+  const collar = byRole('collar').find((p) => p !== collarStand) ?? collarStand
+  if (collar && neck && collarStand && collar !== collarStand) {
+    const standBB = bbox(flattenPoints(collarStand.points, true, 8))
+    const collarBB = bbox(flattenPoints(collar.points, true, 8))
+    const stand = clamp(standBB.h * 0.8, 25, 36)
+    // The collar at the centre back, and at its points (the outline is deepest there).
+    const fallBack = clamp(collarBB.h * 0.55, stand + 6, 60)
+    const fallPoint = clamp(collarBB.h * 0.95, fallBack, 85)
+    const gap = 0.04
+    const r0 = necklineRing(160, Math.PI / 2 + gap, Math.PI / 2 + TAU - gap, -4)
+    if (r0) {
+      const nP = r0.pts.length
+      const info = r0.pts.map((p, i) => {
+        const phi = Math.PI / 2 + gap + ((TAU - 2 * gap) * i) / (nP - 1)
+        const front = Math.max(0, Math.sin(phi))
+        // Leans in toward the neck as it rises.
+        const out = unit(v3(p.x, 0, p.z))
+        const top = add(p, add(mul(out, -5), v3(0, stand, 0)))
+        // Along the ring, away from the centre front.
+        const away = mul(v3(-Math.sin(phi), 0, Math.cos(phi)), i < nP / 2 ? 1 : -1)
+        return { p, out, top, away, front, fall: lerp(fallBack, fallPoint, front * front) }
+      })
+      const standRings: Ring[] = []
+      for (let k = 0; k <= 6; k++) {
+        const u = k / 6
+        standRings.push({ pts: info.map((q) => onShell(add(q.p, add(mul(q.out, -5 * u), v3(0, stand * u, 0))), 2)), c: v3(0, r0.c.y + 10, 0), ao: info.map(() => 0.85 + 0.15 * u) })
+      }
+      cloth.push({ name: 'Collar stand', mesh: buildShell(standRings, { closed: false, thick: 2.5, testRing: standRings.length - 1 }), cut: false })
+      const turn = 8
+      const collarRings: Ring[] = []
+      const steps = 16
+      for (let k = 0; k <= steps; k++) {
+        const v = k / steps
+        const pts = info.map((q) => {
+          let r: V3
+          if (v < 0.25) {
+            // Round the top of the stand.
+            const a = (Math.PI * v) / 0.25
+            r = add(q.top, add(mul(q.out, (turn / 2) * (1 - Math.cos(a)) + 1), v3(0, (turn / 2) * Math.sin(a), 0)))
+          } else {
+            const w = (v - 0.25) / 0.75
+            const spread = 22 * Math.pow(q.front, 6) * w
+            r = add(q.top, add(add(mul(q.out, turn + 2 + 4 * Math.sin(Math.PI * w) + 4 * w), v3(0, -q.fall * w, 0)), mul(q.away, spread)))
+          }
+          return onShell(r, 3.5)
+        })
+        collarRings.push({ pts, c: v3(0, r0.c.y + 10, 0), ao: info.map(() => 1) })
+      }
+      cloth.push({ name: 'Collar', mesh: buildShell(collarRings, { closed: false, thick: 2.5, testRing: collarRings.length - 1 }), cut: false })
+    }
+  } else if (collar && neck) {
     const bb = bbox(flattenPoints(collar.points, true, 8))
     const fall = clamp(bb.h * 0.6, 35, 75)
     const stand = 28
@@ -2292,13 +2380,13 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
   }
 
   // ── Pockets and buttons on the front ──
-  const patch = (name: string, xAt: (u: number, v: number) => number, yAt: (v: number) => number, nu = 16, nv = 10) => {
+  const patch = (name: string, xAt: (u: number, v: number) => number, yAt: (v: number) => number, nu = 16, nv = 10, back = false) => {
     const rs: Ring[] = []
     for (let k = 0; k <= nv; k++) {
       const v = k / nv
       const pts: V3[] = []
       for (let i = 0; i <= nu; i++) {
-        const sp = shellPointArc(xAt(i / nu, v), yAt(v))
+        const sp = shellPointArc(xAt(i / nu, v), yAt(v), back)
         if (!sp) return
         pts.push(add(sp.p, mul(sp.n, 3.2)))
       }
@@ -2319,7 +2407,36 @@ export function buildGarment3D(pieces: PatternPiece[], m: BodyMeasurements, body
       (v) => hemY + 4 + bb.h * v
     )
   }
-  const chest = byRole('chestPocket')[0]
+  // Patch pockets on a skirt or shorts front: one each side, below the waist.
+  const hipPocket = byRole('chestPocket').find((p) => /patch pocket/i.test(p.name))
+  if (hipPocket) {
+    const bb = bbox(flattenPoints(hipPocket.points, true, 8))
+    const w = Math.min(bb.w, 170)
+    for (const side of [-1, 1])
+      patch(
+        'Patch pocket',
+        // (Both run the same way round, like the other pockets: s and height growing.)
+        (u) => (side > 0 ? 55 + w * u : -55 - w * (1 - u)),
+        (v) => B.waistY - 85 - Math.min(bb.h, 190) * (1 - v),
+        8,
+        8
+      )
+  }
+  // Welts on the back: a narrow strip each side, below the waistband.
+  const welt = byRole('welt')[0]
+  if (welt) {
+    const opening = clamp(bbox(flattenPoints(welt.points, true, 8)).w - 30, 90, 160)
+    for (const side of [-1, 1])
+      patch(
+        'Welt',
+        (u) => (side > 0 ? 45 + opening * u : -45 - opening * (1 - u)),
+        (v) => B.waistY - 87 + 12 * v,
+        8,
+        2,
+        true
+      )
+  }
+  const chest = byRole('chestPocket').find((p) => p !== hipPocket)
   if (chest) {
     const bb = bbox(flattenPoints(chest.points, true, 8))
     patch(

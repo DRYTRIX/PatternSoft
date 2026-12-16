@@ -71,6 +71,21 @@ describe('garment3d', () => {
     expect(names('tee')).toContain('Neckband')
   })
 
+  it('shows the new details: a raglan sleeve, patch and welt pockets; a lining stays inside', () => {
+    const raglan = draft('raglan-tee')
+    expect(raglan.map((p) => roleOf(p))).toEqual(expect.arrayContaining(['top', 'sleeve', 'neckband']))
+    expect(buildGarment3D(raglan, m, body).cloth.map((c) => c.name)).toEqual(expect.arrayContaining(['Sleeve', 'Neckband']))
+    const with_ = (id: string, extras: Record<string, boolean>) => BLOCKS.find((b) => b.id === id)!.draft(m, { seamMm: 15, hemMm: 30, extras } as never)
+    expect(buildGarment3D(with_('skirt-aline', { patchPockets: true }), m, body).cloth.filter((c) => c.name === 'Patch pocket')).toHaveLength(2)
+    expect(buildGarment3D(with_('trousers', { weltPockets: true }), m, body).cloth.filter((c) => c.name === 'Welt')).toHaveLength(2)
+    const lined = buildGarment3D(with_('dress', { lining: true }), m, body)
+    expect(lined.inside).toEqual(expect.arrayContaining(['Skirt front lining', 'Bodice back lining']))
+    // A collar on a stand still shows one collar; the placket is inside the cuff.
+    const shirt = buildGarment3D(with_('shirt', { collarStand: true, placket: true }), m, body)
+    expect(shirt.cloth.filter((c) => c.name === 'Collar')).toHaveLength(1)
+    expect(shirt.inside).toContain('Sleeve placket')
+  })
+
   it('a sleeveless top gets armholes; a top with sleeves does not', () => {
     expect(buildGarment3D(draft('tank'), m, body).cut.armhole).not.toBeNull()
     expect(buildGarment3D(draft('tee'), m, body).cut.armhole).toBeNull()

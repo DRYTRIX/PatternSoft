@@ -21,10 +21,31 @@ import { splitSegment } from '../facingDarts'
 import { dartInwardSide } from '../darts'
 import { dartWedge } from '../pieceRendering'
 import { generateInSeamPocketBag, generatePatchPocket } from '../generators/pocket'
-import { generateBeltLoops, generateFlyShield, generateKangarooPocket } from '../generators/details'
+import {
+  generateBeltLoops,
+  generateCollarStand,
+  generateFlyShield,
+  generateKangarooPocket,
+  generateShirtCollar,
+  generateSleevePlacket,
+  generateWelt,
+  generateWeltPocketBag,
+} from '../generators/details'
+import { clonePieceWithNewIds } from '../pieceClone'
 import { t as tr } from '../../i18n'
 
-export type ExtraId = 'pockets' | 'zip' | 'fly' | 'beltLoops' | 'chestPocket' | 'kangaroo'
+export type ExtraId =
+  | 'pockets'
+  | 'zip'
+  | 'fly'
+  | 'beltLoops'
+  | 'chestPocket'
+  | 'kangaroo'
+  | 'collarStand'
+  | 'placket'
+  | 'lining'
+  | 'weltPockets'
+  | 'patchPockets'
 
 export interface ExtraOption {
   id: ExtraId
@@ -45,32 +66,71 @@ const POCKETS = (on: boolean): ExtraOption => ({
   adds: 'Pocket bag ×4',
 })
 const ZIP = (where: string): ExtraOption => ({ id: 'zip', label: tr('Invisible zip'), hint: tr('In the centre back seam{0}; the zip stop is notched.', where), defaultOn: true })
+const LINING: ExtraOption = {
+  id: 'lining',
+  label: tr('Lining'),
+  hint: tr('The body pieces again in lining fabric, 2.5 cm shorter, with a narrow hem.'),
+  defaultOn: false,
+  adds: 'Lining',
+}
+const PATCH_POCKETS: ExtraOption = {
+  id: 'patchPockets',
+  label: tr('Patch pockets'),
+  hint: tr('Two pockets sewn onto the front, their place marked.'),
+  defaultOn: false,
+  adds: 'Patch pocket ×2',
+}
+const WELT_POCKETS: ExtraOption = {
+  id: 'weltPockets',
+  label: tr('Welt back pockets'),
+  hint: tr('A welt pocket on each back, its opening marked, with the welt and the pocket bag.'),
+  defaultOn: false,
+  adds: 'Welt ×2',
+}
 
 /** The details each garment offers, by block id. */
 export const GARMENT_EXTRAS: Record<string, ExtraOption[]> = {
-  'skirt-straight': [ZIP(', 20 cm'), POCKETS(false)],
-  'skirt-aline': [ZIP(', 20 cm'), POCKETS(false)],
+  'skirt-straight': [ZIP(', 20 cm'), POCKETS(false), PATCH_POCKETS, LINING],
+  'skirt-aline': [ZIP(', 20 cm'), POCKETS(false), PATCH_POCKETS, LINING],
+  'skirt-gored': [LINING],
   'skirt-gathered': [ZIP(', 20 cm'), POCKETS(true)],
   'skirt-circle': [ZIP(', 20 cm'), POCKETS(false)],
   'skirt-circle-full': [ZIP(', 20 cm')],
-  'skirt-elastic': [POCKETS(true)],
+  'skirt-elastic': [POCKETS(true), PATCH_POCKETS],
   top: [ZIP('')],
   'top-sleeve': [ZIP('')],
   bodice: [ZIP('')],
   'bodice-sleeve': [ZIP('')],
-  dress: [ZIP(', 55 cm from the neckline'), POCKETS(false)],
+  dress: [ZIP(', 55 cm from the neckline'), POCKETS(false), LINING],
   'dress-gathered': [ZIP(', 55 cm from the neckline'), POCKETS(true)],
   'dress-swing': [ZIP(', 55 cm from the neckline'), POCKETS(true)],
-  'dress-shift': [ZIP(', 55 cm from the neckline'), POCKETS(false)],
+  'dress-shift': [ZIP(', 55 cm from the neckline'), POCKETS(false), LINING],
   'dress-tee': [POCKETS(false)],
   trousers: [
     { id: 'fly', label: tr('Fly-front zip'), hint: tr('A fly extension on both fronts, the topstitching line, and a fly shield.'), defaultOn: true, adds: 'Fly shield' },
     POCKETS(true),
     { id: 'beltLoops', label: tr('Belt loops'), hint: tr('One strip, cut into 5 loops.'), defaultOn: true, adds: 'Belt loops' },
+    WELT_POCKETS,
   ],
   'trousers-pull-on': [POCKETS(true)],
-  shorts: [POCKETS(true)],
-  shirt: [{ id: 'chestPocket', label: tr('Chest pocket'), hint: tr('A patch pocket on the left front, its place marked.'), defaultOn: true, adds: 'Chest pocket' }],
+  shorts: [POCKETS(true), WELT_POCKETS],
+  shirt: [
+    { id: 'chestPocket', label: tr('Chest pocket'), hint: tr('A patch pocket on the left front, its place marked.'), defaultOn: true, adds: 'Chest pocket' },
+    {
+      id: 'collarStand',
+      label: tr('Collar with a stand'),
+      hint: tr('A two-piece shirt collar: a stand that buttons at the front, and the collar sewn into it.'),
+      defaultOn: false,
+      adds: 'Collar stand',
+    },
+    {
+      id: 'placket',
+      label: tr('Sleeve plackets'),
+      hint: tr('The slit at the back of each sleeve, bound with a placket strip.'),
+      defaultOn: false,
+      adds: 'Sleeve placket ×2',
+    },
+  ],
   hoodie: [{ id: 'kangaroo', label: tr('Kangaroo pocket'), hint: tr('Across the front above the hem band, its place marked.'), defaultOn: true, adds: 'Kangaroo pocket' }],
   sweatshirt: [{ id: 'kangaroo', label: tr('Kangaroo pocket'), hint: tr('Across the front above the hem band, its place marked.'), defaultOn: false, adds: 'Kangaroo pocket' }],
 }
@@ -322,6 +382,147 @@ function applyKangaroo(pieces: PatternPiece[]): { pieces: PatternPiece[]; added:
   return { pieces: out, added: [pocket] }
 }
 
+// ── Shirt collar with a stand ─────────────────────────────────────────────
+
+/** The one-piece collar becomes a stand and a collar sewn into it. */
+function applyCollarStand(pieces: PatternPiece[]): { pieces: PatternPiece[]; added: PatternPiece[] } {
+  const idx = pieces.findIndex((p) => p.name === 'Collar')
+  const back = pieces.find((p) => /back/i.test(p.name) && p.points.some((_, i) => edgeOf(p, i) === 'Neckline'))
+  if (idx < 0 || !back) return { pieces, added: [] }
+  const neckline = segmentLength(pieces[idx].points, 0)
+  const backNeck = segmentLength(back.points, back.points.findIndex((_, i) => edgeOf(back, i) === 'Neckline'))
+  const stand = generateCollarStand({ necklineMm: neckline, backNeckMm: backNeck, heightMm: 32, extensionMm: 15, seamMm: 10 })
+  const collar = generateShirtCollar({ neckEdgeMm: neckline - 10, backNeckMm: backNeck, depthMm: 45, pointMm: 70, seamMm: 10 })
+  const b = boundsOf(pieces[idx])
+  const cb = boundsOf(collar)
+  const out = [...pieces]
+  // The collar takes the old one's place; the stand joins the added row.
+  out[idx] = translatePiece(collar, b.minX - cb.minX, b.minY - cb.minY)
+  return { pieces: out, added: [stand] }
+}
+
+// ── Sleeve plackets ────────────────────────────────────────────────────────
+
+const SLIT = 80
+
+function applyPlacket(pieces: PatternPiece[]): { pieces: PatternPiece[]; added: PatternPiece[] } {
+  const idx = pieces.findIndex((p) => p.points.some((_, i) => edgeOf(p, i) === 'Sleeve cap'))
+  if (idx < 0) return { pieces, added: [] }
+  const p = pieces[idx]
+  const hem = p.points.findIndex((_, i) => edgeOf(p, i) === 'Cuff seam' || edgeOf(p, i) === 'Hem')
+  if (hem < 0) return { pieces, added: [] }
+  // The hem runs front to back: the slit is a quarter of the way in from the back.
+  const at = pointAlong(p, hem, segmentLength(p.points, hem) * 0.75)
+  const out = [...pieces]
+  out[idx] = addAnnotations(addInternal(p, [at, { x: at.x, y: at.y - SLIT }]), [label(at.x + 4, at.y - SLIT - 4, 'Slit')])
+  return { pieces: out, added: [generateSleevePlacket({ slitMm: SLIT, finishedWidthMm: 10 })] }
+}
+
+// ── Lining ─────────────────────────────────────────────────────────────────
+
+const LINING_SHORTER = 25
+
+/**
+ * The body pieces again, in lining: the same outline less 2.5 cm at the hem, a narrow hem, and
+ * no seam pairs of their own. Made from the plain pieces, before any other detail is added.
+ */
+function liningFor(plain: PatternPiece[], zip: boolean): PatternPiece[] {
+  return plain
+    .filter((p) => p.closed && p.points.some((_, i) => edgeOf(p, i) === 'Side seam' || edgeOf(p, i) === 'Gore seam') && !/waistband|pocket|facing|tie/i.test(p.name))
+    .map((p0) => {
+      const p = clonePieceWithNewIds(p0, { name: `${p0.name} lining` })
+      const n = segCount(p)
+      const onHem = (i: number) => edgeOf(p, i) === 'Hem' || edgeOf(p, (i - 1 + n) % n) === 'Hem'
+      const up = (q: XY) => ({ x: q.x, y: q.y - LINING_SHORTER })
+      const points = p.points.map((q, i) => (onHem(i) ? { ...q, ...up(q), ...(q.curve ? { curve: { in: up(q.curve.in), out: up(q.curve.out) } } : {}) } : q))
+      const perSegment = { ...(p.seamAllowance?.perSegment ?? {}) }
+      points.forEach((_, i) => {
+        if (edgeOf(p, i) === 'Hem') perSegment[i] = 15
+      })
+      const hemIds = new Set(points.filter((_, i) => onHem(i)).map((q) => q.id))
+      return addAnnotations(
+        {
+          ...p,
+          points,
+          seamAllowance: p.seamAllowance ? { ...p.seamAllowance, perSegment } : p.seamAllowance,
+          // Labels and lines of the outer fabric (fold lines, placement) stay on the outer piece.
+          pieceAnnotations: (p.pieceAnnotations ?? []).filter((a) => /fold|^CF|^CB/i.test(a.text)),
+          notches: p.notches.filter((nt) => !hemIds.has(nt.pointId)),
+          group: 'Lining',
+        },
+        [label(boundsOf(p).minX + 20, (boundsOf(p).minY + boundsOf(p).maxY) / 2, zip ? 'Lining · 2.5 cm shorter · leave open above the zip stop' : 'Lining · 2.5 cm shorter')],
+      )
+    })
+}
+
+// ── Pockets: patch pockets on the front, welt pockets on the back ───────────
+
+const PATCH_W = 150
+const PATCH_D = 170
+
+function applyPatchPockets(pieces: PatternPiece[]): { pieces: PatternPiece[]; added: PatternPiece[] } {
+  const idx = pieces.findIndex((p) => /front/i.test(p.name) && p.points.some((_, i) => edgeOf(p, i) === 'Side seam'))
+  if (idx < 0) return { pieces, added: [] }
+  const p = pieces[idx]
+  const b = boundsOf(p)
+  const side = pocketSide(p)
+  if (!side) return { pieces, added: [] }
+  // Centred between the centre front and the side seam, 9 cm below the waist.
+  const top = b.minY + 90
+  const cx = (side.centreX + side.x) / 2
+  const xs = [cx - PATCH_W / 2, cx + PATCH_W / 2]
+  const rect = [
+    { x: xs[0], y: top },
+    { x: xs[1], y: top },
+    { x: xs[1], y: top + PATCH_D },
+    { x: xs[0], y: top + PATCH_D },
+    { x: xs[0], y: top },
+  ]
+  const out = [...pieces]
+  out[idx] = addAnnotations(addInternal(p, rect), [label(xs[0], top - 4, 'Patch pocket')])
+  const pocket = generatePatchPocket({ widthMm: PATCH_W, depthMm: PATCH_D, cornerMm: 25, hemMm: 30, seamAllowanceMm: 10, name: 'Patch pocket' })
+  return { pieces: out, added: [{ ...pocket, cutCount: 2 }] }
+}
+
+/** The piece's centre line and its side seam, at the level of the hips. */
+function pocketSide(p: PatternPiece): { centreX: number; x: number } | null {
+  const b = boundsOf(p)
+  const sideSeg = p.points.findIndex((_, i) => edgeOf(p, i) === 'Side seam')
+  if (sideSeg < 0) return null
+  const sideX = pointAlong(p, sideSeg, 120).x
+  const centreX = Math.abs(sideX - b.minX) > Math.abs(sideX - b.maxX) ? b.minX : b.maxX
+  return { centreX, x: sideX }
+}
+
+const WELT_OPENING = 130
+
+function applyWeltPockets(pieces: PatternPiece[]): { pieces: PatternPiece[]; added: PatternPiece[] } {
+  const idx = pieces.findIndex((p) => /back/i.test(p.name) && p.points.some((_, i) => edgeOf(p, i) === 'Crotch seam'))
+  if (idx < 0) return { pieces, added: [] }
+  const p = pieces[idx]
+  const side = pocketSide(p)
+  if (!side) return { pieces, added: [] }
+  const waist = p.points.findIndex((_, i) => edgeOf(p, i) === 'Waist')
+  // 7 cm below the waist, the middle of the opening halfway across.
+  const mid = waist >= 0 ? pointAlong(p, waist, segmentLength(p.points, waist) / 2) : { x: (side.centreX + side.x) / 2, y: boundsOf(p).minY }
+  const y = mid.y + 70
+  const x0 = mid.x - WELT_OPENING / 2
+  const x1 = mid.x + WELT_OPENING / 2
+  const box = [
+    { x: x0, y },
+    { x: x1, y },
+    { x: x1, y: y + 12 },
+    { x: x0, y: y + 12 },
+    { x: x0, y },
+  ]
+  const out = [...pieces]
+  out[idx] = addAnnotations(addInternal(p, box), [label(x0, y - 4, 'Welt pocket opening')])
+  return {
+    pieces: out,
+    added: [generateWelt({ openingMm: WELT_OPENING, finishedWidthMm: 12, seamMm: 10 }), generateWeltPocketBag({ openingMm: WELT_OPENING, depthMm: 150, seamMm: 10 })],
+  }
+}
+
 /** The garment with its chosen details. Added pieces go in a row under the others. */
 export function applyExtras(blockId: string, pieces: PatternPiece[], _m: BodyMeasurements, choice: ExtrasChoice | undefined): PatternPiece[] {
   const on = resolvedExtras(blockId, choice)
@@ -338,6 +539,12 @@ export function applyExtras(blockId: string, pieces: PatternPiece[], _m: BodyMea
   if (on.has('chestPocket')) take(applyChestPocket(out))
   if (on.has('kangaroo')) take(applyKangaroo(out))
   if (on.has('beltLoops')) added.push(generateBeltLoops({ loops: 5, loopLengthMm: 90, finishedWidthMm: 10 }))
+  if (on.has('collarStand')) take(applyCollarStand(out))
+  if (on.has('placket')) take(applyPlacket(out))
+  if (on.has('patchPockets')) take(applyPatchPockets(out))
+  if (on.has('weltPockets')) take(applyWeltPockets(out))
+  // The lining copies the plain garment (without the details just added).
+  if (on.has('lining')) added.push(...liningFor(pieces, on.has('zip')))
   if (!added.length) return out
   // A new row under the garment.
   const bottom = Math.max(...out.map((p) => boundsOf(p).maxY))

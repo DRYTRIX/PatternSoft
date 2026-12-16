@@ -172,7 +172,7 @@ export function garmentsForBlock(blockId: string): UsageValue<'garments'>[] {
   if (blockId.startsWith('skirt')) return ['skirt']
   // Tops count as bodices (the census has no separate "top"), with a sleeve when they have one.
   if (['bodice', 'top', 'tank', 'kimono-top'].includes(blockId)) return ['bodice']
-  if (['bodice-sleeve', 'top-sleeve', 'tee', 'tee-long', 'shirt', 'sweatshirt', 'hoodie'].includes(blockId)) return ['bodice', 'sleeve']
+  if (['bodice-sleeve', 'top-sleeve', 'tee', 'tee-long', 'shirt', 'sweatshirt', 'hoodie', 'raglan-tee', 'raglan-sweatshirt'].includes(blockId)) return ['bodice', 'sleeve']
   if (blockId === 'dress-shift') return ['dress']
   if (blockId.startsWith('dress')) return ['dress', 'sleeve']
   // Trousers have no census value yet (adding one needs the census schema to know it).

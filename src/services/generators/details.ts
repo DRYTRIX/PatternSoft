@@ -248,3 +248,137 @@ export function generateHood(o: { halfNecklineMm: number; heightMm: number; dept
   })
 }
 
+
+/**
+ * Shirt collar stand: the band that stands up round the neck, under the collar. Its lower edge
+ * is sewn to the neckline and curves up toward the front so it hugs the neck; it runs on past
+ * the centre front by the button extension, where a button and buttonhole close it. Drawn whole
+ * (centre back in the middle); cut 2, one interfaced.
+ */
+export function generateCollarStand(o: { necklineMm: number; backNeckMm: number; heightMm: number; extensionMm: number; seamMm: number }): PatternPiece {
+  const L = Math.max(150, o.necklineMm / 2)
+  const H = Math.max(20, o.heightMm)
+  const ext = Math.max(8, o.extensionMm)
+  const rise = Math.min(18, H * 0.5)
+  const end = L + ext
+  const tip = L + ext * 0.35
+  // Clockwise: the top (collar seam) left to right, down the front end, the neck edge back.
+  const pts: DraftPoint[] = [
+    { x: -tip, y: -rise * 0.6, in: { x: -end, y: -rise * 0.6 + 4 }, out: { x: -tip + L * 0.4, y: -rise * 0.1 } },
+    { x: 0, y: 0, in: { x: -L * 0.45, y: 0 }, out: { x: L * 0.45, y: 0 } },
+    { x: tip, y: -rise * 0.6, in: { x: tip - L * 0.4, y: -rise * 0.1 }, out: { x: end, y: -rise * 0.6 + 4 } },
+    { x: end, y: H - rise, in: { x: end + 2, y: H - rise - H * 0.55 }, out: { x: end - L * 0.45, y: H - rise * 0.15 } },
+    { x: 0, y: H, in: { x: L * 0.45, y: H }, out: { x: -L * 0.45, y: H } },
+    { x: -end, y: H - rise, in: { x: -end + L * 0.45, y: H - rise * 0.15 }, out: { x: -end - 2, y: H - rise - H * 0.55 } },
+  ]
+  const points = toPathPoints(pts)
+  // Notches on the neck edge: centre back, shoulders, centre front.
+  const front = L - o.backNeckMm
+  const piece = buildPiece({
+    name: 'Collar stand',
+    points,
+    seamMm: Math.min(o.seamMm, 10),
+    edgeNames: ['Collar seam', 'Collar seam', 'Stand end', 'Neckline seam', 'Neckline seam', 'Stand end'],
+    grain: { from: { x: -L * 0.3, y: H * 0.45 }, to: { x: L * 0.3, y: H * 0.45 } },
+    notches: [notchAt(points, 4, 0), notchAt(points, 4, o.backNeckMm), notchAt(points, 4, L), notchAt(points, 3, ext), notchAt(points, 3, ext + front)],
+    annotations: [label(-L * 0.35, H * 0.55, 'Collar stand: notches at CB, shoulders and CF'), label(L + 2, H * 0.3, 'Buttonhole'), label(-end + 2, H * 0.3, 'Button')],
+    internal: [[{ x: tip - 6, y: H * 0.4 - 6 }, { x: tip - 6, y: H * 0.4 + 6 }]],
+    cutCount: 2,
+  })
+  return { ...piece, interfacingCount: 1 }
+}
+
+/**
+ * Shirt collar (the fall), sewn into the top of the stand: its neck edge is as long as the
+ * stand's top edge between the centre front notches; pointed ends. Drawn whole; cut 2, one
+ * interfaced.
+ */
+export function generateShirtCollar(o: { neckEdgeMm: number; backNeckMm: number; depthMm: number; pointMm: number; seamMm: number }): PatternPiece {
+  const L = Math.max(140, o.neckEdgeMm / 2)
+  const D = Math.max(30, o.depthMm)
+  const P = Math.max(D, o.pointMm)
+  const spring = 8
+  // Clockwise: the outer edge left to right, down the front point, the neck edge back.
+  const pts: DraftPoint[] = [
+    { x: -L - 22, y: D - spring - P },
+    { x: 0, y: 0, in: { x: -L * 0.5, y: -2 }, out: { x: L * 0.5, y: -2 } },
+    { x: L + 22, y: D - spring - P },
+    { x: L, y: D - spring, out: { x: L * 0.55, y: D } },
+    { x: 0, y: D, in: { x: L * 0.45, y: D }, out: { x: -L * 0.45, y: D } },
+    { x: -L, y: D - spring, in: { x: -L * 0.55, y: D } },
+  ]
+  const points = toPathPoints(pts)
+  const piece = buildPiece({
+    name: 'Collar',
+    points,
+    seamMm: Math.min(o.seamMm, 10),
+    edgeNames: ['Outer edge', 'Outer edge', 'Collar point', 'Stand seam', 'Stand seam', 'Collar point'],
+    grain: { from: { x: -L * 0.3, y: D * 0.5 }, to: { x: L * 0.3, y: D * 0.5 } },
+    notches: [notchAt(points, 4, 0), notchAt(points, 4, o.backNeckMm), notchAt(points, 3, L - o.backNeckMm)],
+    annotations: [label(-L * 0.4, D * 0.6, 'Collar: sew into the top of the stand')],
+    cutCount: 2,
+  })
+  return { ...piece, interfacingCount: 1 }
+}
+
+/**
+ * Continuous placket for a sleeve slit: one strip bound round both sides of the slit, folded to
+ * the inside at the back. No allowance: cut as drawn.
+ */
+export function generateSleevePlacket(o: { slitMm: number; finishedWidthMm: number }): PatternPiece {
+  const L = Math.max(60, o.slitMm) * 2 + 10
+  const W = Math.max(8, o.finishedWidthMm) * 2 + 20
+  const points = toPathPoints([
+    { x: 0, y: 0 },
+    { x: L, y: 0 },
+    { x: L, y: W },
+    { x: 0, y: W },
+  ])
+  return buildPiece({
+    name: 'Sleeve placket',
+    points,
+    seamMm: 0,
+    edgeNames: ['Sewn edge', 'End', 'Folded edge', 'End'],
+    grain: { from: { x: L * 0.3, y: W / 2 }, to: { x: L * 0.7, y: W / 2 } },
+    notches: [notchAt(points, 0, L / 2)],
+    internal: [[{ x: 0, y: W / 2 }, { x: L, y: W / 2 }]],
+    annotations: [label(4, W + 5, 'No allowance. Sew to the slit (notch at its top), fold over, stitch')],
+    cutCount: 2,
+  })
+}
+
+/** The welt of a welt pocket: a strip folded in half lengthwise that fills the pocket opening. */
+export function generateWelt(o: { openingMm: number; finishedWidthMm: number; seamMm: number }): PatternPiece {
+  return foldedBand({
+    name: 'Welt',
+    lengthMm: o.openingMm + 2 * Math.min(o.seamMm, 10) + 10,
+    widthMm: o.finishedWidthMm * 2 + 2 * Math.min(o.seamMm, 10),
+    seamMm: 0,
+    cutCount: 2,
+    interfacing: 2,
+    edgeNames: ['Fold edge', 'Welt end', 'Sewn edge', 'Welt end'],
+    notes: ['Allowance included'],
+  })
+}
+
+/** A welt pocket's bag: one piece folded at the bottom, sewn up both sides. */
+export function generateWeltPocketBag(o: { openingMm: number; depthMm: number; seamMm: number }): PatternPiece {
+  const W = o.openingMm + 50
+  const H = Math.max(120, o.depthMm) * 2
+  const points = toPathPoints([
+    { x: 0, y: 0 },
+    { x: W, y: 0 },
+    { x: W, y: H },
+    { x: 0, y: H },
+  ])
+  return buildPiece({
+    name: 'Welt pocket bag',
+    points,
+    seamMm: Math.min(o.seamMm, 10),
+    edgeNames: ['Top edge', 'Side edge', 'Top edge', 'Side edge'],
+    grain: { from: { x: W / 2, y: H * 0.2 }, to: { x: W / 2, y: H * 0.8 } },
+    internal: [[{ x: 0, y: H / 2 }, { x: W, y: H / 2 }]],
+    annotations: [label(6, H / 2 - 3, 'Fold'), label(6, 12, 'Top edges to the welt and the facing')],
+    cutCount: 2,
+  })
+}
