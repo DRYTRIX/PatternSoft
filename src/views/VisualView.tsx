@@ -36,7 +36,6 @@ import {
   scaleEdgeFromStart,
   getEffectiveSeamAllowance,
   mirrorPiece,
-  rotateDart,
   pieceHitTest,
 } from '../services/visualEngine'
 import { applySnap } from '../services/snapEngine'
@@ -87,10 +86,12 @@ import { ChangeMeasurementsDialog } from '../components/ChangeMeasurementsDialog
 import { FacingDialog } from '../components/FacingDialog'
 import { OpeningDialog } from '../components/OpeningDialog'
 import { openingSegment } from '../services/opening'
+import { closestT } from '../services/facingDarts'
+import { dartInwardSide, transferDart } from '../services/darts'
 import { AddPieceDialog } from '../components/AddPieceDialog'
 import { gradeBandToEdge } from '../services/patternEdges'
 import { gradeFacing } from '../services/facing'
-import { canDraftMoreSizes } from '../services/blocks'
+import { canDraftMoreSizes, DEFAULT_BODY_MEASUREMENTS, type BodyMeasurements } from '../services/blocks'
 import { translatePiece } from '../services/blocks/draftKit'
 import { useInspectorSlots } from '../context/InspectorSlotsContext'
 import { migrateProjectPieces } from '../services/parametricMigration'
@@ -941,14 +942,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [stretchFactor, setStretchFactor] = useState<string>('0.95')
   const [selectedNotchId, setSelectedNotchId] = useState<string | null>(null)
   const [selectedDartId, setSelectedDartId] = useState<string | null>(null)
-  // "Rotate dart" capture: null = inactive; 'pivot' = waiting for the pivot-point click;
-  // 'target' = pivot chosen (in dartRotatePivotId), waiting for the target-point click.
-  const [dartRotateStep, setDartRotateStep] = useState<
-    'pivot' | 'target' | null
-  >(null)
-  const [dartRotatePivotId, setDartRotatePivotId] = useState<string | null>(
-    null
-  )
+  // "Move dart": the dart waiting for a click on the outline where it should go.
+  const [dartMoveId, setDartMoveId] = useState<string | null>(null)
   const [grainlineDraft, setGrainlineDraft] = useState<NonNullable<
     PatternPiece['grainLine']
   > | null>(null)
@@ -1182,8 +1177,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         setCompassState(null)
         setSelectedDartId(null)
         setSelectedSegmentIndices([])
-        setDartRotateStep(null)
-        setDartRotatePivotId(null)
+        setDartMoveId(null)
         // Esc also puts the tool down, back to Select.
         setActiveTool('select')
       }
@@ -1486,6 +1480,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           : [],
       selectedSegmentIndex: selectedSegment?.index ?? null,
       selectedNotchIds: selectedNotchId ? [selectedNotchId] : [],
+      selectedDartIds: selectedDartId ? [selectedDartId] : [],
       selectedGrainlinePieceId:
         piece?.grainLine && selectedSegment === null && !selectedPointId
           ? piece.id
@@ -1498,11 +1493,13 @@ export function VisualView({ openedPattern }: VisualViewProps) {
         selectedPointIds: [],
         selectedSegmentIndex: null,
         selectedNotchIds: [],
+        selectedDartIds: [],
         selectedGrainlinePieceId: null,
         selectedInternalPathId: null,
       })
   }, [
     piece,
+    selectedDartId,
     selectedPointId,
     selectedPointIds,
     selectedSegment,
@@ -1933,24 +1930,30 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const handleSvgPointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
       const { x, y } = eventToPatternCoords(e)
-      if (dartRotateStep && selectedDartId) {
-        const hitPt = gradedPiece.points.find(
-          (pt) => Math.hypot(pt.x - x, pt.y - y) <= HANDLE_R * 2 * uppRef.current
-        )
-        if (!hitPt) return
-        if (dartRotateStep === 'pivot') {
-          setDartRotatePivotId(hitPt.id)
-          setDartRotateStep('target')
-          setMessage('Rotate dart: click a target point on the boundary.', 3000)
-        } else if (dartRotatePivotId) {
-          pushSnapshot(pieces, grading)
-          setPiece((p) =>
-            rotateDart(p, selectedDartId, dartRotatePivotId, hitPt.id)
-          )
-          setDartRotateStep(null)
-          setDartRotatePivotId(null)
-          setMessage('Dart rotated.', 1400)
+      if (dartMoveId) {
+        // Nearest point of the active piece's outline to the click.
+        const tol = HANDLE_R * 3 * uppRef.current
+        const nSeg = piece.closed ? piece.points.length : piece.points.length - 1
+        let best: { i: number; t: number; dist: number } | null = null
+        for (let k = 0; k < nSeg; k++) {
+          const c = closestT(piece, k, { x, y })
+          if (!best || c.dist < best.dist) best = { i: k, t: c.t, dist: c.dist }
         }
+        if (!best || best.dist > tol) {
+          setDartMoveId(null)
+          setMessage('Move dart cancelled.', 1500)
+          return
+        }
+        const moved = transferDart(piece, dartMoveId, best.i, best.t)
+        if (!moved) {
+          setMessage('Pick another edge: the dart can’t move onto its own edge (change its position instead).', 3500)
+          return
+        }
+        pushSnapshot(pieces, grading)
+        setPiece(moved)
+        setSelectedDartId(dartMoveId)
+        setDartMoveId(null)
+        setMessage('Dart moved: the same shaping, taken out in the new place.', 2500)
         return
       }
       // Clicking another piece makes it the active one (the click is used for that). Tools that
@@ -2819,13 +2822,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           const segCount2 = piece.closed ? n2 : n2 - 1
           if (seg.index >= 0 && seg.index < segCount2) {
             const a0 = pts2[seg.index]
-            const b0 = pts2[(seg.index + 1) % n2]
-            const a: XY = { x: a0.x, y: a0.y }
-            const b: XY = { x: b0.x, y: b0.y }
-            const v: XY = { x: b.x - a.x, y: b.y - a.y }
-            const rel: XY = { x: x - a.x, y: y - a.y }
-            const cross = v.x * rel.y - v.y * rel.x
-            const side: 'left' | 'right' = cross >= 0 ? 'left' : 'right'
+            // Into the piece, whichever side of the edge was clicked.
+            const side = dartInwardSide(piece, seg.index, seg.t)
             const u = settings.units
             const toMm = (raw: string) => {
               const mm = parseLengthToMm(raw, u)
@@ -2887,7 +2885,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       setSelectedNotchId(null)
       setMarquee(null)
     },
-    [dartRotateStep, selectedDartId, activeTool, gradedPiece, isEditingBase, piece.points, piece.closed, piece.grainLineLocked, selectedSegment, selectedPointId, dartRotatePivotId, setMessage, pushSnapshot, pieces, grading, setPiece, gradedPieces, activePieceIndex, isPieceVisible, measureChainMode, snapToGrid, measureLine, snapRadiusMm, measureChainIds, settings.units, snapGrid, pushSnapshotInternal, layers, annotations, seams, setAnnotations, setActiveTool, constrainedRefPoint, compassState, selectionFilter.notches, selectionFilter.vertices, selectionFilter.segments, selectedPointIds, setPointCurve, convertSegmentToCurve, addPoint]
+    [dartMoveId, piece, activeTool, gradedPiece, isEditingBase, selectedSegment, selectedPointId, setMessage, pushSnapshot, pieces, grading, setPiece, gradedPieces, activePieceIndex, isPieceVisible, measureChainMode, snapToGrid, measureLine, snapRadiusMm, measureChainIds, settings.units, snapGrid, pushSnapshotInternal, layers, annotations, seams, setAnnotations, setActiveTool, constrainedRefPoint, compassState, selectionFilter.notches, selectionFilter.vertices, selectionFilter.segments, selectedPointIds, setPointCurve, convertSegmentToCurve, addPoint]
   )
 
   const handleSvgPointerMove = useCallback(
@@ -3776,6 +3774,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     [pieces, setActivePieceIndex, setMessage]
   )
 
+  const startDartMove = useCallback(
+    (dartId: string) => {
+      setSelectedDartId(dartId)
+      setDartMoveId(dartId)
+      setMessage('Move dart: click the outline where the dart should go (Esc to cancel).', 5000)
+    },
+    [setMessage]
+  )
+
   const togglePieceVisible = useCallback((pieceId: string) => {
     setHiddenPieceIds((prev) => {
       const next = new Set(prev)
@@ -3803,6 +3810,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       updatePieces: updatePiecesAction,
       hiddenPieceIds,
       togglePieceVisible,
+      startDartMove,
     })
     return () => setActions(null)
   }, [
@@ -3823,6 +3831,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     updatePiecesAction,
     hiddenPieceIds,
     togglePieceVisible,
+    startDartMove,
   ])
 
   const rotateActivePiece = useCallback(
@@ -4735,19 +4744,11 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               disabled={!selectedDartId}
               onClick={() => {
                 if (!selectedDartId) return
-                setDartRotateStep('pivot')
-                setDartRotatePivotId(null)
-                setMessage(
-                  'Rotate dart: click a pivot point on the piece.',
-                  3000
-                )
+                setDartMoveId(selectedDartId)
+                setMessage('Move dart: click the outline where the dart should go.', 4000)
               }}
             >
-              {dartRotateStep
-                ? dartRotateStep === 'pivot'
-                  ? 'Click pivot point…'
-                  : 'Click target point…'
-                : 'Rotate dart…'}
+              {dartMoveId ? 'Click the outline…' : 'Move dart…'}
             </button>
             <button
               type="button"
@@ -4762,8 +4763,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                   darts: (p.darts ?? []).filter((d) => d.id !== selectedDartId),
                 }))
                 setSelectedDartId(null)
-                setDartRotateStep(null)
-                setDartRotatePivotId(null)
+                setDartMoveId(null)
                 setMessage('Dart removed.', 1200)
               }}
             >
@@ -5785,10 +5785,22 @@ export function VisualView({ openedPattern }: VisualViewProps) {
       }
 
   // Only rebuilt when the dialog opens or the pieces change, not on every render.
+  const open3d = () => {
+    if (!pieces.some((p) => isPieceVisible(p) && (p.points?.length ?? 0) >= 3)) {
+      setMessage('Nothing to preview in 3D yet — add at least 3 points to a piece.', 3000)
+      return
+    }
+    setPreview3dOpen(true)
+  }
+  // The size on screen, on a dress form made to that size's measurements.
+  const preview3dMeasurements = useMemo((): BodyMeasurements => {
+    const saved = grading.draftSource?.measurementsBySize?.[viewSize] ?? grading.draftSource?.measurementsBySize?.[grading.baseSize]
+    return saved ? { ...DEFAULT_BODY_MEASUREMENTS, ...(saved as Partial<BodyMeasurements>) } : DEFAULT_BODY_MEASUREMENTS
+  }, [grading, viewSize])
   const preview3dPieces = useMemo(
-    () => (preview3dOpen ? pieces.filter((p) => isPieceVisible(p)) : []),
+    () => (preview3dOpen ? gradedPieces.filter((p) => isPieceVisible(p)) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- visibility lives on the pieces/layers
-    [preview3dOpen, pieces, layers]
+    [preview3dOpen, gradedPieces, layers]
   )
 
   const onBackgroundFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -6119,6 +6131,9 @@ export function VisualView({ openedPattern }: VisualViewProps) {
               <span className="max-[1199px]:hidden">Check pattern</span>
               <span className="min-[1200px]:hidden">Check</span>
             </button>
+            <button type="button" className="toggle-chip" title="See the garment on a dress form, in 3D" onClick={open3d}>
+              3D view
+            </button>
             <details className="relative">
               <summary className="toggle-chip list-none" title="More actions">
                 More
@@ -6199,16 +6214,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                 <button
                   type="button"
                   className="menu-item"
-                  onClick={() => {
-                    const usable = pieces
-                      .filter((p) => isPieceVisible(p))
-                      .filter((p) => (p.points?.length ?? 0) >= 3)
-                    if (!usable.length) {
-                      setMessage('Nothing to preview in 3D yet.', 3000)
-                      return
-                    }
-                    setPreview3dOpen(true)
-                  }}
+                  onClick={open3d}
                   role="menuitem"
                 >
                   3D preview…
@@ -6461,20 +6467,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             <button
               type="button"
               className="btn-secondary px-4 py-2 text-small"
-              onClick={() => {
-                const usable = pieces
-                  .filter((p) => isPieceVisible(p))
-                  .filter((p) => (p.points?.length ?? 0) >= 3)
-                if (!usable.length) {
-                  setMessage(
-                    'Nothing to preview in 3D yet — add at least 3 points to a piece.',
-                    3000
-                  )
-                  return
-                }
-                setPreview3dOpen(true)
-              }}
-              title="3D preview (experimental)"
+              onClick={open3d}
+              title="See the garment on a dress form"
             >
               3D…
             </button>
@@ -7694,7 +7688,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             onClose={() => setPreview3dOpen(false)}
             title={openedPattern?.name ?? 'Pattern'}
             pieces={preview3dPieces}
-            seams={seams}
+            measurements={preview3dMeasurements}
+            sizeName={viewSize}
           />
         </Suspense>
       )}

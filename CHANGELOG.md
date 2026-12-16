@@ -6,6 +6,119 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-16
+
+### Added
+
+- **3D view on a dress form**: a new **3D view** button next to Check pattern shows the garment on
+  a dress form made to the size on screen. Skirts flare and fold by their real hem width, gathered
+  and elastic waists show fine gathers, wrap skirts count their overlap once, and circle skirts hang
+  in deep folds with the hands resting beside them. Trousers and leggings follow the seat, and a
+  front cut longer than the back no longer pulls the hem in. A dress's skirt hangs from the waist
+  seam at its own width. Set-in sleeves bend smoothly at the elbow, kimono sleeves grow out of the
+  shoulder, neckbands, collars and hoods follow the neckline round in one piece, and bands, cuffs,
+  pockets and buttons are shown too. You can turn it to the front, side or
+  back, look close up or at the whole figure, pick a fabric colour, hide the form, and export it
+  as OBJ. It replaces the experimental flat-piece preview.
+- **Darts that work like a pattern maker's**:
+  - Clicking a dart opens a **Dart** card where you set its width, length, position along the edge,
+    tilt, and which way it is pressed.
+  - The cutting line now gets the proper dart cap (the shape the allowance takes when the dart is
+    sewn and pressed), so the edge sews up straight.
+  - **Move dart…** pivots the dart to anywhere on the outline (the shoulder, the armhole, the
+    neckline…) with the same shaping, keeping the seams matched.
+- **Printing every size you need**:
+  - Pick several sizes in Print & export and they print nested on the same pages. Each size has its
+    own colour and line style, with a legend on every page and fabric amounts per size on the
+    cover.
+  - **How to tape the pages together**: a page map with trim edges, page order and join arrows, and
+    which pages each piece is on.
+  - **How to lay out the fabric**: the pieces laid on 112 and 150 cm fabric (45″ and 60″), with the fold and
+    the selvedges marked.
+- **Zips, pockets and other details on the garments**: drafting from measurements now has a
+  **Details** section, and the pieces come marked up for sewing:
+  - an invisible zip in the centre back, with a stop notch;
+  - a fly-front zip on trousers, with a fly shield;
+  - side-seam pockets with pocket bags;
+  - belt loops;
+  - a chest pocket on the shirt;
+  - a kangaroo pocket on the hoodie.
+- **Detail pieces in the picker**: cuffs, a button placket, a Peter Pan collar, a gusset, belt
+  loops, a kangaroo pocket and a hood. You make them to your own numbers, and the collar and hood
+  fit your neckline.
+
+- **Five more garments to draft from your measurements**, grouped in the garment list as Skirts,
+  Tops & bodices and Dresses:
+  - **Gathered skirt**: two rectangles gathered into a waistband (twice the waist, never less than
+    the hip plus room to walk), back zip.
+  - **Half-circle skirt**: quarter-circle front (on the fold) and back (centre back seam for the
+    zip), so it fits on 140–150 cm fabric; narrow hem allowance for the curved hem.
+  - **Shell top**: the bodice with more ease, no waist darts and the side seams carried below
+    the hip, keeping the bust dart; the back has a centre seam for a zip or buttons.
+  - **Top with sleeves**: the shell top with set-in sleeves drafted to fit its armhole.
+  - **Gathered dress**: the fitted bodice and sleeve over a gathered skirt.
+
+  Like the others, they grade to more sizes and follow "Measurements…".
+
+- **Thirteen more garments, 23 in all**, with **Trousers** as a new category:
+  - **Skirts**:
+    - **Full circle skirt**: cut in eight panels so it fits on 150 cm fabric.
+    - **Pull-on skirt**: elastic casing, no zip.
+    - **Six-gore skirt**: shaped by its seams, no darts.
+  - **Tops**:
+    - **T-shirt** and **Long-sleeve T-shirt**: knit, no darts, a rib neckband cut 85 % of the
+      neckline, and sleeve caps with no ease.
+    - **Tank top**.
+    - **Kimono top**: a boxy woven top with grown-on sleeves.
+  - **Dresses**:
+    - **Shift dress**.
+    - **T-shirt dress**.
+    - **Circle-skirt dress**: the skirt waist is cut to the bodice waist exactly.
+  - **Trousers**:
+    - **Trousers**: straight leg, darts, waistband and a side zip.
+    - **Pull-on trousers**.
+    - **Shorts**.
+
+    The back leg is tuned so its side seam and inside leg are exactly as long as the front's.
+- **Five more garments, 28 in all**:
+  - **Button-up shirt**: a button stand with buttonholes, a one-piece collar cut to the
+    neckline, and long sleeves with buttoned cuffs. Collar and cuffs are interfaced.
+  - **Sweatshirt**: roomy knit, with rib cuffs, a rib hem band and a neckband.
+  - **Hoodie**: the sweatshirt with a two-piece hood whose neck edge is exactly half the
+    neckline.
+  - **Leggings**: stretch knit with negative ease and an elastic waist.
+  - **Wrap skirt**: fronts that cross over, a back on the fold, a waistband and ties.
+- **Filter chips** above the garment list in "Draft from your measurements": All, Skirts, Tops,
+  Dresses, Trousers.
+- **Two new measurements for trousers**: body rise (waist to chair seat, sitting) and waist to
+  ankle. Saved profiles get standard values until you measure.
+- The home page features the A-line skirt, the T-shirt and the trousers. In the template picker,
+  the old fixed-size SVG templates for trousers, the shift dress and the quarter-circle skirt
+  give way to the drafted garments, and searching "dress" or "trousers" finds the whole category.
+
+### Fixed
+
+- **The window's close button works**: clicking it did nothing, because the app was not
+  allowed to close its own window. It now closes, or asks first if a pattern has unsaved changes
+  ([#7](https://github.com/DRYTRIX/PatternSoft/issues/7)).
+- **Linux AppImage opens with a blank window on newer systems** (Arch, CachyOS and others, with
+  `EGL_BAD_PARAMETER` in the terminal): the AppImage no longer bundles its own Wayland libraries
+  and uses the system's ([#6](https://github.com/DRYTRIX/PatternSoft/issues/6)).
+- "Draft from your measurements" opened from a home-page card now scrolls the garment list to
+  that garment.
+- "Opening…" could not find the centre back seam on a shell top's back: its centre line was
+  bent slightly at the neck.
+- Usage statistics: the new tops and dresses count as bodices, sleeves and dresses. Trousers are
+  not counted yet: the census has no value for them.
+- Template picker: when a search hid the selected item, the preview kept showing it. The first
+  item still shown is selected now.
+- Cutting layout: pieces that are not cut on the fold no longer touch the fold line. One touching
+  it would be cut joined to its mirror copy.
+- A short sleeve's cap could not be drafted to the armhole: the cap height was limited by the
+  sleeve length.
+- "Change measurements" read "The shorts is drafted again"; it now names the pattern ("The shorts
+  pattern is drafted again").
+
 ## [0.4.2] – 2026-12-12
 
 ### Added

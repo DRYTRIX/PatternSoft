@@ -170,9 +170,12 @@ export function buildCensusPayload(opts: {
 /** Which census garments a drafted block counts as. */
 export function garmentsForBlock(blockId: string): UsageValue<'garments'>[] {
   if (blockId.startsWith('skirt')) return ['skirt']
-  if (blockId === 'bodice') return ['bodice']
-  if (blockId === 'bodice-sleeve') return ['bodice', 'sleeve']
-  if (blockId === 'dress') return ['dress', 'sleeve']
+  // Tops count as bodices (the census has no separate "top"), with a sleeve when they have one.
+  if (['bodice', 'top', 'tank', 'kimono-top'].includes(blockId)) return ['bodice']
+  if (['bodice-sleeve', 'top-sleeve', 'tee', 'tee-long', 'shirt', 'sweatshirt', 'hoodie'].includes(blockId)) return ['bodice', 'sleeve']
+  if (blockId === 'dress-shift') return ['dress']
+  if (blockId.startsWith('dress')) return ['dress', 'sleeve']
+  // Trousers have no census value yet (adding one needs the census schema to know it).
   return []
 }
 

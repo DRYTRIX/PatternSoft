@@ -243,11 +243,13 @@ export function nestForCutting(
     colW = Math.max(colW, b0.maxX - fr.foldX)
     y += b0.maxY - b0.minY + gap
   }
-  if (!column.length) return nest(rest, opts.widthMm, 0, 0)
+  // Pieces that are not cut on the fold keep a gap from the left edge: on folded fabric that
+  // edge is the fold, and a piece touching it would be cut joined to its mirror copy there.
+  if (!column.length) return nest(rest, opts.widthMm - gap, gap, 0)
   if (!rest.length) return column
   const colH = y - gap
 
-  const below = nest(rest, opts.widthMm, 0, colH + gap)
+  const below = nest(rest, opts.widthMm - gap, gap, colH + gap)
   const besideW = opts.widthMm - colW - gap
   if (besideW >= 50) {
     const beside = nest(rest, besideW, colW + gap, 0)

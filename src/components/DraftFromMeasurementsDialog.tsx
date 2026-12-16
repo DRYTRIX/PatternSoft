@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DialogShell } from './DialogShell'
 import { PatternPreview } from './PatternPreview'
 import { CupNote } from './CupNote'
@@ -9,6 +9,7 @@ import { useStatusBarActions } from '../context/StatusBarContext'
 import type { PatternRecord } from '../services/repository'
 import {
   BLOCKS,
+  BLOCK_CATEGORIES,
   BODY_MEASUREMENT_INFO,
   DEFAULT_BODY_MEASUREMENTS,
   STANDARD_SIZES,
@@ -19,10 +20,13 @@ import {
   loadBodyProfiles,
   upsertBodyProfile,
   withMeasurement,
+  type BlockCategory,
   type BlockId,
   type BodyMeasurementKey,
   type BodyMeasurements,
   type BodyProfile,
+  type ExtraOption,
+  type ExtrasChoice,
 } from '../services/blocks'
 import { formatLengthForInput, parseLengthToMm } from '../utils/lengthInput'
 import { garmentsForBlock, markUsed } from '../services/census'
@@ -142,6 +146,22 @@ export function DraftFromMeasurementsDialog({
   const { setMessage } = useStatusBarActions()
 
   const [blockId, setBlockId] = useState<BlockId>(initialBlock ?? 'skirt-aline')
+  const [category, setCategory] = useState<BlockCategory | 'All'>('All')
+  const garmentListRef = useRef<HTMLDivElement>(null)
+  // Opened on a garment further down the list (from the home page): show all garments and
+  // bring it into view. Runs after the dialog has rendered its list.
+  useEffect(() => {
+    if (open) setCategory('All')
+  }, [open])
+  useEffect(() => {
+    if (!open) return
+    const id = requestAnimationFrame(() =>
+      garmentListRef.current
+        ?.querySelector('[aria-checked="true"]')
+        ?.scrollIntoView({ block: 'nearest' })
+    )
+    return () => cancelAnimationFrame(id)
+  }, [open, blockId])
   const [profiles, setProfiles] = useState<BodyProfile[]>(() =>
     loadBodyProfiles()
   )
@@ -156,6 +176,8 @@ export function DraftFromMeasurementsDialog({
       loadBodyProfiles()[0]?.measurements ?? { ...DEFAULT_BODY_MEASUREMENTS }
   )
   const [seamMm, setSeamMm] = useState<number>(DEFAULT_SEAM_MM[units])
+  /** Details switched away from the garment's default (pockets, zip…), by garment. */
+  const [extrasByBlock, setExtrasByBlock] = useState<Partial<Record<BlockId, ExtrasChoice>>>({})
   const [remember, setRemember] = useState(true)
   const [patternName, setPatternName] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
@@ -181,6 +203,8 @@ export function DraftFromMeasurementsDialog({
   }, [open, initialBlock, initialProfileId])
 
   const block = getBlock(blockId)
+  const extras = extrasByBlock[block.id]
+  const extraOn = (id: ExtraOption['id']) => extras?.[id] ?? block.extras.find((e) => e.id === id)?.defaultOn ?? false
   const warnings = useMemo(() => {
     const all = checkBodyMeasurements(m)
     const map: Partial<Record<BodyMeasurementKey, string>> = {}
@@ -190,11 +214,11 @@ export function DraftFromMeasurementsDialog({
 
   const pieces = useMemo(() => {
     try {
-      return block.draft(m, { seamMm, hemMm: Math.max(seamMm, 30) })
+      return block.draft(m, { seamMm, hemMm: Math.max(seamMm, 30), extras })
     } catch {
       return []
     }
-  }, [block, m, seamMm])
+  }, [block, m, seamMm, extras])
 
   const thumbs = useMemo(
     () =>
@@ -264,6 +288,7 @@ export function DraftFromMeasurementsDialog({
     const drafted = createDraftedPattern(block.id, sizeName, m, {
       seamMm,
       hemMm: Math.max(seamMm, 30),
+      ...(extras ? { extras } : {}),
     })
     const grading = drafted.grading
     const now = new Date().toISOString()
@@ -332,54 +357,96 @@ export function DraftFromMeasurementsDialog({
         >
           <span className="section-label">1 · Garment</span>
           <div
+            className="flex flex-wrap"
+            style={{ gap: 4 }}
+            role="group"
+            aria-label="Show garments"
+          >
+            {(['All', ...BLOCK_CATEGORIES] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="toggle-chip"
+                aria-pressed={category === c}
+                onClick={() => {
+                  setCategory(c)
+                  const first =
+                    c === 'All' ? null : BLOCKS.find((b) => b.category === c)
+                  if (first && getBlock(blockId).category !== c)
+                    setBlockId(first.id)
+                }}
+              >
+                {c === 'Tops & bodices' ? 'Tops' : c}
+              </button>
+            ))}
+          </div>
+          <div
+            ref={garmentListRef}
             className="flex flex-col overflow-auto min-h-0"
             style={{ gap: 'var(--space-2)' }}
             role="radiogroup"
             aria-label="Garment"
           >
-            {BLOCKS.map((b) => {
-              const active = b.id === blockId
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setBlockId(b.id)}
-                  className="flex items-center text-left focus-outline transition-colors"
+            {(category === 'All' ? BLOCK_CATEGORIES : [category]).flatMap(
+              (cat) => [
+                <span
+                  key={cat}
+                  className="text-xs font-medium"
                   style={{
-                    gap: 'var(--space-3)',
-                    padding: 'var(--space-2)',
-                    borderRadius: 'var(--input-radius)',
-                    border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
-                    background: active
-                      ? 'var(--color-accent-subtle)'
-                      : 'var(--color-panel)',
+                    color: 'var(--color-text-muted)',
+                    marginTop:
+                      cat === BLOCK_CATEGORIES[0] || category !== 'All'
+                        ? 0
+                        : 'var(--space-2)',
                   }}
                 >
-                  <PatternPreview
-                    pieces={thumbs[b.id]}
-                    detailed={false}
-                    style={{ width: 52, height: 44, flexShrink: 0 }}
-                    label={`${b.name} thumbnail`}
-                  />
-                  <span className="min-w-0">
-                    <span
-                      className="block text-small font-medium"
-                      style={{ color: 'var(--color-text)' }}
+                  {cat}
+                </span>,
+                ...BLOCKS.filter((b) => b.category === cat).map((b) => {
+                  const active = b.id === blockId
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setBlockId(b.id)}
+                      className="flex items-center text-left focus-outline transition-colors"
+                      style={{
+                        gap: 'var(--space-3)',
+                        padding: 'var(--space-2)',
+                        borderRadius: 'var(--input-radius)',
+                        border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border-subtle)'}`,
+                        background: active
+                          ? 'var(--color-accent-subtle)'
+                          : 'var(--color-panel)',
+                      }}
                     >
-                      {b.name}
-                    </span>
-                    <span
-                      className="block text-xs"
-                      style={{ color: 'var(--color-text-muted)' }}
-                    >
-                      {b.pieces.join(' · ')}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
+                      <PatternPreview
+                        pieces={thumbs[b.id]}
+                        detailed={false}
+                        style={{ width: 52, height: 44, flexShrink: 0 }}
+                        label={`${b.name} thumbnail`}
+                      />
+                      <span className="min-w-0">
+                        <span
+                          className="block text-small font-medium"
+                          style={{ color: 'var(--color-text)' }}
+                        >
+                          {b.name}
+                        </span>
+                        <span
+                          className="block text-xs"
+                          style={{ color: 'var(--color-text-muted)' }}
+                        >
+                          {b.pieces.join(' · ')}
+                        </span>
+                      </span>
+                    </button>
+                  )
+                }),
+              ]
+            )}
           </div>
         </div>
 
@@ -504,6 +571,29 @@ export function DraftFromMeasurementsDialog({
                 onCommit={(mm) => setSeamMm(Math.min(50, mm))}
               />
             </fieldset>
+            {block.extras.length > 0 && (
+              <fieldset className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
+                <legend className="text-xs font-medium" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
+                  Details
+                </legend>
+                {block.extras.map((e) => (
+                  <label key={e.id} className="flex items-start text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
+                    <input
+                      type="checkbox"
+                      className="checkbox-ds mt-0.5"
+                      checked={extraOn(e.id)}
+                      onChange={(ev) => setExtrasByBlock((prev) => ({ ...prev, [block.id]: { ...prev[block.id], [e.id]: ev.target.checked } }))}
+                    />
+                    <span>
+                      {e.label}
+                      <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                        {e.hint}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
           </div>
         </div>
 

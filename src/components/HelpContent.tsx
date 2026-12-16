@@ -62,7 +62,7 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
               <ol className="list-decimal list-inside space-y-1 mt-2">
                 <li><strong>Measure</strong> — take a few body measurements (the form shows how). Save them, so your next pattern is one click.</li>
                 <li><strong>Bust and high bust</strong> — measure both. Standard patterns are drafted for a B cup (bust about 5 cm / 2″ more than high bust). If the difference is bigger, bodices get a <strong>full bust adjustment</strong> automatically: the shoulders and back fit your frame, and only the front gets extra room and a deeper dart. Keep your people in <strong>Menu → Measurements</strong>.</li>
-                <li><strong>Draft</strong> — pick a garment (skirt, bodice, sleeve, dress) and PatternSoft drafts it to fit.</li>
+                <li><strong>Draft</strong> — pick one of 28 garments (skirts, tops, T-shirts, shirts and hoodies, dresses, trousers, shorts and leggings) and PatternSoft drafts it to fit. Trousers also need your body rise and waist-to-ankle length.</li>
                 <li><strong>Adjust</strong> — drag points and curves, change lengths, add darts and notches. The <strong>Piece</strong> panel on the right edits the selected piece.</li>
                 <li><strong>Print</strong> — <strong>Print &amp; export → Print at home</strong> tiles it onto Letter or A4 pages with a test square and page names to tape together.</li>
               </ol>
@@ -168,7 +168,8 @@ export function HelpContent({ onStartTutorial, initialTab }: { onStartTutorial?:
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>3D preview</h4>
-              <p>Use the <strong>3D…</strong> button in the toolbar to preview the active piece in 3D (experimental). The piece needs at least three points. Useful for visualizing how the pattern might look when sewn.</p>
+              <p><strong>3D view</strong> (next to Check pattern) shows the garment on a dress form made to the size you are looking at: drag to turn it, scroll to zoom, switch between Close-up and Whole figure, pick a fabric colour, or hide the form. The width of the pieces at each height decides how the garment hangs, so extra width falls in folds, and a gathered waist shows fine gathers. Collars, hoods, neckbands, cuffs, pockets and buttons are shown; facings, pocket bags and other pieces that sit inside are listed under Not shown. It recognises pieces by their edge names (Waist, Hem, Side seam, Armhole, Sleeve cap…), as drafted from measurements.</p>
+              <p className="mt-2">To move a dart, click it and use <strong>Move dart…</strong> in the Dart card, then click where it should go: the shaping stays the same. The Dart card also sets width, length, tilt and which way it is pressed.</p>
             </section>
             <section>
               <h4 className="text-small font-medium mb-2" style={{ color: 'var(--color-text)' }}>Plus-size grading</h4>
