@@ -28,5 +28,14 @@ export default defineConfig({
     target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
     minify: !process.env.TAURI_ENV_DEBUG ? 'esbuild' : false,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    rollupOptions: {
+      output: {
+        // React on its own: it never changes between our releases, and the app's own start-up
+        // code stays a smaller chunk.
+        manualChunks: { react: ['react', 'react-dom', 'react-dom/client', 'scheduler'] },
+      },
+    },
+    // three.js (the 3D view) is ~580 kB on its own; it only loads when the 3D view opens.
+    chunkSizeWarningLimit: 600,
   },
 })

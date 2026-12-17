@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAppLayout, isPatternEditorDocument } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
 import { CENSUS_CHECK_INTERVAL_MS, syncCensus } from './services/census'
@@ -15,12 +15,6 @@ import { VisualEditorProvider } from './context/VisualEditorContext'
 import { VisualActionsProvider } from './context/VisualActionsContext'
 import { InspectorSlotsProvider } from './context/InspectorSlotsContext'
 import { RepositoryView } from './views/RepositoryView'
-import { VisualView } from './views/VisualView'
-import { FormulaView } from './views/FormulaView'
-import { SettingsView } from './views/SettingsView'
-import { MyMeasurementsView } from './views/MyMeasurementsView'
-import { LayoutView } from './views/LayoutView'
-import { GeneratorView } from './views/GeneratorView'
 import type { PatternRecord } from './services/repository'
 import { startPattern } from './services/startActions'
 import { useCommandPalette } from './context/CommandPaletteContext'
@@ -104,6 +98,26 @@ function ExternalLinks() {
   return null
 }
 
+// Home opens first; the other screens load when first opened, so the app starts faster.
+const VisualView = lazy(() => import('./views/VisualView').then((m) => ({ default: m.VisualView })))
+const FormulaView = lazy(() => import('./views/FormulaView').then((m) => ({ default: m.FormulaView })))
+const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })))
+const MyMeasurementsView = lazy(() => import('./views/MyMeasurementsView').then((m) => ({ default: m.MyMeasurementsView })))
+const LayoutView = lazy(() => import('./views/LayoutView').then((m) => ({ default: m.LayoutView })))
+const GeneratorView = lazy(() => import('./views/GeneratorView').then((m) => ({ default: m.GeneratorView })))
+
+function ViewLoading() {
+  return (
+    <div className="h-full flex items-center justify-center text-small" style={{ color: 'var(--color-text-muted)' }} role="status">
+      {tr('Loading…')}
+    </div>
+  )
+}
+
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<ViewLoading />}>{children}</Suspense>
+}
+
 function MainContent() {
   const { activeDocument, openDocument, setNewDocumentModalOpen } = useAppLayout()
 
@@ -125,40 +139,58 @@ function MainContent() {
   }
 
   if (activeDocument?.type === 'settings') {
-    return <SettingsView />
+    return (
+      <Lazy>
+        <SettingsView />
+      </Lazy>
+    )
   }
 
   if (activeDocument?.type === 'measurementManager') {
-    return <MyMeasurementsView />
+    return (
+      <Lazy>
+        <MyMeasurementsView />
+      </Lazy>
+    )
   }
 
   if (activeDocument?.type === 'visual') {
     return (
-      <VisualView
-        key={activeDocument.id}
-        openedPattern={activeDocument.pattern ?? null}
-      />
+      <Lazy>
+        <VisualView
+          key={activeDocument.id}
+          openedPattern={activeDocument.pattern ?? null}
+        />
+      </Lazy>
     )
   }
 
   if (activeDocument?.type === 'formula') {
     return (
-      <FormulaView
-        openedPattern={activeDocument.pattern ?? null}
-      />
+      <Lazy>
+        <FormulaView
+          openedPattern={activeDocument.pattern ?? null}
+        />
+      </Lazy>
     )
   }
 
   if (activeDocument?.type === 'layout') {
     return (
-      <LayoutView
-        openedPattern={activeDocument.pattern ?? null}
-      />
+      <Lazy>
+        <LayoutView
+          openedPattern={activeDocument.pattern ?? null}
+        />
+      </Lazy>
     )
   }
 
   if (activeDocument?.type === 'generator') {
-    return <GeneratorView />
+    return (
+      <Lazy>
+        <GeneratorView />
+      </Lazy>
+    )
   }
 
   return (

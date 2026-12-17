@@ -6,7 +6,7 @@
  * Same conventions as the bodice: centre on the left (x = 0), the shoulder-neck point at
  * y = 0, traced clockwise, edges named, seams that sew together recorded for "Check".
  */
-import type { PatternPiece } from '../../types/visual'
+import type { PathPoint, PatternPiece } from '../../types/visual'
 import type { BodyMeasurements } from './bodyMeasurements'
 import { draftSleeve } from './sleeveBlock'
 import { buildPiece, doubleNotchAt, label, notchAt, pathLength, segmentLength, toPathPoints, type DraftPoint } from './draftKit'
@@ -338,4 +338,149 @@ export function draftKimonoTop(m: BodyMeasurements, opts: Partial<KimonoOptions>
     return piece
   }
   return [half('back'), half('front')]
+}
+
+export interface RaglanOptions {
+  seamMm: number
+  hemMm: number
+  sleeve: 'short' | 'long'
+  /** Bust ease, mm (default 50; a sweatshirt has more). */
+  easeMm?: number
+  /** Rib cuffs and a rib hem band. */
+  ribbed: boolean
+  name: string
+}
+
+/**
+ * Raglan top in knit: the sleeve runs up to the neckline along a slanted seam from the underarm,
+ * so there is no shoulder seam on the body and no cap to ease in. Front and back are cut on the
+ * fold; the sleeve's raglan seams are drafted to the same length as the body's, front and back
+ * each, and its top edge becomes part of the neckline.
+ */
+export function draftRaglan(m: BodyMeasurements, opts: Partial<RaglanOptions> = {}): PatternPiece[] {
+  const o: RaglanOptions = { seamMm: 10, hemMm: 25, sleeve: 'long', ribbed: false, name: 'Raglan', ...opts }
+  const ease = o.easeMm ?? 50
+  const roomy = ease > 80
+  const Q = (m.bust + ease) / 4
+  const hipQ = (m.hip + Math.max(40, ease)) / 4
+  const sideX = Math.max(Q, hipQ)
+  const nw = m.neck / 5 + (roomy ? 15 : 10)
+  const backNeck = 20
+  const frontNeck = m.neck / 5 + 22
+  // A raglan underarm sits a little lower than a set-in one.
+  const scye = m.bust / 10 + (roomy ? 175 : 155)
+  const waistY = 20 + m.napeToWaist
+  const hemY = waistY + m.waistToHip + 40 - (o.ribbed ? RIB_MM : 0)
+
+  // Where the raglan line leaves the neckline: a third of the way in from the neck point.
+  const neckAt = (d: number) => ({ x: nw * 0.68, y: d * 0.42 })
+
+  const half = (kind: 'front' | 'back'): PatternPiece => {
+    const isFront = kind === 'front'
+    const d = isFront ? frontNeck : backNeck
+    const r = neckAt(d)
+    const pts: DraftPoint[] = [
+      { x: 0, y: d, out: { x: nw * 0.35, y: d } },
+      { x: r.x, y: r.y, in: { x: r.x - nw * 0.2, y: d * 0.85 }, out: { x: r.x + (Q - r.x) * 0.45, y: r.y + (scye - r.y) * 0.4 } },
+      // Front scoops deeper at the underarm.
+      { x: Q, y: scye, in: { x: Q - (Q - r.x) * (isFront ? 0.3 : 0.22), y: scye - 6 } },
+      { x: sideX, y: hemY },
+      { x: 0, y: hemY },
+    ]
+    const points = toPathPoints(pts)
+    const piece = buildPiece({
+      name: `${o.name} ${kind}`,
+      edgeNames: ['Neckline', 'Raglan seam', 'Side seam', o.ribbed ? 'Band seam' : 'Hem', isFront ? 'Centre front' : 'Centre back'],
+      points,
+      seamMm: o.seamMm,
+      seamPerSegment: { 0: 10, 3: o.ribbed ? o.seamMm : o.hemMm, 4: 0 },
+      grain: { from: { x: Q * 0.45, y: scye * 0.7 }, to: { x: Q * 0.45, y: hemY - 60 } },
+      notches: isFront ? [notchAt(points, 1, pathLength(points, 1, 2) * 0.55)] : doubleNotchAt(points, 1, pathLength(points, 1, 2) * 0.55),
+      annotations: [label(8, hemY - 40, isFront ? 'CF fold' : 'CB fold'), label(8, waistY - 4, 'Waist')],
+      internal: [
+        [
+          { x: 0, y: waistY },
+          { x: Q * 0.3, y: waistY },
+        ],
+      ],
+      cutCount: 1,
+      cutOnFold: true,
+    })
+    piece.namedEdges = [
+      { kind: 'seam', seam: 'Side seam', side: isFront ? 'a' : 'b', fromPointId: points[2].id, toPointId: points[3].id },
+      { kind: 'seam', seam: isFront ? 'Front raglan seam' : 'Back raglan seam', side: 'a', fromPointId: points[1].id, toPointId: points[2].id },
+    ]
+    return piece
+  }
+  const front = half('front')
+  const back = half('back')
+  const frontRaglan = segmentLength(front.points, 1)
+  const backRaglan = segmentLength(back.points, 1)
+
+  // ── Sleeve: shoulder line down the middle, back on the left, front on the right ──
+  const bicep = m.upperArm + (roomy ? 90 : 50)
+  const neckEdge = 28 // each side of the shoulder line: the part of the neckline the sleeve takes
+  const fullLen = m.shoulder + (o.sleeve === 'short' ? 170 : m.armLength - (o.ribbed ? RIB_MM - 10 : 0))
+  const wristW = o.sleeve === 'short' ? bicep - 30 : Math.min(bicep, m.wrist + (o.ribbed ? 90 : 60))
+  const sleevePts = (underY: number, backHalf: number, frontHalf: number): PathPoint[] =>
+    toPathPoints([
+      {
+        x: -neckEdge,
+        y: 6,
+        in: { x: -neckEdge - (backHalf - neckEdge) * 0.55, y: 6 + (underY - 6) * 0.45 },
+        out: { x: -neckEdge * 0.4, y: 0 },
+      },
+      {
+        x: neckEdge,
+        y: 10,
+        in: { x: neckEdge * 0.4, y: 0 },
+        out: { x: neckEdge + (frontHalf - neckEdge) * 0.55, y: 10 + (underY - 10) * 0.45 },
+      },
+      { x: frontHalf, y: underY, in: { x: frontHalf - (frontHalf - neckEdge) * 0.25, y: underY - 8 } },
+      { x: wristW / 2, y: fullLen },
+      { x: -wristW / 2, y: fullLen },
+      { x: -backHalf, y: underY, out: { x: -backHalf + (backHalf - neckEdge) * 0.22, y: underY - 6 } },
+    ])
+  // The front raglan sets how far down the underarm sits; the back half-width then matches the back raglan.
+  const solve = (f: (v: number) => number, target: number, lo: number, hi: number) => {
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2
+      if (f(mid) < target) lo = mid
+      else hi = mid
+    }
+    return (lo + hi) / 2
+  }
+  const underY = solve((y) => segmentLength(sleevePts(y, bicep / 2, bicep / 2), 1), frontRaglan, 40, frontRaglan)
+  const backHalf = solve((x) => segmentLength(sleevePts(underY, x, bicep / 2), 5), backRaglan, neckEdge + 10, bicep)
+  const sp = sleevePts(underY, backHalf, bicep / 2)
+  const sleeve = buildPiece({
+    name: 'Sleeve',
+    edgeNames: ['Neckline', 'Raglan seam', 'Underarm seam', o.ribbed ? 'Cuff seam' : 'Hem', 'Underarm seam', 'Raglan seam'],
+    points: sp,
+    seamMm: o.seamMm,
+    seamPerSegment: { 0: 10, 3: o.ribbed ? o.seamMm : 20 },
+    grain: { from: { x: 0, y: underY + 30 }, to: { x: 0, y: fullLen - 60 } },
+    notches: [notchAt(sp, 0, segmentLength(sp, 0) / 2), notchAt(sp, 1, frontRaglan * 0.55), ...doubleNotchAt(sp, 5, backRaglan * 0.45)],
+    annotations: [label(-bicep * 0.4, underY + 18, 'Back'), label(bicep * 0.25, underY + 18, 'Front'), label(-12, m.shoulder * 0.5, 'Shoulder line')],
+    internal: [
+      [
+        { x: 0, y: 2 },
+        { x: 0, y: fullLen },
+      ],
+    ],
+    cutCount: 2,
+  })
+  sleeve.namedEdges = [
+    { kind: 'seam', seam: 'Front raglan seam', side: 'b', fromPointId: sp[1].id, toPointId: sp[2].id },
+    { kind: 'seam', seam: 'Back raglan seam', side: 'b', fromPointId: sp[5].id, toPointId: sp[0].id },
+  ]
+
+  const pieces = [back, front, sleeve]
+  if (o.ribbed) {
+    pieces.push(ribBand('Cuff', (m.wrist + 50) * 0.95, RIB_MM, o.seamMm, 2))
+    pieces.push(ribBand('Hem band', segmentLength(front.points, 3) * 2 * 0.9, RIB_MM, o.seamMm, 2))
+  }
+  const neckline = (segmentLength(front.points, 0) + segmentLength(back.points, 0)) * 2 + segmentLength(sp, 0) * 2
+  pieces.push(ribBand('Neckband', neckline * 0.85, 25, o.seamMm, 1))
+  return pieces
 }
