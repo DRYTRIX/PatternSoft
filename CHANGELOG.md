@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - **welt back pockets** on trousers and shorts: the opening marked, with the welt and the
     pocket bag.
 - **Linux on ARM64**: an AppImage, .deb and .rpm for 64-bit ARM (aarch64) alongside the x64 ones.
+- **More sizes: EU 34 to EU 54** (UK 6 to 26). Start someone's measurements from any of them,
+  add them to a drafted pattern, or get all eleven in a multi-size pattern. Every garment is
+  checked to draft cleanly in every size.
+- In the **Sizes** view every size now looks different: after the first five colours, sizes are
+  drawn dashed and then dotted, in the pieces and in the legend.
 - **Measurement files**: import a person's measurements from a Seamly2D or Valentina file
   (`.smis`, `.vit`) or a CSV table in My measurements, and export them as a `.vit` file or a CSV.
   The import says which measurements the file had, which were taken from the standard size, and

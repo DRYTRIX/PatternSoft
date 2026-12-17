@@ -3,6 +3,7 @@ import {
   BODY_MEASUREMENTS,
   BODY_PROFILES_CHANGED_EVENT,
   STANDARD_SIZES,
+  standardSize,
   checkBodyMeasurements,
   createBodyProfileId,
   loadBodyProfiles,
@@ -122,8 +123,7 @@ export function MyMeasurementsView() {
   }
 
   const addPerson = (sizeId = '40') => {
-    const size =
-      STANDARD_SIZES.find((s) => s.id === sizeId) ?? STANDARD_SIZES[2]
+    const size = standardSize(sizeId)
     const taken = new Set(profiles.map((p) => p.name))
     let name = profiles.length === 0 ? 'Me' : tr('New person')
     for (let i = 2; taken.has(name); i++) name = tr('New person {0}', i)
@@ -141,7 +141,7 @@ export function MyMeasurementsView() {
   const importFile = async (file: File) => {
     try {
       const r = parseMeasurementFile(file.name, await file.text(), units)
-      const base = STANDARD_SIZES[2].m
+      const base = standardSize('40').m
       const measurements = { ...base, ...r.measurements }
       // A file without high bust: keep the standard cup, not EU 40's high bust under another bust.
       if (r.measurements.bust && !r.measurements.highBust) measurements.highBust = r.measurements.bust - (base.bust - base.highBust)

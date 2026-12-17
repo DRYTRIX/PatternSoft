@@ -81,6 +81,7 @@ import { useEditorShell } from '../context/EditorShellContext'
 import { useAppLayout } from '../context/AppLayoutContext'
 import { clonePieceWithNewIds } from '../services/pieceClone'
 import { cutText, interfacingCountOf, isSizeLikeName, pieceDisplayName, sizeLabelFor, sizeText } from '../utils/pieceLabel'
+import { sizeLineStyle } from '../utils/sizeLineStyle'
 import { SizesDialog } from '../components/SizesDialog'
 import { ChangeMeasurementsDialog } from '../components/ChangeMeasurementsDialog'
 import { FacingDialog } from '../components/FacingDialog'
@@ -6687,15 +6688,23 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                           <span style={{ color: 'var(--color-text-muted)' }}>{tr('Sizes')}</span>
                           {grading.sizes.map((sz) => {
                             const others = grading.sizes.filter((x) => x !== grading.baseSize)
-                            const color =
+                            const style =
                               sz === grading.baseSize
-                                ? 'var(--pattern-boundary-stroke)'
-                                : ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'][
-                                    others.indexOf(sz) % 5
-                                  ]
+                                ? { color: 'var(--pattern-boundary-stroke)', dash: '' }
+                                : sizeLineStyle(others.indexOf(sz))
                             return (
                               <span key={sz} className="inline-flex items-center" style={{ gap: 4 }}>
-                                <span style={{ width: 14, height: 3, borderRadius: 2, background: color }} />
+                                <svg width="16" height="4" aria-hidden style={{ overflow: 'visible' }}>
+                                  <line
+                                    x1="1"
+                                    y1="2"
+                                    x2="15"
+                                    y2="2"
+                                    stroke={style.color}
+                                    strokeWidth={2.5}
+                                    strokeDasharray={style.dash ? style.dash.split(' ').map((v) => Number(v) * 0.75).join(' ') : undefined}
+                                  />
+                                </svg>
                                 {sz}
                                 {sz === grading.baseSize ? tr(' (base)') : ''}
                               </span>
@@ -6800,13 +6809,6 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                     (grading.sizes?.length ?? 0) > 1 &&
                     (() => {
                       // Every size nested on every visible piece; the selected piece stands out.
-                      const SIZE_COLORS = [
-                        'var(--chart-1)',
-                        'var(--chart-2)',
-                        'var(--chart-3)',
-                        'var(--chart-4)',
-                        'var(--chart-5)',
-                      ]
                       const others = (grading.sizes ?? []).filter((s) => s !== grading.baseSize)
                       return (
                         <g aria-hidden style={{ pointerEvents: 'none' }}>
@@ -6826,7 +6828,8 @@ export function VisualView({ openedPattern }: VisualViewProps) {
                                     key={sizeName}
                                     d={pieceToPathD(applyGradingToPiece(piece, grading, sizeName))}
                                     fill="none"
-                                    stroke={SIZE_COLORS[i % SIZE_COLORS.length]}
+                                    stroke={sizeLineStyle(i).color}
+                                    strokeDasharray={sizeLineStyle(i).dash || undefined}
                                     strokeWidth={1}
                                     opacity={0.6}
                                   />

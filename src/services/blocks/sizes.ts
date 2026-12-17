@@ -161,7 +161,7 @@ export function createDraftedPattern(
 }
 
 /**
- * A garment drafted in every standard size (EU 36–46), the base size editable and the rest
+ * A garment drafted in every standard size (EU 34–54), the base size editable and the rest
  * graded from it: the "buy a multi-size pattern" starting point.
  */
 export function createStandardSizedPattern(
