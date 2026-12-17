@@ -5,8 +5,9 @@ and no cloud storage.
 
 The desktop app shares an **anonymous install census** so the maintainer can see roughly how many
 people use PatternSoft, which versions and systems they run, and which parts of the app get used.
-Sharing is **on by default**. Turn it off under **Settings → Privacy → Share anonymous usage
-statistics**.
+Sharing is **on by default**. On first start the app says so in a notice, and sends nothing (no
+census and no update check) until that notice is closed; it can turn both off. Later, turn it off
+under **Settings → Privacy → Share anonymous usage statistics**.
 
 The web (browser) build never sends anything.
 

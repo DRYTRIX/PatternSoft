@@ -4,6 +4,7 @@ import { useSettings } from './context/SettingsContext'
 import { CENSUS_CHECK_INTERVAL_MS, syncCensus } from './services/census'
 import { UPDATE_TIMER_MS, checkForUpdates, openPatternSoftUrl } from './services/updates'
 import { UpdateDialog, UpdateNotice } from './components/UpdateNotice'
+import { PrivacyNotice } from './components/PrivacyNotice'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -54,12 +55,14 @@ function HighContrastSync() {
 function CensusSync() {
   const { settings } = useSettings()
   useEffect(() => {
+    // Nothing is sent until the first-start privacy notice has been closed.
+    if (!settings.privacyNoticeSeen) return
     const opts = { enabled: settings.shareUsageStats, units: settings.units }
     void syncCensus(opts)
     if (!opts.enabled) return
     const t = window.setInterval(() => void syncCensus(opts), CENSUS_CHECK_INTERVAL_MS)
     return () => window.clearInterval(t)
-  }, [settings.shareUsageStats, settings.units])
+  }, [settings.privacyNoticeSeen, settings.shareUsageStats, settings.units])
   return null
 }
 
@@ -67,7 +70,7 @@ function CensusSync() {
 function UpdateSync() {
   const { settings } = useSettings()
   useEffect(() => {
-    if (!settings.checkForUpdates) return
+    if (!settings.checkForUpdates || !settings.privacyNoticeSeen) return
     // A few seconds after start, so the check never competes with opening the app.
     const first = window.setTimeout(() => void checkForUpdates(), 4000)
     const t = window.setInterval(() => void checkForUpdates(), UPDATE_TIMER_MS)
@@ -75,7 +78,7 @@ function UpdateSync() {
       window.clearTimeout(first)
       window.clearInterval(t)
     }
-  }, [settings.checkForUpdates])
+  }, [settings.checkForUpdates, settings.privacyNoticeSeen])
   return null
 }
 
@@ -355,6 +358,7 @@ export default function App() {
       <CensusSync />
       <UpdateSync />
       <ExternalLinks />
+      <PrivacyNotice />
       <UpdateNotice />
       <UpdateDialog />
       <KioskEscape />
