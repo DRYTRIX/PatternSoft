@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BODY_MEASUREMENTS,
   BODY_PROFILES_CHANGED_EVENT,
@@ -22,6 +22,33 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CupNote } from '../components/CupNote'
 import { MeasurementManagerView } from './MeasurementManagerView'
 import { t as tr } from '../i18n'
+import {
+  MeasurementFileError,
+  measurementFileName,
+  parseMeasurementFile,
+  toMeasurementCsv,
+  toSeamlyVit,
+} from '../services/measurementFiles'
+import { isTauri } from '../services/repository'
+import { tauriWriteBinaryFile } from '../services/tauriBinary'
+
+/** Saves a text file: a save dialog on the desktop, a download in the browser. */
+async function saveTextFile(fileName: string, text: string, filterName: string, ext: string): Promise<boolean> {
+  if (isTauri()) {
+    const { save } = await import('@tauri-apps/plugin-dialog')
+    const path = await save({ defaultPath: fileName, filters: [{ name: filterName, extensions: [ext] }] })
+    if (!path) return false
+    await tauriWriteBinaryFile(String(path), new TextEncoder().encode(text))
+    return true
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: ext === 'csv' ? 'text/csv' : 'application/xml' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.click()
+  URL.revokeObjectURL(url)
+  return true
+}
 
 const GROUPS = ['Around the body', 'Lengths', 'Arms & shoulders'] as const
 
@@ -59,6 +86,8 @@ export function MyMeasurementsView() {
   )
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [savedFlash, setSavedFlash] = useState(false)
+  const [fileNote, setFileNote] = useState<{ text: string; error?: boolean } | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const onChange = () => setProfiles(loadBodyProfiles())
@@ -107,6 +136,72 @@ export function MyMeasurementsView() {
     setProfiles(upsertBodyProfile(p))
     setSelectedId(p.id)
   }
+
+  /** A new person from a Seamly2D / Valentina file or a CSV; what the file lacks stays at EU 40. */
+  const importFile = async (file: File) => {
+    try {
+      const r = parseMeasurementFile(file.name, await file.text(), units)
+      const base = STANDARD_SIZES[2].m
+      const measurements = { ...base, ...r.measurements }
+      // A file without high bust: keep the standard cup, not EU 40's high bust under another bust.
+      if (r.measurements.bust && !r.measurements.highBust) measurements.highBust = r.measurements.bust - (base.bust - base.highBust)
+      const p: BodyProfile = {
+        id: createBodyProfileId(),
+        name: r.name || file.name.replace(/\.[^.]+$/, '').replace(/[-_]measurements$/i, ''),
+        measurements,
+        updatedAt: new Date().toISOString(),
+      }
+      setProfiles(upsertBodyProfile(p))
+      setSelectedId(p.id)
+      const missing = BODY_MEASUREMENTS.filter((i) => r.measurements[i.key] === undefined).map((i) => i.label)
+      const found = Object.keys(r.measurements).length
+      let text = tr('Read {0} of {1} measurements from {2}.', found, BODY_MEASUREMENTS.length, file.name)
+      if (missing.length) text += ` ${tr('Not in the file, so taken from EU 40: {0}. Check them.', missing.join(', '))}`
+      if (r.skipped.length) text += ` ${tr('Not used: {0}.', r.skipped.slice(0, 8).join(', ') + (r.skipped.length > 8 ? ', …' : ''))}`
+      setFileNote({ text })
+    } catch (e) {
+      setFileNote({
+        text: e instanceof MeasurementFileError ? e.message : tr('Could not read {0}.', file.name),
+        error: true,
+      })
+    }
+  }
+
+  const exportAs = async (format: 'vit' | 'csv') => {
+    if (!selected) return
+    const fileName = measurementFileName(selected.name, format)
+    const ok =
+      format === 'vit'
+        ? await saveTextFile(fileName, toSeamlyVit(selected.name, selected.measurements), 'Seamly2D / Valentina', 'vit')
+        : await saveTextFile(fileName, toMeasurementCsv(selected.measurements, units), 'CSV', 'csv')
+    if (ok) setFileNote({ text: tr('Saved {0}.', fileName) })
+  }
+
+  const fileInputEl = (
+    <input
+      ref={fileInput}
+      type="file"
+      accept=".vit,.smis,.csv,.txt,text/csv"
+      className="sr-only"
+      tabIndex={-1}
+      aria-hidden
+      onChange={(e) => {
+        const f = e.target.files?.[0]
+        e.target.value = ''
+        if (f) void importFile(f)
+      }}
+    />
+  )
+
+  const fileNoteEl = fileNote && (
+    <p
+      className="text-small"
+      role={fileNote.error ? 'alert' : 'status'}
+      style={{ color: fileNote.error ? 'var(--color-danger, var(--color-warning))' : 'var(--color-text-muted)' }}
+    >
+      {fileNote.text}
+    </p>
+  )
 
   const remove = () => {
     if (!selected) return
@@ -199,6 +294,15 @@ export function MyMeasurementsView() {
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="text-small focus-outline"
+            style={{ color: 'var(--color-accent)' }}
+            onClick={() => fileInput.current?.click()}
+          >
+            {tr('Or import a Seamly2D, Valentina or CSV file…')}
+          </button>
+          {fileNoteEl}
         </section>
       ) : (
         <div
@@ -220,7 +324,10 @@ export function MyMeasurementsView() {
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => setSelectedId(p.id)}
+                  onClick={() => {
+                    setSelectedId(p.id)
+                    setFileNote(null)
+                  }}
                   aria-current={active || undefined}
                   className="text-left focus-outline"
                   style={{
@@ -253,6 +360,15 @@ export function MyMeasurementsView() {
               onClick={() => addPerson()}
             >
               {tr('+ Add a person')}
+            </button>
+            <button
+              type="button"
+              className="text-left text-small focus-outline"
+              style={{ padding: '8px 10px', color: 'var(--color-accent)' }}
+              onClick={() => fileInput.current?.click()}
+              title={tr('Seamly2D or Valentina measurements (.smis, .vit), or a CSV table')}
+            >
+              {tr('Import from a file…')}
             </button>
           </aside>
 
@@ -343,6 +459,19 @@ export function MyMeasurementsView() {
                   >
                     {tr('Draft a garment for')}{' '}{selected.name || tr('this person')}
                   </Button>
+                  <select
+                    className="input-base text-small focus-outline"
+                    style={{ padding: '6px 8px' }}
+                    value=""
+                    onChange={(e) => void exportAs(e.target.value as 'vit' | 'csv')}
+                    aria-label={tr('Export the measurements')}
+                  >
+                    <option value="" disabled>
+                      {tr('Export…')}
+                    </option>
+                    <option value="vit">{tr('Seamly2D / Valentina (.vit)')}</option>
+                    <option value="csv">{tr('Spreadsheet (.csv)')}</option>
+                  </select>
                   <Button
                     onClick={() => setConfirmDelete(true)}
                     aria-label={tr('Delete {0}', selected.name)}
@@ -352,6 +481,7 @@ export function MyMeasurementsView() {
                 </div>
               </div>
 
+              {fileNoteEl}
               <div
                 className="grid"
                 style={{
@@ -429,6 +559,7 @@ export function MyMeasurementsView() {
         </div>
       )}
 
+      {fileInputEl}
       <ConfirmDialog
         open={confirmDelete}
         title={tr('Delete {0}?', selected?.name || 'this person')}

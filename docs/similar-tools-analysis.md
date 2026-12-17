@@ -57,11 +57,10 @@ below existed; the gaps it listed that have since been closed are summarised und
 | ----------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------- |
 | **Cloth simulation**    | CLO 3D, Modaris 3D: real drape and fit               | The 3D view shapes the garment from the pattern; it does not simulate cloth |
 | **Constraints**         | CAD tools: parallel, equal length, fixed angle       | Formulas and dimensions only                                                |
-| **Measurement files**   | Seamly2D: import/export of measurement files         | Measurements are typed in or kept as saved sets; no file import             |
 | **Measurement systems** | Seamly2D: dozens of historical and regional systems  | One body measurement scheme with standard size charts                      |
 | **Spec-sheet drafting** | TUKA: pattern from a spec sheet                      | Patterns come from the garment library and measurements                     |
 | **Cloud and teams**     | PLM and SaaS tools: sync, comments, several editors  | Local files only; patterns are shared as bundles                            |
-| **Code signing**        | Commercial apps                                      | Windows and macOS warn on first launch (see release checklist)              |
+| **Code signing**        | Commercial apps                                      | Ready in the release workflow; switched on once certificates are set up (see code-signing.md) |
 | **In-app updating**     | Most desktop apps                                    | The app announces updates; installing is done by hand (see auto-update setup) |
 
 ---
@@ -72,4 +71,5 @@ Rule-based grading; size charts and measurement sets; PDF export to file with op
 HPGL and OBJ export; several DXF variants; marker making with automatic nesting and fabric use;
 3D preview; folders, version history, bulk actions and thumbnail refresh; mirror, rotate and
 layers; true arcs; auto-save; units shown consistently; print preview with page size, cut lines,
-grain lines and piece labels on every tile; in-app help and a tutorial; translations.
+grain lines and piece labels on every tile; in-app help and a tutorial; translations; importing
+and exporting body measurement files (Seamly2D and Valentina `.smis`/`.vit`, CSV).

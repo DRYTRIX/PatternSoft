@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - **welt back pockets** on trousers and shorts: the opening marked, with the welt and the
     pocket bag.
 - **Linux on ARM64**: an AppImage, .deb and .rpm for 64-bit ARM (aarch64) alongside the x64 ones.
+- **Measurement files**: import a person's measurements from a Seamly2D or Valentina file
+  (`.smis`, `.vit`) or a CSV table in My measurements, and export them as a `.vit` file or a CSV.
+  The import says which measurements the file had, which were taken from the standard size, and
+  what it did not use.
 - **A privacy notice on first start**: it says what the anonymous usage statistics and the update
   check send, and can turn either off. Nothing is sent until it is closed.
 - **Release signing, ready to switch on**: the release workflow signs and notarizes the Mac apps
