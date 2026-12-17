@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in PatternSoft doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please search the [open issues](https://github.com/DRYTRIX/PatternSoft/issues) first, in case it is already known.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: "I drafted a T-shirt with a 96 cm bust, clicked 3D view, and…"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Click "Draft from your measurements"
+        2. Pick "Trousers"
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PatternSoft version
+      description: Shown under Settings → About.
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux (x64)
+        - Linux (ARM64)
+        - Browser (npm run dev)
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: App language
+      options: [English, Nederlands, Français, Deutsch]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, files or anything else
+      description: A screenshot often helps. If it only happens with one pattern, say which garment and measurements, or attach the pattern file.
