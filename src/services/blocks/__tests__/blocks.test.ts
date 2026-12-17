@@ -121,4 +121,15 @@ describe('measurement checks', () => {
     expect(w.some((x) => x.key === 'waist')).toBe(true)
     expect(checkBodyMeasurements(m)).toEqual([])
   })
+  it('finds nothing odd in any standard size, EU 34 to 54, each bigger than the last', () => {
+    expect(STANDARD_SIZES.map((s) => s.id)).toEqual(['34', '36', '38', '40', '42', '44', '46', '48', '50', '52', '54'])
+    for (const [i, s] of STANDARD_SIZES.entries()) {
+      expect(checkBodyMeasurements(s.m), s.id).toEqual([])
+      if (i === 0) continue
+      const prev = STANDARD_SIZES[i - 1].m
+      for (const k of ['bust', 'highBust', 'waist', 'hip', 'neck', 'upperArm', 'wrist'] as const) {
+        expect(s.m[k], `${s.id} ${k}`).toBeGreaterThan(prev[k])
+      }
+    }
+  })
 })
