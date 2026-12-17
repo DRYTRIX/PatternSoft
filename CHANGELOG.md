@@ -47,8 +47,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Release builds make both macOS installers (Apple silicon and Intel) one after the other on the
   same runner, so a busy macOS queue no longer fails the release.
 - The help counts the garments from the library instead of a fixed number.
-- Docs: the roadmap status, the parametric model, the release checklist and the comparison with
-  similar tools are brought up to date.
+- Docs: a new README with screenshots, issue and pull request templates, a security policy, a
+  code of conduct and a docs index; the roadmap status, the parametric model, the release
+  checklist and the comparison with similar tools are brought up to date.
 
 ## [0.5.0] – 2026-12-16
 
