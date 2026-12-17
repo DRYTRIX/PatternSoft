@@ -25,7 +25,7 @@ log = "0.4"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.38.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 # Outbound HTTP client (net.rs) — rustls instead of the default native-tls so the
 # build doesn't need a system OpenSSL toolchain.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
