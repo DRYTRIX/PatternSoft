@@ -35,8 +35,32 @@ Download the latest build for your platform from
 | Linux, x64 | `_amd64.AppImage` (any distribution), `_amd64.deb` (Debian/Ubuntu) or `.x86_64.rpm` (Fedora/openSUSE) |
 | Linux, ARM64 | `_aarch64.AppImage`, `_arm64.deb` or `.aarch64.rpm` |
 
-The macOS and Windows builds are not code-signed yet. On macOS, right-click the app and choose
-**Open** the first time; on Windows, choose **More info → Run anyway** in SmartScreen.
+Until the builds are code-signed (see [Code signing policy](#code-signing-policy)): on macOS,
+right-click the app and choose **Open** the first time; on Windows, choose **More info → Run
+anyway** in SmartScreen. Each release lists SHA-256 checksums of every file in
+`patternsoft-X.Y.Z-checksums.txt`.
+
+## Code signing policy
+
+Windows releases are signed through SignPath: free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+macOS releases are signed and notarized with the maintainer's Apple Developer ID.
+
+Only files built by this repository's GitHub Actions release workflow from a tagged commit on
+`main` are signed, and every release is approved by hand before signing.
+
+| Role | Who |
+| --- | --- |
+| Authors (committers) | [Dries Peeters](https://github.com/DRYTRIX) |
+| Reviewers (review every change from outside contributors) | [Dries Peeters](https://github.com/DRYTRIX) |
+| Approvers (approve every signing request) | [Dries Peeters](https://github.com/DRYTRIX) |
+
+**Privacy:** the desktop app sends an anonymous usage census once a day and checks GitHub for new
+versions. It says so on first start, before anything is sent, and both can be turned off there or in
+Settings. [docs/privacy.md](docs/privacy.md) lists exactly what is sent; nothing else leaves your
+computer unless you ask for it.
+
+How signing is set up: [docs/code-signing.md](docs/code-signing.md).
 
 ## Development
 

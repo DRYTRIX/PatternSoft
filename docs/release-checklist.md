@@ -99,9 +99,8 @@ published is never overwritten; bump the version instead.
 
 ## Not set up yet
 
-- **Code signing.** Windows SmartScreen and macOS Gatekeeper warn on first launch. For macOS,
-  add the `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
-  `APPLE_PASSWORD` and `APPLE_TEAM_ID` secrets and pass them as `env` to the tauri-action step
-  (see the Tauri "macOS code signing" guide). For Windows, set `certificateThumbprint` in
-  `tauri.conf.json` or use Azure Trusted Signing.
+- **Code signing.** The workflow signs the Mac apps once the `APPLE_*` secrets are set, and the
+  Windows files through SignPath once the `SIGNPATH_*` variables are set; until then they are
+  unsigned. See [code-signing.md](code-signing.md). With SignPath on, **approve the signing request
+  in SignPath** during the release: the Windows job waits up to four hours for it.
 - **Auto-update**: see [auto-update-setup.md](auto-update-setup.md).

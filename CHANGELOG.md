@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   - **welt back pockets** on trousers and shorts: the opening marked, with the welt and the
     pocket bag.
 - **Linux on ARM64**: an AppImage, .deb and .rpm for 64-bit ARM (aarch64) alongside the x64 ones.
+- **A privacy notice on first start**: it says what the anonymous usage statistics and the update
+  check send, and can turn either off. Nothing is sent until it is closed.
+- **Release signing, ready to switch on**: the release workflow signs and notarizes the Mac apps
+  once Apple Developer ID secrets are added, and signs the Windows installers and portable exe
+  through SignPath once its project is set up. See `docs/code-signing.md`.
 
 ### Changed
 

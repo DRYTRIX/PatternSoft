@@ -28,6 +28,8 @@ export interface AppSettings {
   highContrast: boolean
   /** Anonymous install census (on by default; see src/services/census.ts and docs/privacy.md). */
   shareUsageStats: boolean
+  /** The first-start notice about the census and update check has been shown and closed. Nothing is sent before. */
+  privacyNoticeSeen: boolean
   /** Look for a newer PatternSoft once a day (see src/services/updates.ts). */
   checkForUpdates: boolean
   export: {
@@ -68,6 +70,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   },
   highContrast: false,
   shareUsageStats: true,
+  privacyNoticeSeen: false,
   checkForUpdates: true,
   export: {
     paperSize: IMPERIAL ? 'Letter' : 'A4',
@@ -110,6 +113,7 @@ function parseSettings(raw: unknown): AppSettings {
   const snapSensitivity = Math.max(0.5, Math.min(2, Number(canvasRaw.snapSensitivity) || DEFAULT_SETTINGS.canvas.snapSensitivity))
   const highContrast = typeof r.highContrast === 'boolean' ? r.highContrast : DEFAULT_SETTINGS.highContrast
   const shareUsageStats = typeof r.shareUsageStats === 'boolean' ? r.shareUsageStats : DEFAULT_SETTINGS.shareUsageStats
+  const privacyNoticeSeen = typeof r.privacyNoticeSeen === 'boolean' ? r.privacyNoticeSeen : DEFAULT_SETTINGS.privacyNoticeSeen
   const checkForUpdates = typeof r.checkForUpdates === 'boolean' ? r.checkForUpdates : DEFAULT_SETTINGS.checkForUpdates
 
   const exportRaw = (r.export && typeof r.export === 'object') ? (r.export as Partial<AppSettings['export']>) : {}
@@ -131,6 +135,7 @@ function parseSettings(raw: unknown): AppSettings {
     canvas: { defaultSnapToGrid, gridSize, showRulers, snapSensitivity },
     highContrast,
     shareUsageStats,
+    privacyNoticeSeen,
     checkForUpdates,
     export: { paperSize, scalePercent },
   }
