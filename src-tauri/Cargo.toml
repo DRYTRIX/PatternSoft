@@ -32,7 +32,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
 # Local API server (api_server.rs) — off by default, see that module's doc comment.
 axum = "0.8"
-rand = "0.8"
+rand = "0.10"
 
 [features]
 default = ["custom-protocol"]
