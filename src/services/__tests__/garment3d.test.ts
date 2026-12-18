@@ -50,6 +50,7 @@ describe('garment3d', () => {
     expect(draft('hoodie').map((p) => roleOf(p))).toEqual(expect.arrayContaining(['top', 'hood', 'cuff', 'hemband', 'kangaroo']))
   })
 
+  // Builds every garment in 3D: about 13 s, so it gets its own time limit.
   it('every garment in the library builds, with finite geometry', () => {
     for (const b of BLOCKS) {
       const g = buildGarment3D(b.draft(m, {} as never), m, body)
@@ -60,7 +61,7 @@ describe('garment3d', () => {
       }
       expect(g.used.length, b.id).toBeGreaterThan(1)
     }
-  })
+  }, 60_000)
 
   it('shows the details: hood, pockets, cuffs, collar, buttons, belt loops', () => {
     const names = (id: string) => buildGarment3D(draft(id), m, body).cloth.map((c) => c.name)

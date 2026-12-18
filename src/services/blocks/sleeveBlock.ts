@@ -65,7 +65,7 @@ export function draftSleeve(
   let lo = 40
   // A short sleeve still needs room for its cap: up to all but 6 cm of the length.
   let hi = Math.max(lo + 1, length * 0.45, Math.min(length - 60, 200))
-  let pts = capPoints(bicep, (lo + hi) / 2, length, wristW)
+  let pts: PathPoint[]
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2
     pts = capPoints(bicep, mid, length, wristW)

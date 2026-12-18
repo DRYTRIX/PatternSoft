@@ -1,4 +1,8 @@
 # Weekly dependency updates, grouped so they arrive as a few PRs into develop rather than dozens.
+# Tauri is left out: its npm packages and Rust crates must stay on the same minor version (the
+# build refuses otherwise), and Dependabot updates the two separately. Update them together by
+# hand: `npm i @tauri-apps/api@latest @tauri-apps/plugin-dialog@latest @tauri-apps/cli@latest`
+# and `cargo update` in src-tauri.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -7,6 +11,8 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: '@tauri-apps/*'
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -16,6 +22,9 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: 'tauri'
+      - dependency-name: 'tauri-*'
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]

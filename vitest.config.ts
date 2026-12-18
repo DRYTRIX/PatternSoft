@@ -7,11 +7,12 @@ export default defineConfig({
     // Pure service/logic tests (.test.ts) stay on the fast node environment;
     // component tests (.test.tsx) get a real DOM via jsdom so they can render
     // and query components instead of only asserting "exports a function".
-    environment: 'node',
-    environmentMatchGlobs: [['src/**/*.test.tsx', 'jsdom']],
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     globals: false,
+    projects: [
+      { extends: true, test: { name: 'node', environment: 'node', include: ['src/**/*.test.ts'] } },
+      { extends: true, test: { name: 'dom', environment: 'jsdom', include: ['src/**/*.test.tsx'] } },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

@@ -64,7 +64,7 @@ function createId(prefix: string): string {
 
 export function AppLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppLayoutState>(() => {
-    let theme: 'light' | 'dark' | 'dark-dim' = 'light'
+    let theme: 'light' | 'dark' | 'dark-dim'
     try {
       const rawSettings = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-settings:v1') : null
       const parsed = rawSettings ? (JSON.parse(rawSettings) as { theme?: unknown }) : null

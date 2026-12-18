@@ -83,7 +83,7 @@ async function loadTemplatesFromLocalDir(loc: string): Promise<TemplateManifestE
   const dir = stripFilePrefix(normalizeLocation(loc))
   const list: TemplateManifestEntry[] = []
 
-  let manifest: TemplateManifestEntry[] = []
+  let manifest: TemplateManifestEntry[]
   try {
     const raw = await tauriInvoke<string>('ps_read_template_text_file', { dir, filename: 'manifest.json' })
     const parsed = JSON.parse(raw) as TemplateManifestFile
