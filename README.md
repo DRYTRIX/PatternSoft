@@ -135,8 +135,7 @@ templates for collars, cuffs, pockets and facings, importing and exporting Seaml
 CSV measurement files, light and dark themes, and the whole app (printouts included) in English,
 Dutch, French and German.
 
-Some of these are new in `develop` and arrive with the next release. The
-[changelog](CHANGELOG.md) shows what is out and what is coming.
+What's new in each version is in the [changelog](CHANGELOG.md).
 
 ## Screenshots
 

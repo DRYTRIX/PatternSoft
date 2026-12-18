@@ -1,7 +1,7 @@
 {
   "name": "patternsoft",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Desktop app for drafting, grading, and exporting sewing patterns.",
   "keywords": [
     "sewing",
