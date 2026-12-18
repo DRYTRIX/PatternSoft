@@ -52,6 +52,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Release builds make both macOS installers (Apple silicon and Intel) one after the other on the
   same runner, so a busy macOS queue no longer fails the release.
 - The help counts the garments from the library instead of a fixed number.
+- Dependencies updated: Tauri 2.13, React 19.3, three.js 0.187, rusqlite 0.44, axum 0.8 and
+  others; the tools behind the scenes move to ESLint 10 and Vitest 5.
 - Docs: a new README with screenshots, issue and pull request templates, a security policy, a
   code of conduct and a docs index; the roadmap status, the parametric model, the release
   checklist and the comparison with similar tools are brought up to date.
