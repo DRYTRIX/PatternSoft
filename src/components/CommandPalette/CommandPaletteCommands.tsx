@@ -9,6 +9,7 @@ import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import { useSettings } from '../../context/SettingsContext'
 import { checkForUpdates, openUpdateDialog } from '../../services/updates'
 import { VISUAL_TOOL_HINTS, VISUAL_TOOL_LABELS, type VisualTool } from '../../context/VisualEditorContext'
+import { t } from '../../i18n'
 
 /** Words a sewist might type for each tool, besides its name. */
 const TOOL_WORDS: Partial<Record<VisualTool, string[]>> = {
@@ -55,14 +56,14 @@ export function CommandPaletteCommands() {
     () => [
       {
         id: 'new',
-        label: 'New pattern…',
+        label: t('New pattern…'),
         shortcut: 'Ctrl+N',
         keywords: ['new', 'create'],
         run: () => setNewDocumentModalOpen(true),
       },
       {
         id: 'open-repo',
-        label: 'Go to my patterns (Home)',
+        label: t('Go to my patterns (Home)'),
         keywords: ['open', 'repository', 'projects'],
         run: () => {
           setActiveDocument('repository')
@@ -71,21 +72,21 @@ export function CommandPaletteCommands() {
       },
       {
         id: 'open-file',
-        label: 'Open from file…',
+        label: t('Open from file…'),
         shortcut: 'Ctrl+O',
         keywords: ['open', 'file'],
         run: () => window.dispatchEvent(new CustomEvent('patternsoft-open-file')),
       },
       {
         id: 'save',
-        label: 'Save',
+        label: t('Save'),
         shortcut: 'Ctrl+S',
         keywords: ['save'],
         run: () => requestSave(),
       },
       {
         id: 'export',
-        label: 'Export file…',
+        label: t('Export file…'),
         keywords: ['export', 'pdf', 'svg'],
         run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-export')),
       },
@@ -93,7 +94,7 @@ export function CommandPaletteCommands() {
         ? [
             {
               id: 'change-measurements',
-              label: 'Change measurements…',
+              label: t('Change measurements…'),
               keywords: ['measurements', 'redraft', 'waist', 'hip', 'bust', 'resize', 'my size', 'fit'],
               run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-change-measurements')),
             },
@@ -103,19 +104,19 @@ export function CommandPaletteCommands() {
         ? [
             {
               id: 'add-piece',
-              label: 'Add a piece…',
+              label: t('Add a piece…'),
               keywords: ['new piece', 'waistband', 'binding', 'bias', 'pocket', 'flounce', 'ruffle', 'sleeve', 'circle skirt'],
               run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-add-piece')),
             },
             {
               id: 'make-facing',
-              label: 'Make a facing for this piece…',
+              label: t('Make a facing for this piece…'),
               keywords: ['facing', 'neckline', 'armhole', 'all-in-one', 'finish edge'],
               run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-facing')),
             },
             {
               id: 'make-opening',
-              label: 'Buttons or zip on this piece…',
+              label: t('Buttons or zip on this piece…'),
               keywords: ['opening', 'buttons', 'buttonholes', 'zip', 'zipper', 'closure', 'placket'],
               run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-opening')),
             },
@@ -123,59 +124,59 @@ export function CommandPaletteCommands() {
         : []),
       {
         id: 'print',
-        label: 'Print at home…',
+        label: t('Print at home…'),
         shortcut: 'Ctrl+P',
         keywords: ['print'],
         run: () => window.dispatchEvent(new CustomEvent('patternsoft-request-print')),
       },
       {
         id: 'undo',
-        label: 'Undo',
+        label: t('Undo'),
         shortcut: 'Ctrl+Z',
         keywords: ['undo'],
         run: () => docUndo?.onUndo(),
       },
       {
         id: 'redo',
-        label: 'Redo',
+        label: t('Redo'),
         shortcut: 'Ctrl+Shift+Z',
         keywords: ['redo'],
         run: () => docUndo?.onRedo(),
       },
       {
         id: 'toggle-left',
-        label: 'Show / hide pieces panel',
+        label: t('Show / hide pieces panel'),
         keywords: ['panel', 'timeline', 'history'],
         run: toggleTimelinePanel,
       },
       {
         id: 'toggle-right',
-        label: 'Show / hide properties panel',
+        label: t('Show / hide properties panel'),
         keywords: ['panel', 'inspector', 'properties'],
         run: toggleInspectorPanel,
       },
       {
         id: 'help',
-        label: 'Help',
+        label: t('Help'),
         shortcut: '?',
         keywords: ['help', 'shortcuts'],
         run: () => openHelp(),
       },
       {
         id: 'measurement-manager',
-        label: 'Measurement sets (advanced)',
+        label: t('Measurement sets (advanced)'),
         keywords: ['measurements', 'library', 'sizes'],
         run: () => openDocument({ id: 'measurement-manager', type: 'measurementManager', name: 'My measurements' }),
       },
       {
         id: 'settings',
-        label: 'Settings',
+        label: t('Settings'),
         keywords: ['preferences', 'options', 'privacy', 'usage statistics', 'paper size', 'grid'],
         run: () => openDocument({ id: 'settings', type: 'settings', name: 'Settings' }),
       },
       {
         id: 'check-updates',
-        label: 'Check for updates',
+        label: t('Check for updates'),
         keywords: ['update', 'new version', 'upgrade', 'download', 'what\'s new', 'release notes', 'about'],
         run: () => {
           // The result shows under Settings → About; a newer version opens its notes straight away.
@@ -187,13 +188,13 @@ export function CommandPaletteCommands() {
       },
       {
         id: 'units',
-        label: settings.units === 'in' ? 'Show lengths in centimetres' : 'Show lengths in inches',
+        label: settings.units === 'in' ? t('Show lengths in centimetres') : t('Show lengths in inches'),
         keywords: ['units', 'inches', 'cm', 'centimetres', 'metric', 'imperial'],
         run: () => updateSettings({ units: settings.units === 'in' ? 'cm' : 'in' }),
       },
       {
         id: 'theme',
-        label: 'Switch light / dark look',
+        label: t('Switch light / dark look'),
         keywords: ['dark mode', 'light mode', 'theme', 'night'],
         run: () => {
           const dark = settings.theme === 'dark' || settings.theme === 'dark-dim' || (settings.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
@@ -205,7 +206,7 @@ export function CommandPaletteCommands() {
       ...(isPattern
         ? PALETTE_TOOLS.map((tool) => ({
             id: `tool-${tool}`,
-            label: `Tool: ${VISUAL_TOOL_LABELS[tool]}`,
+            label: t('Tool: {0}', VISUAL_TOOL_LABELS[tool]),
             hint: VISUAL_TOOL_HINTS[tool],
             keywords: ['tool', ...(TOOL_WORDS[tool] ?? [])],
             run: () => {
@@ -216,17 +217,17 @@ export function CommandPaletteCommands() {
         : []),
       ...(isPattern
         ? [
-            { id: 'view-draft', label: 'Go to Draft (edit the pieces)', keywords: ['draft', 'edit', 'pieces'], run: () => setCanvasViewMode('draft') },
-            { id: 'view-sizes', label: 'Go to Sizes (all sizes nested)', keywords: ['sizes', 'grade', 'grading', 'nest'], run: () => setCanvasViewMode('grade') },
-            { id: 'view-layout', label: 'Go to Cutting layout', keywords: ['cutting', 'layout', 'fabric', 'yardage', 'how much fabric'], run: () => setCanvasViewMode('layout') },
-            { id: 'add-sizes', label: 'Add or remove sizes…', keywords: ['sizes', 'grade', 'grading', 'size'], run: () => window.dispatchEvent(new CustomEvent('patternsoft-open-sizes')) },
+            { id: 'view-draft', label: t('Go to Draft (edit the pieces)'), keywords: ['draft', 'edit', 'pieces'], run: () => setCanvasViewMode('draft') },
+            { id: 'view-sizes', label: t('Go to Sizes (all sizes nested)'), keywords: ['sizes', 'grade', 'grading', 'nest'], run: () => setCanvasViewMode('grade') },
+            { id: 'view-layout', label: t('Go to Cutting layout'), keywords: ['cutting', 'layout', 'fabric', 'yardage', 'how much fabric'], run: () => setCanvasViewMode('layout') },
+            { id: 'add-sizes', label: t('Add or remove sizes…'), keywords: ['sizes', 'grade', 'grading', 'size'], run: () => window.dispatchEvent(new CustomEvent('patternsoft-open-sizes')) },
           ]
         : []),
       ...(isPattern
         ? [
             {
               id: 'version-history',
-              label: 'Open version history',
+              label: t('Open version history'),
               keywords: ['history', 'versions', 'snapshots', 'restore'],
               run: () => setHistoryDrawerOpen(true),
             },

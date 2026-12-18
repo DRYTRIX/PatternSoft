@@ -111,11 +111,13 @@ they don't yet read or write the `parametric` field at all):
 
 ## Known gaps (later phases)
 
-- **`generator` nodes are not resolvable yet.** `resolvePieceGraph` throws a clear
-  `ParametricResolutionError` if a graph contains one. Full per-generator param dispatch (mapping
-  each of `src/services/generators/*.ts`'s differently-shaped option interfaces — some with enum
-  params like circle-skirt fullness — onto the generic `params`/`options` node fields) is Phase 5
-  work.
+- ~~`generator` nodes are not resolvable yet~~ — done (Phase 5): `resolvePieceGraph` runs the
+  shape from `generators/catalog.ts` (`SHAPES`). Numeric `params` are formulas over the graph's
+  parameters (so a graded parameter regenerates the shape per size), `options` pass through as-is
+  (e.g. circle-skirt `fullness`), and output points take `outputPointIds[i]` (or
+  `<node id>-p<i>`), so overrides, grading, notches and darts attach to them. Without a
+  `segmentPath` the generated outline is the boundary; the generator's seam allowance, grainline,
+  notches, internal lines and cut count fill in whatever the graph doesn't set itself.
 - **No rollback/insertion UI yet.** `PieceGraph.rollbackIndex` and the `suppressed` node kind exist
   and are resolver-tested, but there's no Timeline panel to drive them yet (Phase 6).
 - **Nothing reads `parametric` back yet.** It's written (once upgraded) but not yet the source of

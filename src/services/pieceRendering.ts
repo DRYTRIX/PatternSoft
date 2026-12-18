@@ -1,6 +1,7 @@
 import type { Dart, Notch, NotchType, PathPoint, PatternPiece } from '../types/visual'
 import { flattenPoints, getBoundsForPieces, getEffectiveSeamAllowance, interiorLabelPoint } from './visualEngine'
 import { pointAtSegmentT } from './geometry/flatten'
+import { tName } from '../i18n'
 import type { XY } from './geometry/flatten'
 
 export type { XY }
@@ -294,6 +295,6 @@ export function pieceMarkings(piece: PatternPiece): { lines: string[]; notes: Ar
   }
   const notes = (piece.pieceAnnotations ?? [])
     .filter((a) => a.text?.trim())
-    .map((a) => ({ x: a.x, y: a.y, text: a.text.trim() }))
+    .map((a) => ({ x: a.x, y: a.y, text: tName(a.text.trim()) }))
   return { lines, notes }
 }

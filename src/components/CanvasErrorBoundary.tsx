@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { t } from '../i18n'
 
 interface Props {
   children: ReactNode
@@ -38,7 +39,7 @@ export class CanvasErrorBoundary extends Component<Props, State> {
           style={{ background: 'var(--color-panel)' }}
         >
           <h3 className="text-panel-title">
-            {this.props.fallbackTitle ?? 'Something went wrong in the canvas'}
+            {this.props.fallbackTitle ?? t('Something went wrong in the canvas')}
           </h3>
           <p className="text-small max-w-md text-center" style={{ color: 'var(--color-text-muted)' }}>
             {this.state.error.message}
@@ -48,7 +49,7 @@ export class CanvasErrorBoundary extends Component<Props, State> {
             className="btn-primary px-4 py-2 text-small"
             onClick={this.handleRetry}
           >
-            Try again
+            {t('Try again')}
           </button>
         </div>
       )

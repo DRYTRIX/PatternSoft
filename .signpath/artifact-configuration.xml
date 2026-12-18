@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for the Windows release files. Paste it into the PatternSoft
+  project in SignPath (Artifact configurations → Edit); SignPath checks it when you save.
+
+  The release workflow uploads one GitHub artifact (a zip) with three files:
+    PatternSoft_X.Y.Z_x64-setup.exe     the NSIS installer
+    PatternSoft_X.Y.Z_x64_en-US.msi     the MSI installer
+    PatternSoft_X.Y.Z_x64_portable.exe  the app itself, without an installer
+  Every one must be signed: a missing file fails the request.
+
+  The product-name restriction is a SignPath Foundation rule: it must be the project name.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="PatternSoft_*_x64-setup.exe" product-name="PatternSoft">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="PatternSoft_*_x64_portable.exe" product-name="PatternSoft">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="PatternSoft_*_x64_*.msi">
+      <!-- The app inside the MSI is signed too, so the installed PatternSoft.exe carries the signature. -->
+      <pe-file-set>
+        <include path="*.exe" product-name="PatternSoft" />
+        <for-each>
+          <authenticode-sign />
+        </for-each>
+      </pe-file-set>
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

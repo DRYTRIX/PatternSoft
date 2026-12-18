@@ -2,12 +2,20 @@
 
 Releases are built by `.github/workflows/release.yml` for:
 
-| Platform            | Runner                          | Files attached to the release              |
-| ------------------- | ------------------------------- | ------------------------------------------ |
-| Windows x64         | `windows-latest`                | NSIS `-setup.exe`, `.msi`, portable `.exe` |
-| macOS Apple silicon | `macos-latest`                  | `.dmg`, `.app.tar.gz`                      |
-| macOS Intel         | `macos-latest` (cross-compiled) | `.dmg`, `.app.tar.gz`                      |
-| Linux x64           | `ubuntu-22.04`                  | `.AppImage`, `.deb`, `.rpm`                |
+| Platform            | Runner                                    | Files attached to the release              |
+| ------------------- | ----------------------------------------- | ------------------------------------------ |
+| Windows x64         | `windows-latest`                          | NSIS `-setup.exe`, `.msi`, portable `.exe` |
+| macOS Apple silicon | `macos-latest`                            | `.dmg`, `.app.tar.gz`                      |
+| macOS Intel         | `macos-latest` (same job, cross-compiled) | `.dmg`, `.app.tar.gz`                      |
+| Linux x64           | `ubuntu-22.04`                            | `.AppImage`, `.deb`, `.rpm`                |
+| Linux ARM64         | `ubuntu-22.04-arm`                        | `.AppImage`, `.deb`, `.rpm`                |
+
+Both Macs are built one after the other in one job: GitHub often has no second macOS runner free,
+and a job that waits too long for a runner fails without running ("The job was not acquired by
+Runner"). If that still happens, re-run the failed job.
+
+The Linux AppImages are repacked without the bundled Wayland libraries by
+`scripts/fix-appimage.sh` (issue #6).
 
 Plus `patternsoft-X.Y.Z-checksums.txt` with the SHA-256 of every file.
 
@@ -17,7 +25,7 @@ merged back into `develop`. The workflow only publishes tags that are on `main`.
 
 ## 1. Before you start
 
-- `develop` is green in CI (`.github/workflows/ci.yml` builds all four platforms on every push).
+- `develop` is green in CI (`.github/workflows/ci.yml` builds every platform on every push).
 - Everything that changed is listed under `## [Unreleased]` in `CHANGELOG.md`.
 
 ## 2. Start the release branch and prepare
@@ -81,7 +89,7 @@ git push origin main develop && git push origin vX.Y.Z
 1. **Check and draft**: fails if the tag doesn't match `package.json` or the version files disagree,
    if CHANGELOG has no `## [X.Y.Z]` section, or if lint, type-check or tests fail. Then it creates
    a _draft_ release with the CHANGELOG section as notes.
-2. **Build**: the four platforms build in parallel and attach their installers to the draft.
+2. **Build**: the platforms build in parallel and attach their installers to the draft.
 3. **Publish**: once every build succeeded, it adds the checksum file and publishes the release.
 
 If a build fails, the release stays a draft and nobody sees it. Fix the problem and either re-run
@@ -91,11 +99,8 @@ published is never overwritten; bump the version instead.
 
 ## Not set up yet
 
-- **Code signing.** Windows SmartScreen and macOS Gatekeeper warn on first launch. For macOS,
-  add the `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
-  `APPLE_PASSWORD` and `APPLE_TEAM_ID` secrets and pass them as `env` to the tauri-action step
-  (see the Tauri "macOS code signing" guide). For Windows, set `certificateThumbprint` in
-  `tauri.conf.json` or use Azure Trusted Signing.
+- **Code signing.** The workflow signs the Mac apps once the `APPLE_*` secrets are set, and the
+  Windows files through SignPath once the `SIGNPATH_*` variables are set; until then they are
+  unsigned. See [code-signing.md](code-signing.md). With SignPath on, **approve the signing request
+  in SignPath** during the release: the Windows job waits up to four hours for it.
 - **Auto-update**: see [auto-update-setup.md](auto-update-setup.md).
-- **Linux ARM64**: add `ubuntu-22.04-arm` to the build matrix if the repository can use GitHub's
-  ARM runners.

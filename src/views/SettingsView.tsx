@@ -16,6 +16,7 @@ import { useStatusBarActions } from '../context/StatusBarContext'
 import { Button } from '../ui/Button'
 import { UpdateCheckControls } from '../components/UpdateCheckControls'
 import { LengthInput } from '../ui/LengthInput'
+import { LANGUAGES, currentLanguage, decimal, resolveLanguage, systemLanguage, t, type LanguageSetting } from '../i18n'
 
 interface ApiServerStatus {
   running: boolean
@@ -33,7 +34,7 @@ function selectStyle() {
 }
 
 export function SettingsView() {
-  const { theme, setTheme } = useAppLayout()
+  const { theme, setTheme, documents } = useAppLayout()
   const {
     settings,
     updateSettings,
@@ -89,7 +90,7 @@ export function SettingsView() {
               className="text-window-title"
               style={{ color: 'var(--color-text)' }}
             >
-              Settings
+              {t('Settings')}
             </h2>
             <p
               className="text-small"
@@ -98,17 +99,23 @@ export function SettingsView() {
                 marginTop: 'var(--space-1)',
               }}
             >
-              Preferences are saved locally on this device.
+              {t('Preferences are saved locally on this device.')}
             </p>
           </div>
           <Button
             onClick={() => resetSettings()}
-            title="Reset settings to defaults"
-            aria-label="Reset settings to defaults"
+            title={t('Reset settings to defaults')}
+            aria-label={t('Reset settings to defaults')}
           >
-            Reset
+            {t('Reset')}
           </Button>
         </div>
+
+        <LanguageSection
+          value={settings.language}
+          onChange={(language) => updateSettings({ language })}
+          hasUnsaved={documents.some((d) => d.dirty)}
+        />
 
         <section
           className="panel-chrome"
@@ -121,7 +128,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-1)',
             }}
           >
-            Measuring and printing
+            {t('Measuring and printing')}
           </h3>
           <p
             className="text-small"
@@ -130,8 +137,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Used everywhere you type or read a length: measurements, seam
-            allowances, fabric needed.
+            {t('Used everywhere you type or read a length: measurements, seam allowances, fabric needed.')}
           </p>
           <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
             <div
@@ -142,19 +148,19 @@ export function SettingsView() {
                 className="text-small"
                 style={{ color: 'var(--color-text-muted)', width: 96 }}
               >
-                Units
+                {t('Units')}
               </span>
               <div
                 className="flex flex-wrap"
                 style={{ gap: 6 }}
                 role="radiogroup"
-                aria-label="Preferred units"
+                aria-label={t('Preferred units')}
               >
                 {(
                   [
-                    ['cm', 'Centimetres'],
-                    ['mm', 'Millimetres'],
-                    ['in', 'Inches'],
+                    ['cm', t('Centimetres')],
+                    ['mm', t('Millimetres')],
+                    ['in', t('Inches')],
                   ] as [Units, string][]
                 ).map(([u, label]) => (
                   <button
@@ -180,7 +186,7 @@ export function SettingsView() {
                 style={{ color: 'var(--color-text-muted)', width: 96 }}
                 htmlFor="settings-paper"
               >
-                Printer paper
+                {t('Printer paper')}
               </label>
               <select
                 id="settings-paper"
@@ -191,12 +197,12 @@ export function SettingsView() {
                     paperSize: e.target.value as PaperSize,
                   })
                 }
-                aria-label="Paper size"
+                aria-label={t('Paper size')}
               >
-                <option value="A4">A4 (home printer)</option>
-                <option value="Letter">US Letter (home printer)</option>
-                <option value="A1">A1 (copy shop)</option>
-                <option value="A0">A0 (copy shop)</option>
+                <option value="A4">{t('A4 (home printer)')}</option>
+                <option value="Letter">{t('US Letter (home printer)')}</option>
+                <option value="A1">{t('A1 (copy shop)')}</option>
+                <option value="A0">{t('A0 (copy shop)')}</option>
               </select>
             </div>
             <div
@@ -208,7 +214,7 @@ export function SettingsView() {
                 style={{ color: 'var(--color-text-muted)', width: 96 }}
                 htmlFor="settings-scale"
               >
-                Print scale
+                {t('Print scale')}
               </label>
               <input
                 id="settings-scale"
@@ -221,7 +227,7 @@ export function SettingsView() {
                 }
                 className="input-base px-3 py-2 text-small focus-outline"
                 style={{ width: 90 }}
-                aria-label="Scale percent"
+                aria-label={t('Scale percent')}
               />
               <span
                 className="text-small"
@@ -230,7 +236,7 @@ export function SettingsView() {
                 %{' '}
                 {settings.export.scalePercent !== 100 && (
                   <strong style={{ color: 'var(--color-warning, #b45309)' }}>
-                    · patterns print at 100% to be the right size
+                    {t('· patterns print at 100% to be the right size')}
                   </strong>
                 )}
               </span>
@@ -249,7 +255,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Appearance
+            {t('Appearance')}
           </h3>
           <div
             className="flex flex-wrap items-center"
@@ -259,7 +265,7 @@ export function SettingsView() {
               className="text-small"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Theme
+              {t('Theme')}
             </label>
             <select
               className={`${selectStyle()} focus-outline`}
@@ -271,18 +277,18 @@ export function SettingsView() {
                 if (next === 'light' || next === 'dark' || next === 'dark-dim')
                   setTheme(next)
               }}
-              aria-label="Theme"
+              aria-label={t('Theme')}
             >
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-              <option value="dark-dim">Dark (dim)</option>
+              <option value="system">{t('System')}</option>
+              <option value="light">{t('Light')}</option>
+              <option value="dark">{t('Dark')}</option>
+              <option value="dark-dim">{t('Dark (dim)')}</option>
             </select>
             <span
               className="text-small"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Active: {effectiveTheme}
+              {t('Active: {0}', effectiveTheme)}
             </span>
           </div>
           <label
@@ -301,10 +307,9 @@ export function SettingsView() {
               onChange={(e) =>
                 updateSettings({ highContrast: e.target.checked })
               }
-              aria-label="High contrast mode"
+              aria-label={t('High contrast mode')}
             />
-            High contrast mode — stronger focus outlines and borders for
-            accessibility
+            {t('High contrast mode — stronger focus outlines and borders for accessibility')}
           </label>
           <label
             className="flex items-center text-small cursor-pointer"
@@ -315,10 +320,9 @@ export function SettingsView() {
               className="checkbox-ds"
               checked={settings.expertMode}
               onChange={(e) => updateSettings({ expertMode: e.target.checked })}
-              aria-label="Expert mode"
+              aria-label={t('Expert mode')}
             />
-            Expert mode — show Formula draft, DXF/OBJ/EPS/PS export, and other
-            advanced options
+            {t('Expert mode — show Formula draft, DXF/OBJ/EPS/PS export, and other advanced options')}
           </label>
         </section>
 
@@ -333,7 +337,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Drawing
+            {t('Drawing')}
           </h3>
           <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
             <label
@@ -347,9 +351,9 @@ export function SettingsView() {
                 onChange={(e) =>
                   updateCanvasSettings({ defaultSnapToGrid: e.target.checked })
                 }
-                aria-label="Default snap to grid"
+                aria-label={t('Default snap to grid')}
               />
-              Default snap to grid
+              {t('Default snap to grid')}
             </label>
 
             <div
@@ -360,7 +364,7 @@ export function SettingsView() {
                 className="text-small"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Snap sensitivity
+                {t('Snap sensitivity')}
               </label>
               <input
                 type="range"
@@ -375,13 +379,13 @@ export function SettingsView() {
                 }
                 className="focus-outline"
                 style={{ width: 128 }}
-                aria-label="Snap sensitivity"
+                aria-label={t('Snap sensitivity')}
               />
               <span
                 className="text-small font-mono"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                {settings.canvas.snapSensitivity.toFixed(1)}
+                {decimal(settings.canvas.snapSensitivity.toFixed(1))}
               </span>
             </div>
             <div
@@ -392,14 +396,14 @@ export function SettingsView() {
                 className="text-small"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Grid size
+                {t('Grid size')}
               </label>
               <LengthInput
                 valueMm={settings.canvas.gridSize}
                 units={settings.units}
                 minMm={1}
                 width={112}
-                ariaLabel="Grid size"
+                ariaLabel={t('Grid size')}
                 onCommit={(mm) =>
                   updateCanvasSettings({
                     gridSize: Math.min(200, Math.max(1, mm)),
@@ -410,7 +414,7 @@ export function SettingsView() {
                 className="text-xs"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Points snap to this when snap to grid is on.
+                {t('Points snap to this when snap to grid is on.')}
               </span>
             </div>
 
@@ -422,9 +426,9 @@ export function SettingsView() {
                 onChange={(e) =>
                   updateCanvasSettings({ showRulers: e.target.checked })
                 }
-                aria-label="Show rulers"
+                aria-label={t('Show rulers')}
               />
-              Show rulers
+              {t('Show rulers')}
             </label>
           </div>
         </section>
@@ -440,7 +444,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Your patterns
+            {t('Your patterns')}
           </h3>
           <div
             className="flex flex-wrap items-center"
@@ -450,7 +454,7 @@ export function SettingsView() {
               className="text-small"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Sort patterns by
+              {t('Sort patterns by')}
             </label>
             <select
               className={`${selectStyle()} focus-outline`}
@@ -460,10 +464,10 @@ export function SettingsView() {
                   repositorySort: e.target.value as RepositorySort,
                 })
               }
-              aria-label="Repository sort order"
+              aria-label={t('Repository sort order')}
             >
-              <option value="updated">Last updated</option>
-              <option value="name">Name</option>
+              <option value="updated">{t('Last updated')}</option>
+              <option value="name">{t('Name')}</option>
             </select>
           </div>
         </section>
@@ -479,7 +483,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Workspace
+            {t('Workspace')}
           </h3>
           <p
             className="text-small"
@@ -488,9 +492,8 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Optional: also keep a file of each pattern in a folder you choose, for example a
-            Dropbox or OneDrive folder, so it is copied to your other computers.
-            {!isTauri() && ' Only in the desktop app.'}
+            {t('Optional: also keep a file of each pattern in a folder you choose, for example a Dropbox or OneDrive folder, so it is copied to your other computers.')}
+            {!isTauri() && t(' Only in the desktop app.')}
           </p>
           <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
             <div
@@ -501,14 +504,14 @@ export function SettingsView() {
                 className="text-small"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Folder
+                {t('Folder')}
               </span>
               <span
                 className="text-small font-mono truncate"
                 title={settings.workspaceDir ?? ''}
                 style={{ color: 'var(--color-text)' }}
               >
-                {settings.workspaceDir ?? 'None chosen'}
+                {settings.workspaceDir ?? t('None chosen')}
               </span>
             </div>
             <div
@@ -530,22 +533,22 @@ export function SettingsView() {
                 }}
                 title={
                   isTauri()
-                    ? 'Choose workspace folder'
-                    : 'Workspace folder selection is only available in the desktop app'
+                    ? t('Choose workspace folder')
+                    : t('Workspace folder selection is only available in the desktop app')
                 }
               >
-                Choose folder
+                {t('Choose folder')}
               </Button>
               <Button
                 disabled={!settings.workspaceDir}
                 onClick={() => updateSettings({ workspaceDir: null })}
-                title="Clear workspace folder"
+                title={t('Clear workspace folder')}
               >
-                Clear
+                {t('Clear')}
               </Button>
             </div>
             <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              Your patterns stay in the app either way; the folder holds extra copies.
+              {t('Your patterns stay in the app either way; the folder holds extra copies.')}
             </p>
           </div>
         </section>
@@ -561,7 +564,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Backup
+            {t('Backup')}
           </h3>
           <p
             className="text-small"
@@ -570,9 +573,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Save every pattern and everyone’s measurements in one file. Keep it
-            somewhere safe (a USB stick, cloud drive) and use Restore on a new
-            computer. Restoring never overwrites newer work.
+            {t('Save every pattern and everyone’s measurements in one file. Keep it somewhere safe (a USB stick, cloud drive) and use Restore on a new computer. Restoring never overwrites newer work.')}
           </p>
           <Button
             disabled={backupBusy}
@@ -582,7 +583,7 @@ export function SettingsView() {
                 const all = await listPatterns()
                 const people = loadBodyProfiles()
                 if (!all.length && !people.length) {
-                  setMessage('Nothing to back up yet.', 2500)
+                  setMessage(t('Nothing to back up yet.'), 2500)
                   return
                 }
                 const bytes = await exportBulkPatterns(all, people)
@@ -596,7 +597,7 @@ export function SettingsView() {
                   })
                   if (path) {
                     await tauriWriteBinaryFile(path, bytes)
-                    setMessage(`Backed up ${what}.`, 3000)
+                    setMessage(t('Backed up {0}.', what), 3000)
                   }
                 } else {
                   const blob = new Blob(
@@ -614,11 +615,11 @@ export function SettingsView() {
                   a.download = filename
                   a.click()
                   URL.revokeObjectURL(url)
-                  setMessage(`Backed up ${what}.`, 3000)
+                  setMessage(t('Backed up {0}.', what), 3000)
                 }
               } catch (e) {
                 setMessage(
-                  e instanceof Error ? e.message : 'Backup failed',
+                  e instanceof Error ? e.message : t('Backup failed'),
                   3500
                 )
               } finally {
@@ -626,7 +627,7 @@ export function SettingsView() {
               }
             }}
           >
-            {backupBusy ? 'Backing up…' : 'Back up everything'}
+            {backupBusy ? t('Backing up…') : t('Back up everything')}
           </Button>
           <Button
             variant="secondary"
@@ -638,7 +639,7 @@ export function SettingsView() {
                 try {
                   setMessage(describeRestore(await restoreBackup(bytes)), 5000)
                 } catch (e) {
-                  setMessage(e instanceof Error ? e.message : 'Could not read that backup.', 4000)
+                  setMessage(e instanceof Error ? e.message : t('Could not read that backup.'), 4000)
                 } finally {
                   setBackupBusy(false)
                 }
@@ -659,7 +660,7 @@ export function SettingsView() {
               }
             }}
           >
-            Restore from backup…
+            {t('Restore from backup…')}
           </Button>
         </section>
 
@@ -679,16 +680,14 @@ export function SettingsView() {
                   marginBottom: 'var(--space-3)',
                 }}
               >
-                Templates
+                {t('Templates')}
               </h3>
               <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
                 <p
                   className="text-small"
                   style={{ color: 'var(--color-text-muted)' }}
                 >
-                  Add one or more template locations. Web paths should point to
-                  a folder containing a <code>manifest.json</code>. Desktop
-                  folders can be added using <code>file:</code> (e.g.{' '}
+                  {t('Add one or more template locations. Web paths should point to a folder containing a')}{' '}<code>manifest.json</code>{t('. Desktop folders can be added using')}{' '}<code>file:</code> (e.g.{' '}
                   <code>file:C:\\PatternSoft\\templates</code>).
                 </p>
 
@@ -713,10 +712,10 @@ export function SettingsView() {
                         className="input-base flex-1 min-w-0 px-3 py-2 text-small focus-outline"
                         placeholder={
                           idx === 0
-                            ? 'templates'
+                            ? t('templates')
                             : 'https://example.com/templates'
                         }
-                        aria-label={`Template location ${idx + 1}`}
+                        aria-label={t('Template location {0}', idx + 1)}
                       />
                       <Button
                         onClick={() => {
@@ -725,10 +724,10 @@ export function SettingsView() {
                           )
                           updateSettings({ templateLocations: next })
                         }}
-                        title="Remove template location"
-                        aria-label="Remove template location"
+                        title={t('Remove template location')}
+                        aria-label={t('Remove template location')}
                       >
-                        Remove
+                        {t('Remove')}
                       </Button>
                     </div>
                   ))}
@@ -741,9 +740,9 @@ export function SettingsView() {
                         templateLocations: [...settings.templateLocations, ''],
                       })
                     }
-                    aria-label="Add template location"
+                    aria-label={t('Add template location')}
                   >
-                    Add location
+                    {t('Add location')}
                   </Button>
                 </div>
               </div>
@@ -763,7 +762,7 @@ export function SettingsView() {
                   marginBottom: 'var(--space-3)',
                 }}
               >
-                Local API (PLM/ERP integration)
+                {t('Local API (PLM/ERP integration)')}
               </h3>
               <p
                 className="text-small"
@@ -772,22 +771,18 @@ export function SettingsView() {
                   marginBottom: 'var(--space-3)',
                 }}
               >
-                Off by default. When started, exposes read-only pattern data at{' '}
-                <code>http://127.0.0.1:&lt;port&gt;</code> — never a
-                network-routable address — for a PLM/ERP system to poll:{' '}
-                <code>GET /patterns</code> (id, name, type, last updated) and{' '}
-                <code>GET /patterns/:id</code> (the full record). Every request
-                needs the bearer token below in an{' '}
-                <code>Authorization: Bearer &lt;token&gt;</code> header. A fresh
-                token is generated each time the server starts and is never
-                written to disk.
+                {t('Off by default. When started, exposes read-only pattern data at')}{' '}
+                <code>http://127.0.0.1:&lt;port&gt;</code>{' '}{t('— never a network-routable address — for a PLM/ERP system to poll:')}{' '}
+                <code>GET /patterns</code>{' '}{t('(id, name, type, last updated) and')}{' '}
+                <code>GET /patterns/:id</code>{' '}{t('(the full record). Every request needs the bearer token below in an')}{' '}
+                <code>{'Authorization: Bearer <token>'}</code>{' '}{t('header. A fresh token is generated each time the server starts and is never written to disk.')}
               </p>
               {!isTauri() ? (
                 <p
                   className="text-small"
                   style={{ color: 'var(--color-text-muted)' }}
                 >
-                  Only available in the desktop app.
+                  {t('Only available in the desktop app.')}
                 </p>
               ) : (
                 <div
@@ -807,8 +802,8 @@ export function SettingsView() {
                       }}
                     >
                       {apiServer.running
-                        ? `Running on port ${apiServer.port}`
-                        : 'Stopped'}
+                        ? t('Running on port {0}', apiServer.port)
+                        : t('Stopped')}
                     </span>
                     <Button
                       disabled={apiServerBusy}
@@ -831,14 +826,14 @@ export function SettingsView() {
                           setApiServerError(
                             e instanceof Error
                               ? e.message
-                              : 'Failed to change server state'
+                              : t('Failed to change server state')
                           )
                         } finally {
                           setApiServerBusy(false)
                         }
                       }}
                     >
-                      {apiServer.running ? 'Stop server' : 'Start server'}
+                      {apiServer.running ? t('Stop server') : t('Start server')}
                     </Button>
                     {apiServer.running && (
                       <Button
@@ -857,15 +852,15 @@ export function SettingsView() {
                             setApiServerError(
                               e instanceof Error
                                 ? e.message
-                                : 'Failed to rotate token'
+                                : t('Failed to rotate token')
                             )
                           } finally {
                             setApiServerBusy(false)
                           }
                         }}
-                        title="Stop and restart the server with a new token"
+                        title={t('Stop and restart the server with a new token')}
                       >
-                        Rotate token
+                        {t('Rotate token')}
                       </Button>
                     )}
                   </div>
@@ -878,7 +873,7 @@ export function SettingsView() {
                         className="text-small"
                         style={{ color: 'var(--color-text-muted)' }}
                       >
-                        Token
+                        {t('Token')}
                       </span>
                       <span
                         className="text-small font-mono"
@@ -890,7 +885,7 @@ export function SettingsView() {
                         size="sm"
                         onClick={() => setTokenRevealed((v) => !v)}
                       >
-                        {tokenRevealed ? 'Hide' : 'Reveal'}
+                        {tokenRevealed ? t('Hide') : t('Reveal')}
                       </Button>
                       <Button
                         size="sm"
@@ -898,7 +893,7 @@ export function SettingsView() {
                           navigator.clipboard?.writeText(apiServer.token ?? '')
                         }
                       >
-                        Copy
+                        {t('Copy')}
                       </Button>
                     </div>
                   )}
@@ -922,8 +917,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-4)',
             }}
           >
-            Template folders and the local API for production systems appear
-            when Expert mode (under Appearance) is on.
+            {t('Template folders and the local API for production systems appear when Expert mode (under Appearance) is on.')}
           </p>
         )}
 
@@ -940,7 +934,7 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            Privacy
+            {t('Privacy')}
           </h3>
           <label
             className="flex items-start text-small cursor-pointer"
@@ -952,15 +946,12 @@ export function SettingsView() {
               style={{ marginTop: 2 }}
               checked={settings.shareUsageStats}
               onChange={(e) => updateSettings({ shareUsageStats: e.target.checked })}
-              aria-label="Share anonymous usage statistics"
+              aria-label={t('Share anonymous usage statistics')}
             />
             <span>
-              <span style={{ color: 'var(--color-text)' }}>Share anonymous usage statistics</span>
+              <span style={{ color: 'var(--color-text)' }}>{t('Share anonymous usage statistics')}</span>
               <span className="block" style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-1)' }}>
-                Once a day the desktop app sends a random install number, the app version, your
-                operating system, your units, roughly how many patterns you have, and which
-                garments, exports and tools you used this month. Never your patterns,
-                measurements, names or files. It helps decide what to improve next.{' '}
+                {t('Once a day the desktop app sends a random install number, the app version, your operating system, your units, roughly how many patterns you have, and which garments, exports and tools you used this month. Never your patterns, measurements, names or files. It helps decide what to improve next.')}{' '}
                 <a
                   href="https://github.com/DRYTRIX/PatternSoft/blob/main/docs/privacy.md"
                   target="_blank"
@@ -968,7 +959,7 @@ export function SettingsView() {
                   className="focus-outline"
                   style={{ color: 'var(--color-accent)' }}
                 >
-                  Exactly what is sent
+                  {t('Exactly what is sent')}
                 </a>
               </span>
             </span>
@@ -986,16 +977,16 @@ export function SettingsView() {
               marginBottom: 'var(--space-3)',
             }}
           >
-            About
+            {t('About')}
           </h3>
           <div
             className="text-small"
             style={{ color: 'var(--color-text-muted)' }}
           >
-            <p>PatternSoft version {appVersion}</p>
+            <p>{t('PatternSoft version {0}', appVersion)}</p>
             <UpdateCheckControls />
             <p style={{ marginTop: 'var(--space-1)' }}>
-              Licensed under{' '}
+              {t('Licensed under')}{' '}
               <a
                 href="https://github.com/DRYTRIX/PatternSoft/blob/main/LICENSE"
                 target="_blank"
@@ -1003,9 +994,9 @@ export function SettingsView() {
                 className="focus-outline"
                 style={{ color: 'var(--color-accent)' }}
               >
-                MIT
+                {t('MIT')}
               </a>
-              . Source, issues, and releases on{' '}
+              {t('. Source, issues, and releases on')}{' '}
               <a
                 href="https://github.com/DRYTRIX/PatternSoft"
                 target="_blank"
@@ -1021,5 +1012,48 @@ export function SettingsView() {
         </section>
       </div>
     </div>
+  )
+}
+
+function LanguageSection({ value, onChange, hasUnsaved }: { value: LanguageSetting; onChange: (v: LanguageSetting) => void; hasUnsaved: boolean }) {
+  const system = LANGUAGES.find((l) => l.code === systemLanguage())?.name ?? 'English'
+  // The language loads when the window starts; a change shows after a restart.
+  const pending = resolveLanguage(value) !== currentLanguage()
+  return (
+    <section className="panel-chrome" style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-4)' }}>
+      <h3 className="text-panel-title" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-1)' }}>
+        {t('Language')}
+      </h3>
+      <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)' }}>
+        <label className="text-small" style={{ color: 'var(--color-text-muted)', width: 96 }} htmlFor="settings-language">
+          {t('Language')}
+        </label>
+        <select
+          id="settings-language"
+          className={`${selectStyle()} focus-outline`}
+          value={value}
+          onChange={(e) => onChange(e.target.value as LanguageSetting)}
+        >
+          <option value="system">{t('Same as the computer ({0})', system)}</option>
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code} lang={l.code}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {pending && (
+        <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-3)', marginTop: 'var(--space-3)' }} role="status">
+          <p className="text-small" style={{ color: 'var(--color-text-muted)', margin: 0 }}>
+            {hasUnsaved
+              ? t('The new language shows after a restart. Save your open patterns first: restarting closes them.')
+              : t('The new language shows after a restart.')}
+          </p>
+          <Button size="sm" variant="primary" disabled={hasUnsaved} onClick={() => window.location.reload()}>
+            {t('Restart now')}
+          </Button>
+        </div>
+      )}
+    </section>
   )
 }

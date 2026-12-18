@@ -36,6 +36,7 @@ import {
 import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import { markUsed } from '../../services/census'
 import { safeFileStem } from '../../utils/fileName'
+import { t as tr } from '../../i18n'
 
 export function CommandBar() {
   const {
@@ -106,13 +107,13 @@ export function CommandBar() {
 
   const handleSaveAsFile = async () => {
     if (!canSave) {
-      setMessage('Nothing to save — open a pattern first.', 2500)
+      setMessage(tr('Nothing to save — open a pattern first.'), 2500)
       return
     }
     const result = await requestSave()
     const record = result?.record ?? activeDocument?.pattern ?? null
     if (!record) {
-      setMessage('Save failed — no pattern data available.', 3000)
+      setMessage(tr('Save failed — no pattern data available.'), 3000)
       return
     }
     const project = { version: 1 as const, record }
@@ -136,7 +137,7 @@ export function CommandBar() {
               pattern: { ...record, projectPath: path },
             })
           }
-          setMessage('Project file saved.', 2000)
+          setMessage(tr('Project file saved.'), 2000)
         }
       } else {
         downloadTextFile(
@@ -144,11 +145,11 @@ export function CommandBar() {
           content,
           'application/json'
         )
-        setMessage('Project file saved.', 2000)
+        setMessage(tr('Project file saved.'), 2000)
       }
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : 'Failed to save project file',
+        e instanceof Error ? e.message : tr('Failed to save project file'),
         3000
       )
     }
@@ -162,11 +163,11 @@ export function CommandBar() {
       )
     const maybeRecord = isRecordContainer(parsed) ? parsed.record : parsed
     if (!maybeRecord || typeof maybeRecord !== 'object')
-      throw new Error('Invalid project file (missing record)')
+      throw new Error(tr('Invalid project file (missing record)'))
     const rObj = maybeRecord as Record<string, unknown>
     const t = rObj.type
     if (t !== 'visual' && t !== 'formula')
-      throw new Error('Invalid project file (unknown type)')
+      throw new Error(tr('Invalid project file (unknown type)'))
     const r = rObj as unknown as PatternRecord
     const now = new Date().toISOString()
     const id = createId('file')
@@ -184,7 +185,7 @@ export function CommandBar() {
       name: record.name || 'Imported',
       pattern: record,
     })
-    setMessage('Opened project file.', 2200)
+    setMessage(tr('Opened project file.'), 2200)
   }, [openDocument, setMessage])
 
   const openImportedRecord = useCallback(
@@ -205,7 +206,7 @@ export function CommandBar() {
         name: record.name || 'Imported',
         pattern: record,
       })
-      setMessage('Imported bundle.', 2200)
+      setMessage(tr('Imported bundle.'), 2200)
     },
     [openDocument, setMessage]
   )
@@ -228,7 +229,7 @@ export function CommandBar() {
       parseAndOpenProject(raw, path)
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Failed to open project file'
+        err instanceof Error ? err.message : tr('Failed to open project file')
       setMessage(msg, 3500)
     }
   }, [parseAndOpenProject, setMessage])
@@ -251,20 +252,20 @@ export function CommandBar() {
       const record = await importPatternBundle(bytes)
       openImportedRecord(record, path)
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to open bundle'
+      const msg = err instanceof Error ? err.message : tr('Failed to open bundle')
       setMessage(msg, 3500)
     }
   }, [openImportedRecord, setMessage])
 
   const handleSaveAsBundle = async () => {
     if (!canSave) {
-      setMessage('Nothing to export — open a pattern first.', 2500)
+      setMessage(tr('Nothing to export — open a pattern first.'), 2500)
       return
     }
     const result = await requestSave()
     const record = result?.record ?? activeDocument?.pattern ?? null
     if (!record) {
-      setMessage('Export failed — no pattern data available.', 3000)
+      setMessage(tr('Export failed — no pattern data available.'), 3000)
       return
     }
     try {
@@ -280,7 +281,7 @@ export function CommandBar() {
         })
         if (!path) return
         await tauriWriteBinaryFile(String(path), bytes)
-        setMessage('Bundle exported.', 2000)
+        setMessage(tr('Bundle exported.'), 2000)
       } else {
         const ab = bytes.buffer.slice(
           bytes.byteOffset,
@@ -293,11 +294,11 @@ export function CommandBar() {
         a.download = filename
         a.click()
         URL.revokeObjectURL(url)
-        setMessage('Bundle exported.', 2000)
+        setMessage(tr('Bundle exported.'), 2000)
       }
     } catch (e) {
       setMessage(
-        e instanceof Error ? e.message : 'Failed to export bundle',
+        e instanceof Error ? e.message : tr('Failed to export bundle'),
         3000
       )
     }
@@ -423,7 +424,7 @@ export function CommandBar() {
             .then((record) =>
               openDocument({ id: record.id, type: 'visual', name: record.name, pattern: record })
             )
-            .catch((err) => setMessage(err instanceof Error ? err.message : 'Failed to load example', 4000))
+            .catch((err) => setMessage(err instanceof Error ? err.message : tr('Failed to load example'), 4000))
           break
       }
     }
@@ -503,8 +504,8 @@ export function CommandBar() {
           <summary
             className="list-none cursor-pointer w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 focus-outline"
             style={{ color: 'var(--color-text)' }}
-            title="Menu"
-            aria-label="Menu"
+            title={tr('Menu')}
+            aria-label={tr('Menu')}
           >
             <svg
               width="16"
@@ -529,7 +530,7 @@ export function CommandBar() {
               onClick={() => setNewDocumentModalOpen(true)}
               role="menuitem"
             >
-              New (Ctrl/Cmd+N)
+              {tr('New (Ctrl/Cmd+N)')}
             </button>
             <button
               type="button"
@@ -544,7 +545,7 @@ export function CommandBar() {
               }}
               role="menuitem"
             >
-              My patterns (Home)
+              {tr('My patterns (Home)')}
             </button>
             <button
               type="button"
@@ -555,7 +556,7 @@ export function CommandBar() {
               }}
               role="menuitem"
             >
-              Open from file… (Ctrl/Cmd+O)
+              {tr('Open from file… (Ctrl/Cmd+O)')}
             </button>
             <button
               type="button"
@@ -566,7 +567,7 @@ export function CommandBar() {
               }}
               role="menuitem"
             >
-              Open from bundle…
+              {tr('Open from bundle…')}
             </button>
             <div
               className="border-t my-1"
@@ -579,7 +580,7 @@ export function CommandBar() {
               onClick={() => requestSave()}
               role="menuitem"
             >
-              Save (Ctrl/Cmd+S)
+              {tr('Save (Ctrl/Cmd+S)')}
             </button>
             <button
               type="button"
@@ -588,7 +589,7 @@ export function CommandBar() {
               onClick={() => void handleSaveAsFile()}
               role="menuitem"
             >
-              Save as file…
+              {tr('Save as file…')}
             </button>
             <button
               type="button"
@@ -597,7 +598,7 @@ export function CommandBar() {
               onClick={() => void handleSaveAsBundle()}
               role="menuitem"
             >
-              Export bundle…
+              {tr('Export bundle…')}
             </button>
             <div
               className="border-t my-1"
@@ -610,7 +611,7 @@ export function CommandBar() {
               onClick={() => docUndo?.onUndo()}
               role="menuitem"
             >
-              Undo (Ctrl/Cmd+Z)
+              {tr('Undo (Ctrl/Cmd+Z)')}
             </button>
             <button
               type="button"
@@ -619,7 +620,7 @@ export function CommandBar() {
               onClick={() => docUndo?.onRedo()}
               role="menuitem"
             >
-              Redo (Ctrl/Cmd+Shift+Z)
+              {tr('Redo (Ctrl/Cmd+Shift+Z)')}
             </button>
             <div
               className="border-t my-1"
@@ -633,7 +634,7 @@ export function CommandBar() {
                   onClick={toggleTimelinePanel}
                   role="menuitem"
                 >
-                  Toggle timeline panel
+                  {tr('Toggle timeline panel')}
                 </button>
                 <button
                   type="button"
@@ -641,7 +642,7 @@ export function CommandBar() {
                   onClick={toggleInspectorPanel}
                   role="menuitem"
                 >
-                  Toggle inspector panel
+                  {tr('Toggle inspector panel')}
                 </button>
               </>
             )}
@@ -657,7 +658,7 @@ export function CommandBar() {
               }}
               role="menuitem"
             >
-              {kioskMode ? 'Exit fullscreen' : 'Fullscreen'}
+              {kioskMode ? tr('Exit fullscreen') : tr('Fullscreen')}
             </button>
             <div
               className="border-t my-1"
@@ -675,7 +676,7 @@ export function CommandBar() {
               }
               role="menuitem"
             >
-              Measurements
+              {tr('Measurements')}
             </button>
             <button
               type="button"
@@ -689,7 +690,7 @@ export function CommandBar() {
               }
               role="menuitem"
             >
-              Settings
+              {tr('Settings')}
             </button>
             <button
               type="button"
@@ -697,7 +698,7 @@ export function CommandBar() {
               onClick={() => setBiasCalcOpen(true)}
               role="menuitem"
             >
-              Bias strip calculator
+              {tr('Bias strip calculator')}
             </button>
             <div
               className="border-t my-1"
@@ -709,7 +710,7 @@ export function CommandBar() {
               onClick={() => openHelp()}
               role="menuitem"
             >
-              Help (?)
+              {tr('Help (?)')}
             </button>
             <button
               type="button"
@@ -720,7 +721,7 @@ export function CommandBar() {
               }}
               role="menuitem"
             >
-              Take the tour
+              {tr('Take the tour')}
             </button>
           </div>
         </details>
@@ -730,7 +731,7 @@ export function CommandBar() {
           type="button"
           className="cmdbar-search"
           onClick={() => setCommandPaletteOpen(true)}
-          title="Search commands (Ctrl/Cmd+K)"
+          title={tr('Search commands (Ctrl/Cmd+K)')}
         >
           <svg
             width="13"
@@ -744,7 +745,7 @@ export function CommandBar() {
             <circle cx="11" cy="11" r="7" />
             <path d="m21 21-4.3-4.3" />
           </svg>
-          <span className="label">Search commands, tools, patterns…</span>
+          <span className="label">{tr('Search commands, tools, patterns…')}</span>
           <kbd>⌘K</kbd>
         </button>
 
@@ -759,14 +760,14 @@ export function CommandBar() {
         {isPatternEditorDocument(activeDocument?.type) && (
           <nav
             className="flex items-center shrink-0"
-            aria-label="Mode"
+            aria-label={tr('Mode')}
             style={{ marginLeft: 'var(--space-1)' }}
           >
             {(
               [
-                { mode: 'draft', label: 'Draft', title: 'Draw and edit your pattern pieces' },
-                { mode: 'grade', label: 'Sizes', title: 'Compare and grade sizes side by side' },
-                { mode: 'layout', label: 'Cutting layout', title: 'Arrange pieces on your fabric width to see how much fabric you need' },
+                { mode: 'draft', label: tr('Draft'), title: tr('Draw and edit your pattern pieces') },
+                { mode: 'grade', label: tr('Sizes'), title: tr('Compare and grade sizes side by side') },
+                { mode: 'layout', label: tr('Cutting layout'), title: tr('Arrange pieces on your fabric width to see how much fabric you need') },
               ] as const
             ).map((t) => (
               <button
@@ -791,8 +792,8 @@ export function CommandBar() {
             type="button"
             className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
             style={{ color: 'var(--color-text-muted)' }}
-            title="Version history — a per-pattern timeline, not a property of the current selection"
-            aria-label="Version history"
+            title={tr('Version history — a per-pattern timeline, not a property of the current selection')}
+            aria-label={tr('Version history')}
             onClick={() => setHistoryDrawerOpen(true)}
           >
             <svg
@@ -816,8 +817,8 @@ export function CommandBar() {
           type="button"
           className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
           style={{ color: 'var(--color-text-muted)' }}
-          title="Undo (Ctrl/Cmd+Z)"
-          aria-label="Undo"
+          title={tr('Undo (Ctrl/Cmd+Z)')}
+          aria-label={tr('Undo')}
           disabled={!docUndo?.canUndo}
           onClick={() => docUndo?.onUndo()}
         >
@@ -840,8 +841,8 @@ export function CommandBar() {
           type="button"
           className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
           style={{ color: 'var(--color-text-muted)' }}
-          title="Redo (Ctrl/Cmd+Shift+Z)"
-          aria-label="Redo"
+          title={tr('Redo (Ctrl/Cmd+Shift+Z)')}
+          aria-label={tr('Redo')}
           disabled={!docUndo?.canRedo}
           onClick={() => docUndo?.onRedo()}
         >
@@ -872,9 +873,9 @@ export function CommandBar() {
               onClick={toggleTimelinePanel}
               className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
               style={{ color: 'var(--color-text-muted)' }}
-              title={timelinePanelOpen ? 'Hide pieces panel' : 'Show pieces panel'}
+              title={timelinePanelOpen ? tr('Hide pieces panel') : tr('Show pieces panel')}
               aria-label={
-                timelinePanelOpen ? 'Hide pieces panel' : 'Show pieces panel'
+                timelinePanelOpen ? tr('Hide pieces panel') : tr('Show pieces panel')
               }
               aria-expanded={timelinePanelOpen}
             >
@@ -900,10 +901,10 @@ export function CommandBar() {
               className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
               style={{ color: 'var(--color-text-muted)' }}
               title={
-                inspectorPanelOpen ? 'Hide properties panel' : 'Show properties panel'
+                inspectorPanelOpen ? tr('Hide properties panel') : tr('Show properties panel')
               }
               aria-label={
-                inspectorPanelOpen ? 'Hide properties panel' : 'Show properties panel'
+                inspectorPanelOpen ? tr('Hide properties panel') : tr('Show properties panel')
               }
               aria-expanded={inspectorPanelOpen}
             >
@@ -930,8 +931,8 @@ export function CommandBar() {
           type="button"
           className="shrink-0 w-8 h-8 rounded flex items-center justify-center hover:bg-[var(--color-gray-200)] dark:hover:bg-white/10"
           style={{ color: 'var(--color-text-muted)' }}
-          title="Keyboard shortcuts (?)"
-          aria-label="Help"
+          title={tr('Keyboard shortcuts (?)')}
+          aria-label={tr('Help')}
           onClick={() => openHelp()}
         >
           <svg
@@ -956,14 +957,14 @@ export function CommandBar() {
             <summary
               className="list-none cursor-pointer btn-secondary flex items-center text-small focus-outline"
               style={{ gap: 6, padding: '5px 10px', borderRadius: 'var(--input-radius)' }}
-              title="Print at home or export for a print shop / cutting machine"
+              title={tr('Print at home or export for a print shop / cutting machine')}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M6 9V3h12v6" />
                 <rect x="3" y="9" width="18" height="8" rx="2" />
                 <path d="M6 14h12v7H6z" />
               </svg>
-              Print &amp; export
+              {tr('Print & export')}
             </summary>
             <div className="absolute right-0 top-full z-50 mt-1 panel-chrome dropdown-menu" role="menu" style={{ width: 280 }}>
               <button
@@ -976,9 +977,9 @@ export function CommandBar() {
                   window.dispatchEvent(new CustomEvent('patternsoft-request-print'))
                 }}
               >
-                <span className="block font-medium">Print at home…</span>
+                <span className="block font-medium">{tr('Print at home…')}</span>
                 <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  Tiled pages for A4 or Letter, with a test square to check the scale.
+                  {tr('Tiled pages for A4 or Letter, with a test square to check the scale.')}
                 </span>
               </button>
               <button
@@ -991,9 +992,9 @@ export function CommandBar() {
                   window.dispatchEvent(new CustomEvent('patternsoft-request-export'))
                 }}
               >
-                <span className="block font-medium">Export file…</span>
+                <span className="block font-medium">{tr('Export file…')}</span>
                 <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  PDF, SVG or DXF — for copy shops, projectors and cutting machines.
+                  {tr('PDF, SVG or DXF — for copy shops, projectors and cutting machines.')}
                 </span>
               </button>
             </div>
@@ -1008,18 +1009,18 @@ export function CommandBar() {
             style={{ color: 'var(--color-text-muted)' }}
             aria-live="polite"
           >
-            Unsaved
+            {tr('Unsaved')}
           </span>
         )}
         {(canSave || dirty || isPatternEditorDocument(activeDocument?.type)) && (
           <button
             type="button"
             className="btn-primary px-3 py-1.5 text-small shrink-0"
-            title="Save (Ctrl/Cmd+S)"
+            title={tr('Save (Ctrl/Cmd+S)')}
             disabled={!canSave || saving}
             onClick={() => requestSave()}
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? tr('Saving…') : tr('Save')}
           </button>
         )}
       </div>
@@ -1029,7 +1030,7 @@ export function CommandBar() {
         type="file"
         accept=".json,.patternsoft.json,application/json"
         className="sr-only"
-        aria-label="Open PatternSoft project file"
+        aria-label={tr('Open PatternSoft project file')}
         onChange={(e) => {
           const file = e.target.files?.[0]
           if (!file) return
@@ -1041,7 +1042,7 @@ export function CommandBar() {
               const msg =
                 err instanceof Error
                   ? err.message
-                  : 'Failed to open project file'
+                  : tr('Failed to open project file')
               setMessage(msg, 3500)
             }
           }
@@ -1054,7 +1055,7 @@ export function CommandBar() {
         type="file"
         accept=".patternsoftbundle,.zip,application/zip"
         className="sr-only"
-        aria-label="Open PatternSoft bundle"
+        aria-label={tr('Open PatternSoft bundle')}
         onChange={(e) => {
           const file = e.target.files?.[0]
           if (!file) return
@@ -1067,7 +1068,7 @@ export function CommandBar() {
               openImportedRecord(record, null)
             } catch (err) {
               const msg =
-                err instanceof Error ? err.message : 'Failed to open bundle'
+                err instanceof Error ? err.message : tr('Failed to open bundle')
               setMessage(msg, 3500)
             }
           }
@@ -1136,7 +1137,7 @@ export function CommandBar() {
             const block = getBlock(choice.blockId)
             const { pieces, grading } = createStandardSizedPattern(block.id)
             const docId = createId('garment')
-            const name = `${block.name} — sizes ${STANDARD_SIZES[0].id}–${STANDARD_SIZES[STANDARD_SIZES.length - 1].id}`
+            const name = tr('{0} — sizes {1}–{2}', block.name, STANDARD_SIZES[0].id, STANDARD_SIZES[STANDARD_SIZES.length - 1].id)
             const now = new Date().toISOString()
             openDocument({
               id: docId,
@@ -1162,8 +1163,8 @@ export function CommandBar() {
           openVisualFromTemplate(choice.template, choice.size).catch((e) => {
             // If a template fails to load, keep UX simple and fall back to blank.
             const msg =
-              e instanceof Error ? e.message : 'Template failed to load'
-            setMessage(`${msg}. Opened a blank canvas instead.`, 3500)
+              e instanceof Error ? e.message : tr('Template failed to load')
+            setMessage(tr('{0}. Opened a blank canvas instead.', msg), 3500)
             newDocument('visual')
           })
         }}

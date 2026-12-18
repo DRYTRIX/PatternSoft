@@ -16,6 +16,7 @@ import type { GradingTable, Notch, PathPoint, PatternPiece, PieceAnnotation } fr
 import { createPointId } from '../types/visual'
 import { foldSegmentIndex } from './layout/cutting'
 import { getEffectiveSeamAllowance, pieceHitTest } from './visualEngine'
+import { t } from '../i18n'
 
 type XY = { x: number; y: number }
 
@@ -131,7 +132,7 @@ function xy(p: XY): XY {
 
 export function applyOpening(piece: PatternPiece, grading: GradingTable, opts: OpeningOptions): OpeningResult {
   const plan = planOpening(piece, opts)
-  if (!plan) throw new Error('This piece has no fold or centre seam to open.')
+  if (!plan) throw new Error(t('This piece has no fold or centre seam to open.'))
   const n = piece.points.length
   const i = plan.segment
   const A = piece.points[i]

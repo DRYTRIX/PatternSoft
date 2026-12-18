@@ -7,6 +7,7 @@
  * a real provider to call — it is not needed for this to be useful today.
  */
 import type { Fabric } from './fabricLibrary'
+import { t } from '../i18n'
 
 export interface FabricSubstitutionWeights {
   weight?: number
@@ -76,7 +77,7 @@ export function suggestFabricSubstitutes(
       const s = closeness(target.weightGsm, candidate.weightGsm, 150)
       weightedScore += s * w.weight
       weightSum += w.weight
-      if (s > 0.7) reasons.push(`similar weight (${candidate.weightGsm} vs ${target.weightGsm} gsm)`)
+      if (s > 0.7) reasons.push(t('similar weight ({0} vs {1} gsm)', candidate.weightGsm, target.weightGsm))
     }
     if (target.stretch != null && candidate.stretch != null) {
       const s = closeness(target.stretch, candidate.stretch, 0.5)

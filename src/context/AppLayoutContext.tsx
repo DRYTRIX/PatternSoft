@@ -64,7 +64,7 @@ function createId(prefix: string): string {
 
 export function AppLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppLayoutState>(() => {
-    let theme: 'light' | 'dark' | 'dark-dim' = 'light'
+    let theme: 'light' | 'dark' | 'dark-dim'
     try {
       const rawSettings = typeof localStorage !== 'undefined' ? localStorage.getItem('patternsoft-settings:v1') : null
       const parsed = rawSettings ? (JSON.parse(rawSettings) as { theme?: unknown }) : null
@@ -163,7 +163,8 @@ export function AppLayoutProvider({ children }: { children: ReactNode }) {
 
   const newDocument = useCallback((type: Exclude<DocumentType, 'repository' | 'settings' | 'measurementManager'>) => {
     setState((s) => {
-      // Tools get a plain name ("Make a shape"); drawings are numbered drafts.
+      // Tools get a plain name ("Make a shape"); drawings are numbered drafts. Kept in English
+      // and translated where the tab shows it.
       const base = type === 'generator' ? 'Make a shape' : 'Untitled'
       const count = s.documents.filter((d) => d.name.startsWith(base)).length
       const name = count === 0 ? base : `${base} ${count + 1}`

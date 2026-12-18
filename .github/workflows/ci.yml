@@ -61,19 +61,26 @@ jobs:
       matrix:
         include:
           - name: Windows x64
+            slug: windows-x64
             os: windows-latest
             args: ''
             rust-targets: ''
-          - name: macOS Apple silicon
+          # Both Macs build one after the other on one runner: GitHub often has no second macOS
+          # runner free, and a job that waits too long for one fails without running.
+          - name: macOS Apple silicon + Intel
+            slug: macos
             os: macos-latest
             args: --target aarch64-apple-darwin
-            rust-targets: aarch64-apple-darwin
-          - name: macOS Intel
-            os: macos-latest
-            args: --target x86_64-apple-darwin
-            rust-targets: x86_64-apple-darwin
+            args2: --target x86_64-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
           - name: Linux x64
+            slug: linux-x64
             os: ubuntu-22.04
+            args: ''
+            rust-targets: ''
+          - name: Linux ARM64
+            slug: linux-arm64
+            os: ubuntu-22.04-arm
             args: ''
             rust-targets: ''
     runs-on: ${{ matrix.os }}
@@ -98,7 +105,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: ${{ matrix.os }}-${{ matrix.rust-targets }}
+          key: ${{ matrix.slug }}
 
       - name: Install dependencies
         run: npm ci
@@ -107,6 +114,12 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         with:
           args: ${{ matrix.args }}
+
+      - name: Build desktop app (second target)
+        if: matrix.args2
+        uses: tauri-apps/tauri-action@v0
+        with:
+          args: ${{ matrix.args2 }}
 
       - name: Let the AppImage use the system's Wayland libraries
         # The bundled ones leave the window blank on newer systems (issue #6).
@@ -118,7 +131,7 @@ jobs:
       - name: Upload bundles
         uses: actions/upload-artifact@v7
         with:
-          name: patternsoft-${{ matrix.os }}-${{ matrix.rust-targets || 'x64' }}-${{ github.sha }}
+          name: patternsoft-${{ matrix.slug }}-${{ github.sha }}
           if-no-files-found: error
           retention-days: 14
           path: |

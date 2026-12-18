@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 /**
  * Bias strip calculator: how many strips and how much fabric when
  * total bias length and strip width are known, with adjustable fabric width.
@@ -92,12 +93,12 @@ export function calculateBiasStrips(input: BiasStripInputs): BiasStripResult {
   let summary: string
   if (fabricW > 0 && fabricL > 0) {
     summary = isEnough
-      ? `Your fabric (${fabricW}×${fabricL} mm) yields ~${Math.round(lengthYieldedMm)} mm — enough. Cut ${numStrips} strip(s).`
-      : `Your fabric yields ~${Math.round(lengthYieldedMm)} mm; you need ${total} mm. Use length ≥ ${recommendedFabricLengthMm != null ? Math.ceil(recommendedFabricLengthMm) : '?'} mm or a ${Math.ceil(squareSide)} mm square.`
+      ? t('Your fabric ({0}×{1} mm) yields ~{2} mm — enough. Cut {3} strip(s).', fabricW, fabricL, Math.round(lengthYieldedMm), numStrips)
+      : t('Your fabric yields ~{0} mm; you need {1} mm. Use length ≥ {2} mm or a {3} mm square.', Math.round(lengthYieldedMm), total, recommendedFabricLengthMm != null ? Math.ceil(recommendedFabricLengthMm) : '?', Math.ceil(squareSide))
   } else if (fabricW > 0) {
-    summary = `Width ${fabricW} mm: use length ≥ ${recommendedFabricLengthMm != null ? Math.ceil(recommendedFabricLengthMm) : '?'} mm, or a ${Math.ceil(squareSide)} mm square. Cut ${numStrips} strip(s).`
+    summary = t('Width {0} mm: use length ≥ {1} mm, or a {2} mm square. Cut {3} strip(s).', fabricW, recommendedFabricLengthMm != null ? Math.ceil(recommendedFabricLengthMm) : '?', Math.ceil(squareSide), numStrips)
   } else {
-    summary = `Use a ${Math.ceil(squareSide)} mm square (√(length × width)).`
+    summary = t('Use a {0} mm square (√(length × width)).', Math.ceil(squareSide))
   }
 
   return {

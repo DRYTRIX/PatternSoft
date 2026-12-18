@@ -13,6 +13,7 @@ import {
 } from '../services/blocks'
 import { DialogShell } from './DialogShell'
 import { markUsed } from '../services/census'
+import { t, tn } from '../i18n'
 
 /**
  * Sizes for a pattern drafted from measurements: add standard sizes or someone's saved
@@ -57,7 +58,7 @@ export function SizesDialog({
         .map((p) => ({
           key: `profile:${p.id}`,
           name: p.name.slice(0, 24),
-          label: `${p.name} — saved measurements`,
+          label: t('{0} — saved measurements', p.name),
           size: { name: p.name.slice(0, 24), measurements: p.measurements },
         })),
     ],
@@ -81,17 +82,17 @@ export function SizesDialog({
     onApply(
       next,
       skippedPieces.length
-        ? `Added ${added}. ${skippedPieces.join(', ')} kept one size — its outline was changed by hand.`
-        : `Added size${sizes.length === 1 ? '' : 's'} ${added}.`
+        ? t('Added {0}. {1} kept one size — its outline was changed by hand.', added, skippedPieces.join(', '))
+        : tn(sizes.length, 'Added size {1}.', 'Added sizes {1}.', added)
     )
     onClose()
   }
 
   return (
-    <DialogShell open={open} onClose={onClose} header="Sizes" maxWidth="max-w-lg" ariaLabel="Sizes">
+    <DialogShell open={open} onClose={onClose} header={t('Sizes')} maxWidth="max-w-lg" ariaLabel={t('Sizes')}>
       <div className="flex flex-col text-small" style={{ gap: 'var(--space-4)' }}>
         <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
-          <h3 className="section-label">In this pattern</h3>
+          <h3 className="section-label">{t('In this pattern')}</h3>
           <div className="flex flex-wrap" style={{ gap: 'var(--space-2)' }}>
             {grading.sizes.map((s) => (
               <span
@@ -108,16 +109,16 @@ export function SizesDialog({
                 {s}
                 {s === grading.baseSize ? (
                   <span className="text-xs" style={{ color: 'var(--color-text-muted)', paddingRight: 6 }}>
-                    base
+                    {t('base')}
                   </span>
                 ) : (
                   <button
                     type="button"
                     className="icon-btn"
                     style={{ width: 20, height: 20 }}
-                    aria-label={`Remove size ${s}`}
-                    title={`Remove size ${s}`}
-                    onClick={() => onApply(removeSize(grading, s), `Removed size ${s}.`)}
+                    aria-label={t('Remove size {0}', s)}
+                    title={t('Remove size {0}', s)}
+                    onClick={() => onApply(removeSize(grading, s), t('Removed size {0}.', s))}
                   >
                     ×
                   </button>
@@ -126,18 +127,18 @@ export function SizesDialog({
             ))}
           </div>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
-            You edit the <strong>base</strong> size; changes you make to it carry over to every other size.
+            {t('You edit the')}{' '}<strong>{t('base')}</strong>{' '}{t('size; changes you make to it carry over to every other size.')}
           </p>
         </section>
 
         {draftable ? (
           <section className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
-            <h3 className="section-label">Add sizes</h3>
+            <h3 className="section-label">{t('Add sizes')}</h3>
             <p className="text-xs" style={{ color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
-              Each size is drafted from its own measurements with the same {/^[A-Z]-/.test(blockName) ? blockName : blockName.toLowerCase()} recipe.
+              {t('Each size is drafted from its own measurements with the same')}{' '}{/^[A-Z]-/.test(blockName) ? blockName : blockName.toLowerCase()}{' '}{t('recipe.')}
             </p>
             {candidates.length === 0 ? (
-              <p style={{ color: 'var(--color-text-muted)' }}>Every standard size and saved person is already in this pattern.</p>
+              <p style={{ color: 'var(--color-text-muted)' }}>{t('Every standard size and saved person is already in this pattern.')}</p>
             ) : (
               <div className="grid grid-cols-2" style={{ gap: '6px var(--space-3)' }}>
                 {candidates.map((c) => (
@@ -151,20 +152,19 @@ export function SizesDialog({
           </section>
         ) : (
           <p style={{ color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
-            This pattern wasn't drafted from measurements, so sizes can't be drafted automatically. To grade it by hand,
-            open <strong>Advanced → Grading</strong> in the right panel.
+            {t("This pattern wasn't drafted from measurements, so sizes can't be drafted automatically. To grade it by hand, open")}{' '}<strong>{t('Advanced → Grading')}</strong>{' '}{t('in the right panel.')}
           </p>
         )}
 
         <div className="flex justify-end" style={{ gap: 'var(--space-2)' }}>
           {draftable && (
             <button type="button" className="btn-secondary px-3 py-2 text-small" onClick={onClose}>
-              Cancel
+              {t('Cancel')}
             </button>
           )}
           {draftable && (
             <button type="button" className="btn-primary px-3 py-2 text-small" disabled={picked.size === 0} onClick={apply}>
-              {picked.size ? `Add ${picked.size} size${picked.size === 1 ? '' : 's'}` : 'Add sizes'}
+              {picked.size ? tn(picked.size, 'Add {0} size', 'Add {0} sizes') : t('Add sizes')}
             </button>
           )}
         </div>

@@ -6,6 +6,60 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.6.0] – 2026-12-18
+
+### Added
+
+- **PatternSoft in Dutch, French and German**: pick the language in Settings (or follow the
+  system). Everything is translated: menus, dialogs, hints, piece and seam names, the notes on the
+  pieces, warnings, and the printed PDF and tech pack. Names the app makes from others (a facing,
+  a lining, a copy) translate too, and lengths are written with a decimal comma (2,5 cm). Typing
+  either 2,5 or 2.5 works. DXF files stay in English, for the cutting machines and CAD programs that
+  read them.
+- **Raglan T-shirt and raglan sweatshirt**: sleeves that run up to the neckline in a slanted seam,
+  drafted so each raglan seam is as long as the body's, front and back. The 3D view shows the
+  sleeves over the shoulders and the raglan seams.
+- **More garment details**, each shown in the 3D view:
+  - a **shirt collar on a stand**: a stand that buttons at the front and a collar sewn into it,
+    with notches at the centre back, shoulders and centre front. In 3D the stand closes at the top
+    button and the collar points spread over it;
+  - **sleeve plackets** on the shirt: the slit marked on the sleeve, and the placket strip;
+  - a **lining** for straight, A-line and gored skirts and for dresses: the body pieces again,
+    2.5 cm shorter with a narrow hem, in their own Lining group;
+  - **patch pockets** on the front of straight, A-line and pull-on skirts, their places marked;
+  - **welt back pockets** on trousers and shorts: the opening marked, with the welt and the
+    pocket bag.
+- **Linux on ARM64**: an AppImage, .deb and .rpm for 64-bit ARM (aarch64) alongside the x64 ones.
+- **More sizes: EU 34 to EU 54** (UK 6 to 26). Start someone's measurements from any of them,
+  add them to a drafted pattern, or get all eleven in a multi-size pattern. Every garment is
+  checked to draft cleanly in every size.
+- In the **Sizes** view every size now looks different: after the first five colours, sizes are
+  drawn dashed and then dotted, in the pieces and in the legend.
+- **Measurement files**: import a person's measurements from a Seamly2D or Valentina file
+  (`.smis`, `.vit`) or a CSV table in My measurements, and export them as a `.vit` file or a CSV.
+  The import says which measurements the file had, which were taken from the standard size, and
+  what it did not use.
+- **A privacy notice on first start**: it says what the anonymous usage statistics and the update
+  check send, and can turn either off. Nothing is sent until it is closed.
+- **Release signing, ready to switch on**: the release workflow signs and notarizes the Mac apps
+  once Apple Developer ID secrets are added, and signs the Windows installers and portable exe
+  through SignPath once its project is set up. See `docs/code-signing.md`.
+
+### Changed
+
+- **Faster start-up**: the app loads the home screen first and fetches the editor, the 3D view and
+  the export code when you first need them; each language is loaded only when picked.
+- **"Make a shape" in a parametric pattern**: generated shapes (circle skirt, flounce, cuff…) in a
+  piece's timeline now regenerate from formulas, per size, so they grade like any other piece.
+- Release builds make both macOS installers (Apple silicon and Intel) one after the other on the
+  same runner, so a busy macOS queue no longer fails the release.
+- The help counts the garments from the library instead of a fixed number.
+- Dependencies updated: Tauri 2.13, React 19.3, three.js 0.187, pdf.js 6, rusqlite 0.44, axum 0.8 and
+  others; the tools behind the scenes move to Vite 8, ESLint 10 and Vitest 5.
+- Docs: a new README with screenshots, issue and pull request templates, a security policy, a
+  code of conduct and a docs index; the roadmap status, the parametric model, the release
+  checklist and the comparison with similar tools are brought up to date.
+
 ## [0.5.0] – 2026-12-16
 
 ### Added

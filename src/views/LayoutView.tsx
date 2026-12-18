@@ -3,7 +3,7 @@ import type { PatternRecord } from '../services/repository'
 import type { PatternPiece, GradingTable } from '../types/visual'
 import { getBounds, getPieceAreaMm, pieceToPathD } from '../services/visualEngine'
 import { pieceLabelPlacement } from '../services/pieceRendering'
-import { cutText } from '../utils/pieceLabel'
+import { cutText, pieceDisplayName } from '../utils/pieceLabel'
 import { applyPlacement, centerOf } from '../services/layout/placement'
 import { type Placement } from '../services/layout/autoNest'
 import { INTERFACING_WIDTH_MM, estimateInterfacingMm, formatFabricLength, layoutCopies, layoutWidthMm, nestForCutting, sourceIdOf } from '../services/layout/cutting'
@@ -17,6 +17,7 @@ import { useLayoutUndoContext } from '../context/LayoutUndoContext'
 import { mmToUnit } from '../utils/units'
 import { LengthInput } from '../ui/LengthInput'
 import { markUsed } from '../services/census'
+import { t as tr } from '../i18n'
 
 const LAYOUT_UNDO_MAX_HISTORY = 20
 
@@ -392,7 +393,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     let hit = labelCache.current.get(key)
     if (!hit) {
       // Readable on screen (the view scales with the fabric) but never wider than the piece.
-      const name = p.name || 'Piece'
+      const name = pieceDisplayName(p.name)
       const fits = ((b.maxX - b.minX) * 0.85) / (name.length * 0.6 + 0.4)
       let fs = Math.max(10, Math.min(Math.max(minFs, 28), fits, (b.maxY - b.minY) * 0.15))
       let spot = pieceLabelPlacement(p, name.length * fs * 0.6 + fs * 0.4, fs * 2.4)
@@ -412,7 +413,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
       <div className="panel-chrome" style={{ padding: 'var(--space-4)' }}>
         <EmptyState
           compact
-          title="Layout currently supports visual patterns only. Open a visual pattern to arrange pieces for print."
+          title={tr('Layout currently supports visual patterns only. Open a visual pattern to arrange pieces for print.')}
         />
       </div>
     )
@@ -422,27 +423,27 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
     <div className="@container flex flex-col h-full min-h-0 overflow-auto" style={{ gap: 'var(--space-3)' }}>
       <div className="flex items-center justify-between flex-wrap" style={{ gap: 'var(--space-3)' }}>
         <div>
-          <h2 className="text-window-title" style={{ color: 'var(--color-text)' }}>Cutting layout</h2>
+          <h2 className="text-window-title" style={{ color: 'var(--color-text)' }}>{tr('Cutting layout')}</h2>
           <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-            Fabric {mmToUnit(sheetWidthMm, settings.units).toFixed(0)} {settings.units === 'in' ? '″' : settings.units} wide,{' '}
-            {folded ? 'folded in half' : 'single layer'} · you need{' '}
+            {tr('Fabric')}{' '}{mmToUnit(sheetWidthMm, settings.units).toFixed(0)} {settings.units === 'in' ? '″' : settings.units}{' '}{tr('wide,')}{' '}
+            {folded ? tr('folded in half') : tr('single layer')}{' '}{tr('· you need')}{' '}
             <strong style={{ color: 'var(--color-text)' }}>{formatFabricLength(usedHeight, settings.units)}</strong>{' '}
-            · {(utilization * 100).toFixed(0)}% of the fabric used · dashed lines are the stitching lines
+            · {(utilization * 100).toFixed(0)}{tr('% of the fabric used · dashed lines are the stitching lines')}
           </p>
           {interfacingMm != null && (
             <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-              Interfacing, {mmToUnit(INTERFACING_WIDTH_MM, settings.units).toFixed(0)} {settings.units === 'in' ? '″' : settings.units} wide, single layer: about{' '}
+              {tr('Interfacing,')}{' '}{mmToUnit(INTERFACING_WIDTH_MM, settings.units).toFixed(0)} {settings.units === 'in' ? '″' : settings.units}{' '}{tr('wide, single layer: about')}{' '}
               <strong style={{ color: 'var(--color-text)' }}>{formatFabricLength(interfacingMm, settings.units)}</strong>
             </p>
           )}
           {outOfBoundPieceIds.size > 0 && (
             <p className="text-small" style={{ color: 'var(--color-warning)', marginTop: 'var(--space-1)' }}>
-              {outOfBoundPieceIds.size === 1 ? 'One piece is' : `${outOfBoundPieceIds.size} pieces are`} wider than the fabric. Use wider fabric, rotate the piece, or move it.
+              {outOfBoundPieceIds.size === 1 ? tr('One piece is') : tr('{0} pieces are', outOfBoundPieceIds.size)}{' '}{tr('wider than the fabric. Use wider fabric, rotate the piece, or move it.')}
             </p>
           )}
           {overlappingPieceIds.size > 0 && (
             <p className="text-small" role="alert" style={{ color: 'var(--color-error)', marginTop: 'var(--space-1)' }}>
-              {overlappingPieceIds.size} pieces overlap. Drag them apart before you print or cut.
+              {tr('{0} pieces overlap. Drag them apart before you print or cut.', overlappingPieceIds.size)}
             </p>
           )}
         </div>
@@ -452,26 +453,26 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
             className="btn-secondary px-3 py-2 text-small focus-outline"
             disabled={!layoutCanUndo}
             onClick={layoutUndo}
-            title="Undo (Ctrl/Cmd+Z)"
-            aria-label="Undo"
+            title={tr('Undo (Ctrl/Cmd+Z)')}
+            aria-label={tr('Undo')}
           >
-            Undo
+            {tr('Undo')}
           </button>
           <button
             type="button"
             className="btn-secondary px-3 py-2 text-small focus-outline"
             disabled={!layoutCanRedo}
             onClick={layoutRedo}
-            title="Redo (Ctrl/Cmd+Shift+Z)"
-            aria-label="Redo"
+            title={tr('Redo (Ctrl/Cmd+Shift+Z)')}
+            aria-label={tr('Redo')}
           >
-            Redo
+            {tr('Redo')}
           </button>
-          <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => setExportOpen(true)} aria-label="Export">
-            Export…
+          <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => setExportOpen(true)} aria-label={tr('Export')}>
+            {tr('Export…')}
           </button>
-          <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => setPrintOpen(true)} aria-label="Print">
-            Print…
+          <button type="button" className="btn-secondary px-3 py-2 text-small focus-outline" onClick={() => setPrintOpen(true)} aria-label={tr('Print')}>
+            {tr('Print…')}
           </button>
         </div>
       </div>
@@ -481,11 +482,11 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
       <div className="flex-1 min-h-0 grid grid-cols-1 @[820px]:grid-cols-[300px_minmax(0,1fr)]" style={{ gap: 'var(--space-3)' }}>
         <div className="panel-chrome overflow-auto flex flex-col order-2 @[820px]:order-1" style={{ padding: 'var(--space-4)', gap: 'var(--space-3)' }}>
           <section>
-            <h3 className="text-small font-medium" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>Your fabric</h3>
-            <div className="flex flex-wrap" style={{ gap: 6, marginBottom: 'var(--space-2)' }} role="group" aria-label="Common fabric widths">
+            <h3 className="text-small font-medium" style={{ color: 'var(--color-text)', marginBottom: 'var(--space-2)' }}>{tr('Your fabric')}</h3>
+            <div className="flex flex-wrap" style={{ gap: 6, marginBottom: 'var(--space-2)' }} role="group" aria-label={tr('Common fabric widths')}>
               {(settings.units === 'in'
                 ? [{ mm: 1143, label: '45″' }, { mm: 1372, label: '54″' }, { mm: 1524, label: '60″' }]
-                : [{ mm: 1120, label: '112 cm' }, { mm: 1400, label: '140 cm' }, { mm: 1500, label: '150 cm' }]
+                : [{ mm: 1120, label: tr('112 cm') }, { mm: 1400, label: tr('140 cm') }, { mm: 1500, label: tr('150 cm') }]
               ).map((w) => (
                 <button
                   key={w.mm}
@@ -498,91 +499,91 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap" style={{ gap: 6, marginBottom: 'var(--space-2)' }} role="group" aria-label="How the fabric is laid out">
+            <div className="flex flex-wrap" style={{ gap: 6, marginBottom: 'var(--space-2)' }} role="group" aria-label={tr('How the fabric is laid out')}>
               <button type="button" className="toggle-chip" aria-pressed={folded} onClick={() => setFolded(true)}>
-                Folded in half
+                {tr('Folded in half')}
               </button>
               <button type="button" className="toggle-chip" aria-pressed={!folded} onClick={() => setFolded(false)}>
-                Single layer
+                {tr('Single layer')}
               </button>
             </div>
             <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
               {folded
-                ? 'Selvedges together, cut through both layers: pairs come out mirrored, fold pieces go on the fold.'
-                : 'For slippery fabric, big prints or one-way designs. Every copy is laid out; fold pieces are opened out.'}
+                ? tr('Selvedges together, cut through both layers: pairs come out mirrored, fold pieces go on the fold.')
+                : tr('For slippery fabric, big prints or one-way designs. Every copy is laid out; fold pieces are opened out.')}
             </p>
             <div className="grid grid-cols-2" style={{ gap: 'var(--space-2)' }}>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Fabric width ({settings.units})</span>
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{tr('Fabric width ({0})', settings.units)}</span>
                 <LengthInput
                   valueMm={sheetWidthMm}
                   units={settings.units}
                   minMm={100}
                   width="100%"
-                  ariaLabel="Fabric width"
+                  ariaLabel={tr('Fabric width')}
                   onCommit={setSheetWidthMm}
                 />
               </label>
               <label className="block text-small">
-                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Space between ({settings.units})</span>
+                <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{tr('Space between ({0})', settings.units)}</span>
                 <LengthInput
                   valueMm={gapMm}
                   units={settings.units}
                   width="100%"
-                  ariaLabel="Space between pieces"
+                  ariaLabel={tr('Space between pieces')}
                   onCommit={setGapMm}
                 />
               </label>
             </div>
             <div className="flex flex-col" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
               <label className="flex items-start text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds mt-0.5" checked={respectGrain} onChange={(e) => setRespectGrain(e.target.checked)} aria-label="Keep grainlines along the fabric" />
+                <input type="checkbox" className="checkbox-ds mt-0.5" checked={respectGrain} onChange={(e) => setRespectGrain(e.target.checked)} aria-label={tr('Keep grainlines along the fabric')} />
                 <span>
-                  Keep grainlines along the fabric
+                  {tr('Keep grainlines along the fabric')}
                   <span className="block text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                    Recommended — pieces only turn end-over-end, so they hang straight.
+                    {tr('Recommended — pieces only turn end-over-end, so they hang straight.')}
                   </span>
                 </span>
               </label>
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={rotationAllowed} onChange={(e) => setRotationAllowed(e.target.checked)} aria-label="Rotation allowed" />
-                {respectGrain ? 'Turn pieces without a grainline' : 'Allow turning pieces'}
+                <input type="checkbox" className="checkbox-ds" checked={rotationAllowed} onChange={(e) => setRotationAllowed(e.target.checked)} aria-label={tr('Rotation allowed')} />
+                {respectGrain ? tr('Turn pieces without a grainline') : tr('Allow turning pieces')}
               </label>
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={mirrorAllowed} onChange={(e) => setMirrorAllowed(e.target.checked)} aria-label="Mirror allowed" />
-                Allow flipping pieces over
+                <input type="checkbox" className="checkbox-ds" checked={mirrorAllowed} onChange={(e) => setMirrorAllowed(e.target.checked)} aria-label={tr('Mirror allowed')} />
+                {tr('Allow flipping pieces over')}
               </label>
               <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
-                <input type="checkbox" className="checkbox-ds" checked={snapToFabricEdge} onChange={(e) => setSnapToFabricEdge(e.target.checked)} aria-label="Snap to fabric edge" />
-                Snap to fabric edge
+                <input type="checkbox" className="checkbox-ds" checked={snapToFabricEdge} onChange={(e) => setSnapToFabricEdge(e.target.checked)} aria-label={tr('Snap to fabric edge')} />
+                {tr('Snap to fabric edge')}
               </label>
             </div>
-            <button type="button" className="btn-primary w-full px-3 py-2 text-small focus-outline" style={{ marginTop: 'var(--space-2)' }} onClick={runAutoPlace} aria-label="Arrange pieces again">
-              Arrange again
+            <button type="button" className="btn-primary w-full px-3 py-2 text-small focus-outline" style={{ marginTop: 'var(--space-2)' }} onClick={runAutoPlace} aria-label={tr('Arrange pieces again')}>
+              {tr('Arrange again')}
             </button>
           </section>
           <div className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
-            <div className="text-small font-medium" style={{ color: 'var(--color-text)' }}>Pieces</div>
+            <div className="text-small font-medium" style={{ color: 'var(--color-text)' }}>{tr('Pieces')}</div>
             {pieces.map((p) => (
               <div key={p.id} className="flex items-center" style={{ gap: 'var(--space-2)' }}>
-                <span className="text-small truncate flex-1 min-w-0">{p.name || p.id}</span>
+                <span className="text-small truncate flex-1 min-w-0">{p.name ? pieceDisplayName(p.name) : p.id}</span>
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setLockedPieceIds((prev) => { const next = new Set(prev); if (next.has(p.id)) next.delete(p.id); else next.add(p.id); return next })}
-                  title={lockedPieceIds.has(p.id) ? 'Unlock piece' : 'Lock piece (stays put when you arrange again)'}
-                  aria-label={lockedPieceIds.has(p.id) ? 'Unlock piece' : 'Lock piece'}
+                  title={lockedPieceIds.has(p.id) ? tr('Unlock piece') : tr('Lock piece (stays put when you arrange again)')}
+                  aria-label={lockedPieceIds.has(p.id) ? tr('Unlock piece') : tr('Lock piece')}
                 >
-                  {lockedPieceIds.has(p.id) ? 'Locked' : 'Lock'}
+                  {lockedPieceIds.has(p.id) ? tr('Locked') : tr('Lock')}
                 </button>
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setHiddenPieceIds((prev) => { const next = new Set(prev); if (next.has(p.id)) next.delete(p.id); else next.add(p.id); return next })}
-                  title={hiddenPieceIds.has(p.id) ? 'Show piece' : 'Hide piece'}
-                  aria-label={hiddenPieceIds.has(p.id) ? 'Show piece' : 'Hide piece'}
+                  title={hiddenPieceIds.has(p.id) ? tr('Show piece') : tr('Hide piece')}
+                  aria-label={hiddenPieceIds.has(p.id) ? tr('Show piece') : tr('Hide piece')}
                 >
-                  {hiddenPieceIds.has(p.id) ? 'Show' : 'Hide'}
+                  {hiddenPieceIds.has(p.id) ? tr('Show') : tr('Hide')}
                 </button>
               </div>
             ))}
@@ -632,7 +633,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   fill="var(--color-accent)"
                   style={{ fontFamily: 'Inter, system-ui, sans-serif', letterSpacing: '0.12em' }}
                 >
-                  FOLD
+                  {tr('FOLD')}
                 </text>
                 <text
                   x={layWidth + 8}
@@ -643,7 +644,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   fill="var(--color-text-muted)"
                   style={{ fontFamily: 'Inter, system-ui, sans-serif' }}
                 >
-                  selvedges
+                  {tr('selvedges')}
                 </text>
               </g>
             )}
@@ -701,7 +702,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                     pointerEvents="none"
                     style={{ fontFamily: 'Inter, system-ui, sans-serif' }}
                   >
-                    <tspan x={lx} dy={-fs * 0.6}>{p.name || 'Piece'}</tspan>
+                    <tspan x={lx} dy={-fs * 0.6}>{pieceDisplayName(p.name)}</tspan>
                     <tspan x={lx} dy={fs * 1.25} fontWeight={400} fontSize={fs * 0.8} fill="var(--color-text-muted)">
                       {cutText(p)}
                     </tspan>
@@ -727,20 +728,20 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
               className="flex items-center flex-wrap shrink-0"
               style={{ padding: 'var(--space-2) var(--space-2) 0', gap: 'var(--space-2)', borderTop: '1px solid var(--color-border)' }}
               role="group"
-              aria-label="Selected piece"
+              aria-label={tr('Selected piece')}
             >
               <div className="text-small font-medium" style={{ color: 'var(--color-text)' }}>
-                {placedPieces.find((p) => p.id === selectedPlacement.pieceId)?.name || 'Selected piece'}
+                {placedPieces.find((p) => p.id === selectedPlacement.pieceId)?.name || tr('Selected piece')}
               </div>
               <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-                Arrow keys nudge (Shift: more) · R turns · Esc lets go
+                {tr('Arrow keys nudge (Shift: more) · R turns · Esc lets go')}
               </span>
               <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setPlacementsWithUndo((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, rotationDeg: (pl.rotationDeg - 1 + 360) % 360 } : pl)))}
-                  title="Rotate −1°"
+                  title={tr('Rotate −1°')}
                 >
                   −1°
                 </button>
@@ -748,8 +749,8 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   type="button"
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setPlacementsWithUndo((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, rotationDeg: (pl.rotationDeg + 1) % 360 } : pl)))}
-                  title="Rotate +1°"
-                  aria-label="Rotate plus 1 degree"
+                  title={tr('Rotate +1°')}
+                  aria-label={tr('Rotate plus 1 degree')}
                 >
                   +1°
                 </button>
@@ -757,16 +758,16 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
                   type="button"
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setPlacementsWithUndo((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, rotationDeg: (pl.rotationDeg + 90) % 360 } : pl)))}
-                  aria-label="Rotate 90 degrees"
+                  aria-label={tr('Rotate 90 degrees')}
                 >
-                  Rotate 90°
+                  {tr('Rotate 90°')}
                 </button>
                 <button
                   type="button"
                   className="btn-secondary px-2 py-1 text-small focus-outline"
                   onClick={() => setPlacementsWithUndo((prev) => prev.map((pl) => (pl.pieceId === selectedPlacement.pieceId ? { ...pl, x: gapMm, y: gapMm } : pl)))}
                 >
-                  Move to top corner
+                  {tr('Move to top corner')}
                 </button>
               </div>
             </div>
@@ -778,7 +779,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
       <ExportDialog
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        title={`${openedPattern.name} layout`}
+        title={tr('{0} layout', openedPattern.name)}
         pieces={[...placedPieces, ...placedOtherHalves]}
         grading={(visual as { grading?: GradingTable })?.grading ?? SINGLE_SIZE_GRADING}
         defaultPaperSize={settings.export.paperSize}
@@ -790,7 +791,7 @@ export function LayoutView({ openedPattern }: { openedPattern: PatternRecord | n
       <PrintPreviewDialog
         open={printOpen}
         onClose={() => setPrintOpen(false)}
-        title={`${openedPattern.name} layout`}
+        title={tr('{0} layout', openedPattern.name)}
         pieces={[...placedPieces, ...placedOtherHalves]}
         grading={SINGLE_SIZE_GRADING}
         sizeName="One"

@@ -46,6 +46,8 @@ const NEW: BlockId[] = [
   'sweatshirt',
   'hoodie',
   'leggings',
+  'raglan-tee',
+  'raglan-sweatshirt',
 ]
 
 describe('new garments', () => {

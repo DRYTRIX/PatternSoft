@@ -10,6 +10,7 @@ import type { DraftSource, GradingTable, PatternPiece, PathPoint, PointGradingDe
 import { getBlock, type BlockId } from './index'
 import { boundsOf, translatePiece } from './draftKit'
 import { STANDARD_SIZES, type BodyMeasurements } from './bodyMeasurements'
+import { t } from '../../i18n'
 
 export interface NewSize {
   name: string
@@ -56,7 +57,7 @@ export function canDraftMoreSizes(pieces: PatternPiece[], grading: GradingTable)
 
 export function addDraftedSizes(pieces: PatternPiece[], grading: GradingTable, sizes: NewSize[]): AddSizesResult {
   const src = grading.draftSource
-  if (!src) throw new Error('This pattern was not drafted from measurements.')
+  if (!src) throw new Error(t('This pattern was not drafted from measurements.'))
   const baseM = src.measurementsBySize[grading.baseSize]
   if (!baseM) throw new Error(`No measurements stored for the base size ${grading.baseSize}.`)
   const baseDraft = draftPieces(src, baseM)
@@ -160,7 +161,7 @@ export function createDraftedPattern(
 }
 
 /**
- * A garment drafted in every standard size (EU 36–46), the base size editable and the rest
+ * A garment drafted in every standard size (EU 34–54), the base size editable and the rest
  * graded from it: the "buy a multi-size pattern" starting point.
  */
 export function createStandardSizedPattern(
@@ -194,7 +195,7 @@ export function redraftBaseSize(
   measurements: BodyMeasurements
 ): RedraftResult {
   const src = grading.draftSource
-  if (!src) throw new Error('This pattern was not drafted from measurements.')
+  if (!src) throw new Error(t('This pattern was not drafted from measurements.'))
   const oldM = src.measurementsBySize[grading.baseSize]
   if (!oldM) throw new Error(`No measurements stored for the base size ${grading.baseSize}.`)
   const oldDraft = draftPieces(src, oldM)

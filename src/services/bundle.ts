@@ -3,6 +3,7 @@ const loadZip = async () => (await import('jszip')).default
 import type { PatternRecord } from './repository'
 import type { BodyProfile } from './blocks/bodyMeasurements'
 import { safeFileStem } from '../utils/fileName'
+import { t } from '../i18n'
 
 export async function exportPatternBundle(record: PatternRecord): Promise<Uint8Array> {
   const zip = new (await loadZip())()
@@ -50,18 +51,18 @@ export async function importPatternBundle(bytes: Uint8Array): Promise<PatternRec
     const parsed = JSON.parse(raw) as unknown
     const obj = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
     const rec = obj?.record && typeof obj.record === 'object' ? (obj.record as PatternRecord) : null
-    if (!rec || typeof rec.id !== 'string') throw new Error('Invalid bundle project file')
+    if (!rec || typeof rec.id !== 'string') throw new Error(t('Invalid bundle project file'))
     return rec
   }
 
   if (recordFile) {
     const raw = await recordFile.async('string')
     const rec = JSON.parse(raw) as PatternRecord
-    if (!rec || typeof rec.id !== 'string') throw new Error('Invalid bundle record file')
+    if (!rec || typeof rec.id !== 'string') throw new Error(t('Invalid bundle record file'))
     return rec
   }
 
-  throw new Error('Bundle missing project.patternsoft.json / record.json')
+  throw new Error(t('Bundle missing project.patternsoft.json / record.json'))
 }
 
 
@@ -99,7 +100,7 @@ export async function readBackup(bytes: Uint8Array): Promise<BackupContents> {
       profiles = []
     }
   }
-  if (!records.length && !profiles.length) throw new Error('This file has no patterns or measurements in it.')
+  if (!records.length && !profiles.length) throw new Error(t('This file has no patterns or measurements in it.'))
   return { records, profiles }
 }
 

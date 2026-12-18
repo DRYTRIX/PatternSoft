@@ -8,23 +8,24 @@ import { buildBodyMesh, buildBodyModel, dressGarment, garmentObj, type CutShape,
 import { isTauri, writeProjectFile } from '../services/repository'
 import { markUsed } from '../services/census'
 import { safeFileStem } from '../utils/fileName'
+import { t } from '../i18n'
 
 const FABRICS: { name: string; color: string }[] = [
-  { name: 'Teal', color: '#2f8f86' },
-  { name: 'Navy', color: '#2c3e66' },
-  { name: 'Rust', color: '#b5582f' },
-  { name: 'Mustard', color: '#d1a23a' },
-  { name: 'Rose', color: '#d48a96' },
-  { name: 'Sage', color: '#8fa889' },
-  { name: 'Denim', color: '#4a6d93' },
-  { name: 'Black', color: '#2a2a2a' },
-  { name: 'Linen', color: '#e6dcc8' },
+  { name: t('Teal'), color: '#2f8f86' },
+  { name: t('Navy'), color: '#2c3e66' },
+  { name: t('Rust'), color: '#b5582f' },
+  { name: t('Mustard'), color: '#d1a23a' },
+  { name: t('Rose'), color: '#d48a96' },
+  { name: t('Sage'), color: '#8fa889' },
+  { name: t('Denim'), color: '#4a6d93' },
+  { name: t('Black'), color: '#2a2a2a' },
+  { name: t('Linen'), color: '#e6dcc8' },
 ]
 
 const VIEWS: { name: string; angle: number }[] = [
-  { name: 'Front', angle: 0 },
-  { name: 'Side', angle: Math.PI / 2 },
-  { name: 'Back', angle: Math.PI },
+  { name: t('Front'), angle: 0 },
+  { name: t('Side'), angle: Math.PI / 2 },
+  { name: t('Back'), angle: Math.PI },
 ]
 
 function toGeometry(m: Mesh3): THREE.BufferGeometry {
@@ -154,7 +155,7 @@ export function ThreeDPreviewDialog({
         URL.revokeObjectURL(url)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not export the OBJ file')
+      setError(e instanceof Error ? e.message : t('Could not export the OBJ file'))
     }
   }, [garment, title])
 
@@ -199,7 +200,7 @@ export function ThreeDPreviewDialog({
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
     } catch {
-      setError('3D needs WebGL, which is not available here.')
+      setError(t('3D needs WebGL, which is not available here.'))
       return
     }
     const w = Math.max(1, mount.clientWidth)
@@ -405,22 +406,22 @@ export function ThreeDPreviewDialog({
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="3D preview">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t('3D preview')}>
       <div className="absolute inset-0 bg-black/50" onClick={() => onClose()} aria-hidden />
       <div ref={dialogRef} tabIndex={-1} className="relative w-[min(1100px,95vw)] h-[min(780px,92vh)] panel-chrome overflow-hidden flex flex-col">
         <div className="flex items-center justify-between gap-3 p-3 border-b" style={{ borderColor: 'var(--color-border-subtle)' }}>
           <div className="min-w-0">
-            <div className="text-panel-title truncate">3D preview</div>
+            <div className="text-panel-title truncate">{t('3D preview')}</div>
             <div className="text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>
-              {title} · on a dress form for {sizeName}
+              {t('{0} · on a dress form for {1}', title, sizeName)}
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button type="button" className="btn-secondary px-3 py-1.5 text-small" disabled={!recognised} onClick={() => void exportObj()}>
-              Export OBJ
+              {t('Export OBJ')}
             </button>
-            <button type="button" className="btn-secondary px-3 py-1.5 text-small" onClick={() => onClose()} aria-label="Close 3D preview">
-              Close
+            <button type="button" className="btn-secondary px-3 py-1.5 text-small" onClick={() => onClose()} aria-label={t('Close 3D preview')}>
+              {t('Close')}
             </button>
           </div>
         </div>
@@ -432,15 +433,14 @@ export function ThreeDPreviewDialog({
                 className="absolute inset-x-0 top-4 mx-auto text-small text-center"
                 style={{ maxWidth: 420, padding: 12, background: 'var(--color-surface)', borderRadius: 'var(--input-radius)', boxShadow: 'var(--shadow-md)' }}
               >
-                These pieces aren’t recognised as a garment yet. Garments drafted from measurements show on the dress form; for your own pieces,
-                name their edges (Side seam, Waist, Hem, Armhole…) by clicking an edge.
+                {t('These pieces aren’t recognised as a garment yet. Garments drafted from measurements show on the dress form; for your own pieces, name their edges (Side seam, Waist, Hem, Armhole…) by clicking an edge.')}
               </div>
             )}
           </div>
           <aside className="flex flex-col p-3 border-l overflow-auto" style={{ gap: 'var(--space-4)', borderColor: 'var(--color-border-subtle)' }}>
             <section>
               <h3 className="section-label" style={{ marginBottom: 6 }}>
-                Turn to
+                {t('Turn to')}
               </h3>
               <div className="flex flex-wrap" style={{ gap: 6 }}>
                 {VIEWS.map((v) => (
@@ -449,11 +449,11 @@ export function ThreeDPreviewDialog({
                   </button>
                 ))}
               </div>
-              <div className="flex flex-wrap" style={{ gap: 6, marginTop: 8 }} role="group" aria-label="Framing">
+              <div className="flex flex-wrap" style={{ gap: 6, marginTop: 8 }} role="group" aria-label={t('Framing')}>
                 {(
                   [
                     ['close', 'Close-up'],
-                    ['whole', 'Whole figure'],
+                    ['whole', t('Whole figure')],
                   ] as const
                 ).map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={framing === id} className="toggle-chip" onClick={() => setFraming(id)}>
@@ -462,14 +462,14 @@ export function ThreeDPreviewDialog({
                 ))}
               </div>
               <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 6 }}>
-                Drag to turn, scroll to zoom, right-drag to move.
+                {t('Drag to turn, scroll to zoom, right-drag to move.')}
               </p>
             </section>
             <section>
               <h3 className="section-label" style={{ marginBottom: 6 }}>
-                Fabric
+                {t('Fabric')}
               </h3>
-              <div className="flex flex-wrap" style={{ gap: 6 }} role="radiogroup" aria-label="Fabric colour">
+              <div className="flex flex-wrap" style={{ gap: 6 }} role="radiogroup" aria-label={t('Fabric colour')}>
                 {FABRICS.map((f) => (
                   <button
                     key={f.color}
@@ -492,23 +492,23 @@ export function ThreeDPreviewDialog({
             </section>
             <label className="flex items-center text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
               <input type="checkbox" className="checkbox-ds" checked={showBody} onChange={(e) => setShowBody(e.target.checked)} />
-              Show the dress form
+              {t('Show the dress form')}
             </label>
             {garment && garment.used.length > 0 && (
               <section className="text-xs" style={{ color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
                 <h3 className="section-label" style={{ marginBottom: 4 }}>
-                  Shown
+                  {t('Shown')}
                 </h3>
                 {[...new Set(garment.used)].join(', ')}
                 {garment.skipped.length > 0 && (
                   <>
                     <h3 className="section-label" style={{ margin: '8px 0 4px' }}>
-                      Not shown
+                      {t('Not shown')}
                     </h3>
                     {[...new Set(garment.skipped)].join(', ')}
                   </>
                 )}
-                <p style={{ marginTop: 8 }}>A quick look, not a fitting: the garment is wrapped round the form from the pattern’s widths. Extra width falls in folds.</p>
+                <p style={{ marginTop: 8 }}>{t('A quick look, not a fitting: the garment is wrapped round the form from the pattern’s widths. Extra width falls in folds.')}</p>
               </section>
             )}
             {error && (

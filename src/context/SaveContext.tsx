@@ -4,6 +4,7 @@ import { isTauri, writeProjectFile } from '../services/repository'
 import { useAppLayout } from './AppLayoutContext'
 import { useStatusBarActions } from './StatusBarContext'
 import { useSettings } from './SettingsContext'
+import { t } from '../i18n'
 
 export interface SaveResult {
   record?: PatternRecord
@@ -88,17 +89,17 @@ export function SaveProvider({ children }: { children: ReactNode }) {
               await writeProjectFile(historyPath, projectJson)
             }
           } catch {
-            setMessage('Saved to your patterns, but the project file could not be written.', 3000)
+            setMessage(t('Saved to your patterns, but the project file could not be written.'), 3000)
             return (result as SaveResult | void) ?? undefined
           }
         }
       }
 
-      if (!options?.silent) setMessage(msg ?? 'Saved.', 2200)
+      if (!options?.silent) setMessage(msg ?? t('Saved.'), 2200)
       setDirty(false)
       return (result as SaveResult | void) ?? undefined
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Save failed', 3000)
+      setMessage(e instanceof Error ? e.message : t('Save failed'), 3000)
       return undefined
     } finally {
       setSaving(false)

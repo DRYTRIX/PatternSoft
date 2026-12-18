@@ -7,6 +7,7 @@ import type { GradingTable, PatternPiece } from '../types/visual'
 import { DEFAULT_OPENING, applyOpening, openingSegment, opensAtFold, type OpeningOptions, type OpeningResult } from '../services/opening'
 import { getBounds, pieceToSvgPathData } from '../services/visualEngine'
 import { formatLengthMm } from '../utils/units'
+import { inSentence, t, tName } from '../i18n'
 
 export interface OpeningDialogProps {
   open: boolean
@@ -22,7 +23,8 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
   const units = settings.units
   const atFold = piece ? opensAtFold(piece) : true
   const seg = piece ? openingSegment(piece) : null
-  const seamName = `${(seg != null && piece ? piece.edgeLabels?.[piece.points[seg].id] : null) ?? 'centre'} seam`.toLowerCase()
+  const edge = (seg != null && piece ? piece.edgeLabels?.[piece.points[seg].id] : null) ?? 'Centre'
+  const seamName = inSentence(t('{0} seam', tName(edge)))
   const [opts, setOpts] = useState<OpeningOptions>(DEFAULT_OPENING)
   useEffect(() => {
     // A back with a centre seam usually gets a zip; a front on the fold, buttons.
@@ -53,8 +55,12 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
     if (!ok) return
     const msg =
       opts.kind === 'buttons'
-        ? `${piece.name} now opens at the ${where} with ${opts.count} buttons. Cut 2. Tip: add a facing to the opening and neckline (Facing…).`
-        : `${piece.name} now opens at the ${where} for a ${fmt(opts.zipMm)} zip. Cut 2.`
+        ? where === 'back'
+          ? t('{0} now opens at the back with {1} buttons. Cut 2. Tip: add a facing to the opening and neckline (Facing…).', tName(piece.name), opts.count)
+          : t('{0} now opens at the front with {1} buttons. Cut 2. Tip: add a facing to the opening and neckline (Facing…).', tName(piece.name), opts.count)
+        : where === 'back'
+          ? t('{0} now opens at the back for a {1} zip. Cut 2.', tName(piece.name), fmt(opts.zipMm))
+          : t('{0} now opens at the front for a {1} zip. Cut 2.', tName(piece.name), fmt(opts.zipMm))
     onApply(ok, msg)
     onClose()
   }
@@ -69,12 +75,12 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
       header={
         <div className="min-w-0">
           <h3 id="opening-dialog-title" className="text-panel-title">
-            Make an opening · {piece.name || 'Piece'}
+            {t('Make an opening ·')}{' '}{piece.name || t('Piece')}
           </h3>
           <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
             {atFold
-              ? 'The fold becomes an opening: the piece is cut twice, as a left and a right half.'
-              : `The ${seamName} becomes an opening, with a button extension or a zip.`}
+              ? t('The fold becomes an opening: the piece is cut twice, as a left and a right half.')
+              : t('The {0} becomes an opening, with a button extension or a zip.', seamName)}
           </p>
         </div>
       }
@@ -88,7 +94,7 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
             height: 'min(52vh, 400px)',
           }}
         >
-          <svg viewBox={vb} className="w-full h-full" role="img" aria-label="Preview of the piece with its opening">
+          <svg viewBox={vb} className="w-full h-full" role="img" aria-label={t('Preview of the piece with its opening')}>
             <path d={pieceToSvgPathData(shown.points, true)} fill="var(--color-surface)" stroke="var(--color-text)" strokeWidth={px * 1.4} />
             {ok &&
               (ok.piece.internalPaths ?? []).slice(piece.internalPaths?.length ?? 0).map((path, i) => (
@@ -114,7 +120,7 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
         </div>
 
         <div className="flex flex-col" style={{ gap: 'var(--space-3)' }}>
-          <div className="flex" role="radiogroup" aria-label="Kind of opening" style={{ gap: 'var(--space-2)' }}>
+          <div className="flex" role="radiogroup" aria-label={t('Kind of opening')} style={{ gap: 'var(--space-2)' }}>
             {(['buttons', 'zip'] as const).map((k) => (
               <button
                 key={k}
@@ -125,18 +131,18 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
                 aria-pressed={opts.kind === k}
                 onClick={() => set({ kind: k })}
               >
-                {k === 'buttons' ? 'Buttons' : 'Zip'}
+                {k === 'buttons' ? t('Buttons') : t('Zip')}
               </button>
             ))}
           </div>
           {opts.kind === 'buttons' ? (
             <>
               <label className={row}>
-                <span>Button size</span>
-                <LengthInput valueMm={opts.buttonMm} minMm={5} units={units} ariaLabel="Button size" onCommit={(v) => set({ buttonMm: Math.max(5, v) })} />
+                <span>{t('Button size')}</span>
+                <LengthInput valueMm={opts.buttonMm} minMm={5} units={units} ariaLabel={t('Button size')} onCommit={(v) => set({ buttonMm: Math.max(5, v) })} />
               </label>
               <label className={row}>
-                <span>Number of buttons</span>
+                <span>{t('Number of buttons')}</span>
                 <input
                   type="number"
                   min={1}
@@ -148,29 +154,28 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
                 />
               </label>
               <label className={row}>
-                <span>First button from the top</span>
-                <LengthInput valueMm={opts.firstMm} units={units} ariaLabel="First button from the top" onCommit={(v) => set({ firstMm: v })} />
+                <span>{t('First button from the top')}</span>
+                <LengthInput valueMm={opts.firstMm} units={units} ariaLabel={t('First button from the top')} onCommit={(v) => set({ firstMm: v })} />
               </label>
               <label className={row}>
-                <span>Last button from the bottom</span>
-                <LengthInput valueMm={opts.lastFromBottomMm} units={units} ariaLabel="Last button from the bottom" onCommit={(v) => set({ lastFromBottomMm: v })} />
+                <span>{t('Last button from the bottom')}</span>
+                <LengthInput valueMm={opts.lastFromBottomMm} units={units} ariaLabel={t('Last button from the bottom')} onCommit={(v) => set({ lastFromBottomMm: v })} />
               </label>
               {ok && ok.plan.buttons.length > 1 && (
                 <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  Buttons {fmt(Math.hypot(ok.plan.buttons[1].x - ok.plan.buttons[0].x, ok.plan.buttons[1].y - ok.plan.buttons[0].y))} apart.
-                  The edge grows by the button size ({fmt(opts.buttonMm)}) so the halves overlap; buttonholes are{' '}
-                  {fmt(opts.buttonMm + 3)} long, across the {where === 'back' ? 'CB' : 'CF'} line.
+                  {t('Buttons')}{' '}{fmt(Math.hypot(ok.plan.buttons[1].x - ok.plan.buttons[0].x, ok.plan.buttons[1].y - ok.plan.buttons[0].y))}{' '}{t('apart. The edge grows by the button size (')}{fmt(opts.buttonMm)}{t(') so the halves overlap; buttonholes are')}{' '}
+                  {fmt(opts.buttonMm + 3)}{' '}{t('long, across the')}{' '}{where === 'back' ? t('CB') : t('CF')}{' '}{t('line.')}
                 </p>
               )}
             </>
           ) : (
             <>
               <label className={row}>
-                <span>Zip length</span>
-                <LengthInput valueMm={opts.zipMm} minMm={20} units={units} ariaLabel="Zip length" onCommit={(v) => set({ zipMm: v })} />
+                <span>{t('Zip length')}</span>
+                <LengthInput valueMm={opts.zipMm} minMm={20} units={units} ariaLabel={t('Zip length')} onCommit={(v) => set({ zipMm: v })} />
               </label>
               <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                {atFold ? 'The fold gets a seam allowance and a' : `The ${seamName} gets a`} notch where the zip ends. Sew the seam below the notch, then put the zip in above it.
+                {atFold ? t('The fold gets a seam allowance and a') : t('The {0} gets a', seamName)}{' '}{t('notch where the zip ends. Sew the seam below the notch, then put the zip in above it.')}
               </p>
             </>
           )}
@@ -181,17 +186,17 @@ export function OpeningDialog({ open, piece, grading, onClose, onApply }: Openin
           )}
           {ok && opts.kind === 'buttons' && piece.draftRef && (
             <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              The extension adds two points, so “Measurements…” will leave this piece as it is from now on.
+              {t('The extension adds two points, so “Measurements…” will leave this piece as it is from now on.')}
             </p>
           )}
         </div>
       </div>
       <div className="flex justify-end flex-wrap" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-5)' }}>
         <Button variant="secondary" onClick={onClose}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button variant="primary" disabled={!ok} onClick={apply}>
-          {opts.kind === 'buttons' ? 'Add button opening' : 'Add zip opening'}
+          {opts.kind === 'buttons' ? t('Add button opening') : t('Add zip opening')}
         </Button>
       </div>
     </DialogShell>

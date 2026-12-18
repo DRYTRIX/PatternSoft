@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { isLanguageSetting, type LanguageSetting } from '../i18n'
 
 export type Units = 'mm' | 'cm' | 'in'
 export type RepositorySort = 'updated' | 'name'
@@ -7,6 +8,8 @@ export type PaperSize = 'A4' | 'A1' | 'A0' | 'Letter'
 export interface AppSettings {
   version: 1
   theme: 'light' | 'dark' | 'dark-dim' | 'system'
+  /** The app's language; 'system' follows the computer's. Takes effect when the window restarts. */
+  language: LanguageSetting
   units: Units
   repositorySort: RepositorySort
   /** When true, show Formula draft, DXF/OBJ/EPS/PS in export, and other advanced options. */
@@ -25,6 +28,8 @@ export interface AppSettings {
   highContrast: boolean
   /** Anonymous install census (on by default; see src/services/census.ts and docs/privacy.md). */
   shareUsageStats: boolean
+  /** The first-start notice about the census and update check has been shown and closed. Nothing is sent before. */
+  privacyNoticeSeen: boolean
   /** Look for a newer PatternSoft once a day (see src/services/updates.ts). */
   checkForUpdates: boolean
   export: {
@@ -50,6 +55,7 @@ const IMPERIAL = prefersImperial()
 const DEFAULT_SETTINGS: AppSettings = {
   version: 1,
   theme: 'system',
+  language: 'system',
   // Home sewists think in cm or inches (tape measures, pattern books), not mm.
   units: IMPERIAL ? 'in' : 'cm',
   repositorySort: 'updated',
@@ -64,6 +70,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   },
   highContrast: false,
   shareUsageStats: true,
+  privacyNoticeSeen: false,
   checkForUpdates: true,
   export: {
     paperSize: IMPERIAL ? 'Letter' : 'A4',
@@ -82,6 +89,7 @@ function parseSettings(raw: unknown): AppSettings {
   const r = raw as Partial<AppSettings>
 
   const theme = (r.theme === 'light' || r.theme === 'dark' || r.theme === 'dark-dim' || r.theme === 'system') ? r.theme : DEFAULT_SETTINGS.theme
+  const language = isLanguageSetting(r.language) ? r.language : DEFAULT_SETTINGS.language
   const units = r.units === 'mm' || r.units === 'cm' || r.units === 'in' ? r.units : DEFAULT_SETTINGS.units
   const repositorySort = r.repositorySort === 'updated' || r.repositorySort === 'name' ? r.repositorySort : DEFAULT_SETTINGS.repositorySort
   const expertMode = typeof r.expertMode === 'boolean' ? r.expertMode : DEFAULT_SETTINGS.expertMode
@@ -105,6 +113,7 @@ function parseSettings(raw: unknown): AppSettings {
   const snapSensitivity = Math.max(0.5, Math.min(2, Number(canvasRaw.snapSensitivity) || DEFAULT_SETTINGS.canvas.snapSensitivity))
   const highContrast = typeof r.highContrast === 'boolean' ? r.highContrast : DEFAULT_SETTINGS.highContrast
   const shareUsageStats = typeof r.shareUsageStats === 'boolean' ? r.shareUsageStats : DEFAULT_SETTINGS.shareUsageStats
+  const privacyNoticeSeen = typeof r.privacyNoticeSeen === 'boolean' ? r.privacyNoticeSeen : DEFAULT_SETTINGS.privacyNoticeSeen
   const checkForUpdates = typeof r.checkForUpdates === 'boolean' ? r.checkForUpdates : DEFAULT_SETTINGS.checkForUpdates
 
   const exportRaw = (r.export && typeof r.export === 'object') ? (r.export as Partial<AppSettings['export']>) : {}
@@ -117,6 +126,7 @@ function parseSettings(raw: unknown): AppSettings {
   return {
     version: 1,
     theme,
+    language,
     units,
     repositorySort,
     expertMode,
@@ -125,6 +135,7 @@ function parseSettings(raw: unknown): AppSettings {
     canvas: { defaultSnapToGrid, gridSize, showRulers, snapSensitivity },
     highContrast,
     shareUsageStats,
+    privacyNoticeSeen,
     checkForUpdates,
     export: { paperSize, scalePercent },
   }

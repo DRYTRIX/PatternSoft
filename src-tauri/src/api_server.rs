@@ -27,7 +27,7 @@ use axum::{
     Json, Router,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use rand::RngCore;
+use rand::Rng;
 use rusqlite::OptionalExtension;
 use serde_json::Value;
 use tokio::sync::Mutex;
@@ -52,9 +52,18 @@ pub struct ApiServerStatus {
     pub token: Option<String>,
 }
 
+/// The API's routes. Path parameters use axum 0.8's `{id}` syntax: the old `:id` form
+/// panics when the router is built.
+fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/health", get(health_handler))
+        .route("/patterns", get(list_patterns_handler))
+        .route("/patterns/{id}", get(get_pattern_handler))
+}
+
 fn generate_token() -> String {
     let mut bytes = [0u8; 24];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
@@ -113,7 +122,7 @@ async fn list_patterns_handler(State(state): State<AppState>, headers: HeaderMap
     Json(summaries).into_response()
 }
 
-/// GET /patterns/:id — the full stored record, forwarded as-is (already JSON
+/// GET /patterns/{id} — the full stored record, forwarded as-is (already JSON
 /// text in the DB) rather than parsed and re-serialized.
 async fn get_pattern_handler(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<String>) -> Response {
     if !is_authorized(&state, &headers) {
@@ -151,11 +160,7 @@ pub async fn ps_api_server_start(
 
     let token = generate_token();
     let app_state = AppState { token: token.clone(), app };
-    let router = Router::new()
-        .route("/health", get(health_handler))
-        .route("/patterns", get(list_patterns_handler))
-        .route("/patterns/:id", get(get_pattern_handler))
-        .with_state(app_state);
+    let router = routes().with_state(app_state);
 
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
         .await
@@ -200,4 +205,22 @@ pub async fn ps_api_server_status(
         },
         None => ApiServerStatus { running: false, port: None, token: None },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn routes_build_without_panicking() {
+        let _ = routes();
+    }
+
+    #[test]
+    fn tokens_are_random_and_url_safe() {
+        let (a, b) = (generate_token(), generate_token());
+        assert_ne!(a, b);
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+    }
 }

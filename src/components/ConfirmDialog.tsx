@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { DialogShell } from './DialogShell'
+import { t } from '../i18n'
 
 export interface ConfirmDialogProps {
   open: boolean
@@ -98,7 +99,7 @@ export function ConfirmDialog({
               className="btn-secondary px-3 py-2 text-small"
               onClick={onCancel}
             >
-              Cancel
+              {t('Cancel')}
             </button>
           </div>
         </>

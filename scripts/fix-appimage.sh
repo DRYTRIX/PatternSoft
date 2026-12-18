@@ -8,17 +8,23 @@
 # run the app has libwayland already (GTK depends on it), so the AppImage uses the system's.
 #
 # Usage: scripts/fix-appimage.sh path/to/PatternSoft_x.y.z_amd64.AppImage
+# Runs on the machine that built the AppImage: x86_64 or aarch64.
 set -euo pipefail
 
 img="$(realpath "$1")"
 version=1.9.1
-sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+arch="$(uname -m)"
+case "$arch" in
+  x86_64) sha=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
+  aarch64) sha=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
+  *) echo "::error::No appimagetool for $arch"; exit 1 ;;
+esac
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-tool="$work/appimagetool-x86_64.AppImage"
-curl -fsSL -o "$tool" "https://github.com/AppImage/appimagetool/releases/download/$version/appimagetool-x86_64.AppImage"
+tool="$work/appimagetool-$arch.AppImage"
+curl -fsSL -o "$tool" "https://github.com/AppImage/appimagetool/releases/download/$version/appimagetool-$arch.AppImage"
 echo "$sha  $tool" | sha256sum -c -
 chmod +x "$tool"
 
@@ -33,7 +39,7 @@ echo "Removed from the AppImage:"
 echo "$removed" | sed 's/^/  /'
 
 # (Without FUSE on the build machine, appimagetool runs from its own extracted copy.)
-APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$tool" --no-appstream squashfs-root "$work/out.AppImage" >/dev/null
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$arch" "$tool" --no-appstream squashfs-root "$work/out.AppImage" >/dev/null
 # Check the result: it unpacks, it still has the app, and the libraries are gone.
 mkdir check && cd check
 "$work/out.AppImage" --appimage-extract >/dev/null

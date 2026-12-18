@@ -8,6 +8,7 @@ import { useCallback, useMemo } from 'react'
 import type { PatternPiece } from '../../types/visual'
 import type { Fabric } from '../../services/fabricLibrary'
 import { suggestFabricSubstitutes } from '../../services/fabricSubstitution'
+import { t } from '../../i18n'
 
 type TextureType = NonNullable<NonNullable<PatternPiece['appearance']>['texture']>
 
@@ -53,10 +54,10 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
 
   return (
     <>
-      <h3 className="text-panel-title mb-2">Material</h3>
+      <h3 className="text-panel-title mb-2">{t('Material')}</h3>
       <div className="panel-chrome p-3 mb-4 space-y-2">
         <label className="block text-small">
-          <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Fabric</span>
+          <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Fabric')}</span>
           <select
             value={selectedFabricId}
             onChange={(e) => {
@@ -67,9 +68,9 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
               applyFabric(fabric)
             }}
             className="input-base w-full px-2 py-1.5 text-small"
-            aria-label="Fabric"
+            aria-label={t('Fabric')}
           >
-            <option value="">Custom</option>
+            <option value="">{t('Custom')}</option>
             {fabrics.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
@@ -84,7 +85,7 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
         </label>
         {fabricSubstitutes.length > 0 && (
           <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-            <div className="mb-1">Similar fabrics:</div>
+            <div className="mb-1">{t('Similar fabrics:')}</div>
             <ul className="space-y-1">
               {fabricSubstitutes.map(({ fabric, reasons }) => (
                 <li key={fabric.id} className="flex items-center justify-between gap-2">
@@ -97,7 +98,7 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
                     className="btn-secondary px-2 py-0.5 text-xs shrink-0"
                     onClick={() => applyFabric(fabric)}
                   >
-                    Use
+                    {t('Use')}
                   </button>
                 </li>
               ))}
@@ -105,28 +106,28 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
           </div>
         )}
         <label className="block text-small">
-          <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Type</span>
+          <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Type')}</span>
           <input
             type="text"
             value={piece.appearance?.material ?? ''}
             onChange={(e) => setPiece((p) => ({ ...p, appearance: { ...(p.appearance ?? {}), material: e.target.value } }))}
             className="input-base w-full px-2 py-1.5 text-small"
-            placeholder="e.g. Cotton"
+            placeholder={t('e.g. Cotton')}
           />
         </label>
         <div className="flex items-center gap-2">
           <label className="block text-small">
-            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Color</span>
+            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Color')}</span>
             <input
               type="color"
               value={piece.appearance?.color ?? '#ffffff'}
               onChange={(e) => setPiece((p) => ({ ...p, appearance: { ...(p.appearance ?? {}), color: e.target.value } }))}
               className="h-9 w-14 p-1 rounded"
-              aria-label="Material color"
+              aria-label={t('Material color')}
             />
           </label>
           <label className="block text-small flex-1">
-            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>Texture</span>
+            <span className="block mb-1" style={{ color: 'var(--color-text-muted)' }}>{t('Texture')}</span>
             <select
               value={piece.appearance?.texture ?? 'none'}
               onChange={(e) =>
@@ -136,17 +137,17 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
                 }))
               }
               className="input-base w-full px-2 py-1.5 text-small"
-              aria-label="Texture"
+              aria-label={t('Texture')}
             >
-              <option value="none">None</option>
-              <option value="solid">Solid fill</option>
-              <option value="diagonal">Diagonal</option>
-              <option value="dots">Dots</option>
+              <option value="none">{t('None')}</option>
+              <option value="solid">{t('Solid fill')}</option>
+              <option value="diagonal">{t('Diagonal')}</option>
+              <option value="dots">{t('Dots')}</option>
             </select>
           </label>
         </div>
         <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          Applied per-piece in the editor (visual preview).
+          {t('Applied per-piece in the editor (visual preview).')}
         </p>
       </div>
     </>

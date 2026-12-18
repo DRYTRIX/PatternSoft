@@ -1,5 +1,21 @@
 # Contributing to PatternSoft
 
+Thanks for wanting to help! Everyone taking part is expected to follow the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+## Ways to help
+
+- **Report a bug or ask for a garment**: [open an issue](https://github.com/DRYTRIX/PatternSoft/issues/new/choose).
+  Pattern makers' feedback on how a block is drafted is just as valuable as code.
+- **Translate**: the English text is its own key, and each language is one file in
+  `src/i18n/locales/`. Fix a translation there, or add a language: add it to `LANGUAGES` in
+  `src/i18n/index.ts`, copy a locale file, and run `node scripts/i18n-keys.mjs` to see what is
+  missing.
+- **Add a garment block**: blocks are small drafting functions in `src/services/blocks/`, with tests
+  that draft every garment in every standard size. Copying a similar block is the quickest start.
+- **Fix a bug or build a feature**: issues labelled `good first issue` are a good start; for
+  anything bigger, say in the issue what you plan first, so work doesn't overlap.
+
 ## Getting set up
 
 See the [README's Development section](README.md#development) for prerequisites and how to run
@@ -73,7 +89,7 @@ Before starting anything that touches core geometry, the data model, or a major 
 - [docs/UX_ROADMAP.md](docs/UX_ROADMAP.md) / [docs/UX_STRATEGY.md](docs/UX_STRATEGY.md) — planned
   direction, so new work doesn't conflict with it.
 - [docs/UI_SPEC.md](docs/UI_SPEC.md) / [docs/UI_STYLE_GUIDE.md](docs/UI_STYLE_GUIDE.md) — UI
-  conventions and design tokens.
+  conventions and design tokens. The full list of docs is in [docs/README.md](docs/README.md).
 
 `src/views/VisualView.tsx` is in the middle of an incremental decomposition into
 `src/components/Panels/` (see recent `CHANGELOG.md` entries) — if you're touching it, prefer

@@ -13,6 +13,7 @@ import type { PatternPiece } from '../../types/visual'
 import { getBounds, mirrorPiece } from '../visualEngine'
 import { autoNestBest, grainAlignRotationDeg, type Placement } from './autoNest'
 import { applyPlacement, centerOf, cutOutline } from './placement'
+import { decimal, t as tr } from '../../i18n'
 
 type XY = { x: number; y: number }
 const COPY_SEP = '::'
@@ -297,7 +298,7 @@ export function formatFabricLength(mm: number, units: 'mm' | 'cm' | 'in'): strin
     const fr = ['', '⅛', '¼', '⅜', '½', '⅝', '¾', '⅞'][eighths % 8]
     return `${whole || !fr ? whole : ''}${fr} yd`
   }
-  return `${(Math.ceil(mm / 100) / 10).toFixed(1)} m`
+  return `${decimal((Math.ceil(mm / 100) / 10).toFixed(1))} m`
 }
 
 /** Fabric widths a home sewist buys, in their units. */
@@ -308,8 +309,8 @@ export function commonFabricWidths(units: 'mm' | 'cm' | 'in'): { mm: number; lab
         { mm: 1524, label: '60″' },
       ]
     : [
-        { mm: 1120, label: '112 cm' },
-        { mm: 1500, label: '150 cm' },
+        { mm: 1120, label: tr('112 cm') },
+        { mm: 1500, label: tr('150 cm') },
       ]
 }
 

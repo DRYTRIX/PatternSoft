@@ -30,6 +30,7 @@ import {
 } from '../services/blocks'
 import { formatLengthForInput, parseLengthToMm } from '../utils/lengthInput'
 import { garmentsForBlock, markUsed } from '../services/census'
+import { t } from '../i18n'
 
 export interface DraftFromMeasurementsDialogProps {
   open: boolean
@@ -126,8 +127,8 @@ export function LengthField({
       >
         {invalid
           ? units === 'in'
-            ? 'Type a number, e.g. 28 1/2'
-            : 'Type a number'
+            ? t('Type a number, e.g. 28 1/2')
+            : t('Type a number')
           : (warning ?? hint)}
       </span>
     </div>
@@ -169,7 +170,7 @@ export function DraftFromMeasurementsDialog({
     () => loadBodyProfiles()[0]?.id ?? 'new'
   )
   const [profileName, setProfileName] = useState<string>(
-    () => loadBodyProfiles()[0]?.name ?? 'Me'
+    () => loadBodyProfiles()[0]?.name ?? t('Me')
   )
   const [m, setM] = useState<BodyMeasurements>(
     () =>
@@ -275,7 +276,7 @@ export function DraftFromMeasurementsDialog({
       const id = profileId === 'new' ? createBodyProfileId() : profileId
       const next = upsertBodyProfile({
         id,
-        name: profileName.trim() || 'Me',
+        name: profileName.trim() || t('Me'),
         measurements: m,
         updatedAt: new Date().toISOString(),
       })
@@ -297,7 +298,7 @@ export function DraftFromMeasurementsDialog({
       id: docId,
       type: 'visual',
       name: effectiveName,
-      description: `${block.name} drafted from ${profileName.trim() || 'personal'} measurements.`,
+      description: t('{0} drafted from {1} measurements.', block.name, profileName.trim() || 'personal'),
       notes: '',
       tags: ['visual', 'block', block.id],
       sizes: grading.sizes,
@@ -314,7 +315,7 @@ export function DraftFromMeasurementsDialog({
       pattern: record,
     })
     setMessage(
-      `${block.name} drafted — save it to keep it in My patterns.`,
+      t('{0} drafted — save it to keep it in My patterns.', block.name),
       3500
     )
     onClose()
@@ -327,17 +328,15 @@ export function DraftFromMeasurementsDialog({
       open={open}
       onClose={onClose}
       maxWidth="max-w-6xl"
-      ariaLabel="Draft a pattern from your measurements"
+      ariaLabel={t('Draft a pattern from your measurements')}
       header={
         <div>
-          <h3 className="text-panel-title">Draft from your measurements</h3>
+          <h3 className="text-panel-title">{t('Draft from your measurements')}</h3>
           <p
             className="text-small"
             style={{ color: 'var(--color-text-muted)', marginTop: 2 }}
           >
-            Pick a garment, enter your measurements, and get a pattern drafted
-            to fit you — with seam allowance, darts, notches and grainlines
-            already marked.
+            {t('Pick a garment, enter your measurements, and get a pattern drafted to fit you — with seam allowance, darts, notches and grainlines already marked.')}
           </p>
         </div>
       }
@@ -355,12 +354,12 @@ export function DraftFromMeasurementsDialog({
           className="flex flex-col min-h-0"
           style={{ gap: 'var(--space-2)' }}
         >
-          <span className="section-label">1 · Garment</span>
+          <span className="section-label">{t('1 · Garment')}</span>
           <div
             className="flex flex-wrap"
             style={{ gap: 4 }}
             role="group"
-            aria-label="Show garments"
+            aria-label={t('Show garments')}
           >
             {(['All', ...BLOCK_CATEGORIES] as const).map((c) => (
               <button
@@ -376,7 +375,7 @@ export function DraftFromMeasurementsDialog({
                     setBlockId(first.id)
                 }}
               >
-                {c === 'Tops & bodices' ? 'Tops' : c}
+                {c === 'All' ? t('All') : c === 'Tops & bodices' ? t('Tops') : t(c)}
               </button>
             ))}
           </div>
@@ -385,7 +384,7 @@ export function DraftFromMeasurementsDialog({
             className="flex flex-col overflow-auto min-h-0"
             style={{ gap: 'var(--space-2)' }}
             role="radiogroup"
-            aria-label="Garment"
+            aria-label={t('Garment')}
           >
             {(category === 'All' ? BLOCK_CATEGORIES : [category]).flatMap(
               (cat) => [
@@ -400,7 +399,7 @@ export function DraftFromMeasurementsDialog({
                         : 'var(--space-2)',
                   }}
                 >
-                  {cat}
+                  {t(cat)}
                 </span>,
                 ...BLOCKS.filter((b) => b.category === cat).map((b) => {
                   const active = b.id === blockId
@@ -426,7 +425,7 @@ export function DraftFromMeasurementsDialog({
                         pieces={thumbs[b.id]}
                         detailed={false}
                         style={{ width: 52, height: 44, flexShrink: 0 }}
-                        label={`${b.name} thumbnail`}
+                        label={t('{0} thumbnail', b.name)}
                       />
                       <span className="min-w-0">
                         <span
@@ -455,21 +454,21 @@ export function DraftFromMeasurementsDialog({
           className="flex flex-col min-h-0"
           style={{ gap: 'var(--space-3)' }}
         >
-          <span className="section-label">2 · Your measurements</span>
+          <span className="section-label">{t('2 · Your measurements')}</span>
           <div className="flex items-end" style={{ gap: 'var(--space-2)' }}>
             <label className="flex flex-col flex-1 min-w-0" style={{ gap: 2 }}>
               <span
                 className="text-xs"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Who is it for?
+                {t('Who is it for?')}
               </span>
               <input
                 className="input-base text-small"
                 style={{ padding: '6px 10px' }}
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
-                aria-label="Name for these measurements"
+                aria-label={t('Name for these measurements')}
               />
             </label>
             <label className="flex flex-col" style={{ gap: 2 }}>
@@ -477,20 +476,20 @@ export function DraftFromMeasurementsDialog({
                 className="text-xs"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Start from
+                {t('Start from')}
               </span>
               <select
                 className="input-base text-small"
                 style={{ padding: '6px 8px', maxWidth: 140 }}
                 value=""
                 onChange={(e) => loadSize(e.target.value)}
-                aria-label="Load saved measurements or a standard size"
+                aria-label={t('Load saved measurements or a standard size')}
               >
                 <option value="" disabled>
-                  Choose…
+                  {t('Choose…')}
                 </option>
                 {profiles.length > 0 && (
-                  <optgroup label="Saved">
+                  <optgroup label={t('Saved')}>
                     {profiles.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -498,7 +497,7 @@ export function DraftFromMeasurementsDialog({
                     ))}
                   </optgroup>
                 )}
-                <optgroup label="Standard size">
+                <optgroup label={t('Standard size')}>
                   {STANDARD_SIZES.map((s) => (
                     <option key={s.id} value={`size:${s.id}`}>
                       {s.label}
@@ -525,7 +524,7 @@ export function DraftFromMeasurementsDialog({
                     marginBottom: 'var(--space-2)',
                   }}
                 >
-                  {group}
+                  {t(group)}
                 </legend>
                 {keys.map((k) => (
                   <div key={k}>
@@ -556,15 +555,15 @@ export function DraftFromMeasurementsDialog({
                   marginBottom: 'var(--space-2)',
                 }}
               >
-                Sewing
+                {t('Sewing')}
               </legend>
               <LengthField
                 id="bm-seam"
-                label="Seam allowance"
+                label={t('Seam allowance')}
                 hint={
                   units === 'in'
-                    ? '5/8 in is standard for dressmaking.'
-                    : '1.5 cm is standard for dressmaking.'
+                    ? t('5/8 in is standard for dressmaking.')
+                    : t('1.5 cm is standard for dressmaking.')
                 }
                 valueMm={seamMm}
                 units={units}
@@ -574,7 +573,7 @@ export function DraftFromMeasurementsDialog({
             {block.extras.length > 0 && (
               <fieldset className="flex flex-col" style={{ gap: 'var(--space-2)' }}>
                 <legend className="text-xs font-medium" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
-                  Details
+                  {t('Details')}
                 </legend>
                 {block.extras.map((e) => (
                   <label key={e.id} className="flex items-start text-small cursor-pointer" style={{ gap: 'var(--space-2)' }}>
@@ -603,12 +602,12 @@ export function DraftFromMeasurementsDialog({
           style={{ gap: 'var(--space-2)' }}
         >
           <div className="flex items-baseline justify-between">
-            <span className="section-label">3 · Preview</span>
+            <span className="section-label">{t('3 · Preview')}</span>
             <span
               className="text-xs"
               style={{ color: 'var(--color-text-muted)' }}
             >
-              Updates as you type
+              {t('Updates as you type')}
             </span>
           </div>
           <div
@@ -625,7 +624,7 @@ export function DraftFromMeasurementsDialog({
             <PatternPreview
               pieces={pieces}
               className="absolute inset-0 w-full h-full"
-              label={`${block.name} preview`}
+              label={t('{0} preview', block.name)}
             />
           </div>
           <p
@@ -646,7 +645,7 @@ export function DraftFromMeasurementsDialog({
                 className="text-xs"
                 style={{ color: 'var(--color-text-muted)' }}
               >
-                Pattern name
+                {t('Pattern name')}
               </span>
               <input
                 className="input-base text-small"
@@ -667,7 +666,7 @@ export function DraftFromMeasurementsDialog({
                 checked={remember}
                 onChange={(e) => setRemember(e.target.checked)}
               />
-              Remember measurements
+              {t('Remember measurements')}
             </label>
             <div className="self-end">
               <Button
@@ -676,7 +675,7 @@ export function DraftFromMeasurementsDialog({
                 onClick={create}
                 disabled={!pieces.length}
               >
-                {hasWarnings ? 'Draft anyway' : 'Draft my pattern'}
+                {hasWarnings ? t('Draft anyway') : t('Draft my pattern')}
               </Button>
             </div>
           </div>

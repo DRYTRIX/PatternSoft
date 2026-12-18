@@ -17,6 +17,7 @@ import {
 } from './visualEngine'
 import { getSizeStep, getBoundRuleIds, getRuleById, computeRuleDeltaMm } from './gradingRules'
 import { buildFacing } from './facing'
+import { t, tName } from '../i18n'
 
 export type ValidationSeverity = 'error' | 'warning'
 
@@ -66,8 +67,8 @@ function duplicateNotches(piece: PatternPiece): ValidationIssue[] {
       issues.push({
         code: 'duplicate_notches',
         severity: 'warning',
-        message: `"${piece.name}" has ${ids.length} notches on the same spot`,
-        hint: 'Click one of them and delete it — only one is needed.',
+        message: t('"{0}" has {1} notches on the same spot', tName(piece.name), ids.length),
+        hint: t('Click one of them and delete it — only one is needed.'),
         pieceId: piece.id,
       })
     }
@@ -91,7 +92,7 @@ function checkGradeRules(
           issues.push({
             code: 'invalid_grade_rule_ref',
             severity: 'error',
-            message: `Missing grade rule "${ruleId}" bound to point`,
+            message: t('Missing grade rule "{0}" bound to point', ruleId),
             pieceId: piece.id,
             targetId: point.id,
           })
@@ -103,7 +104,7 @@ function checkGradeRules(
             issues.push({
               code: 'invalid_grade_rule_result',
               severity: 'error',
-              message: `Grade rule "${rule.name}" yields non-finite value for size ${sizeName}`,
+              message: t('Grade rule "{0}" yields non-finite value for size {1}', rule.name, sizeName),
               pieceId: piece.id,
               targetId: point.id,
             })
@@ -112,7 +113,7 @@ function checkGradeRules(
           issues.push({
             code: 'invalid_grade_rule_expr',
             severity: 'error',
-            message: `Grade rule "${rule.name}" has invalid expression for size ${sizeName}`,
+            message: t('Grade rule "{0}" has invalid expression for size {1}', rule.name, sizeName),
             pieceId: piece.id,
           })
         }
@@ -135,8 +136,8 @@ export function validateForProduction(
     issues.push({
       code: 'no_pieces',
       severity: 'error',
-      message: 'This pattern has no pieces yet.',
-      hint: 'Use Rectangle, Line or Add point to draw one, or start from your measurements.',
+      message: t('This pattern has no pieces yet.'),
+      hint: t('Use Rectangle, Line or Add point to draw one, or start from your measurements.'),
     })
     return { valid: issues.every((i) => i.severity !== 'error'), issues }
   }
@@ -153,8 +154,8 @@ export function validateForProduction(
       issues.push({
         code: 'duplicate_piece_names',
         severity: 'warning',
-        message: `${ids.length} pieces share the same name`,
-        hint: 'Give each piece its own name so you can tell them apart once cut.',
+        message: t('{0} pieces share the same name', ids.length),
+        hint: t('Give each piece its own name so you can tell them apart once cut.'),
       })
     }
   }
@@ -165,8 +166,8 @@ export function validateForProduction(
         issues.push({
           code: 'open_boundary',
           severity: 'error',
-          message: `"${p.name}" isn't closed`,
-          hint: 'Its outline needs to end where it started. With Line or Add point, click the first point again.',
+          message: t('"{0}" isn\'t closed', p.name),
+          hint: t('Its outline needs to end where it started. With Line or Add point, click the first point again.'),
           pieceId: p.id,
         })
       }
@@ -178,8 +179,8 @@ export function validateForProduction(
       issues.push({
         code: 'self_intersection',
         severity: 'error',
-        message: `"${piece.name}" crosses over itself`,
-        hint: 'Two edges of the outline cross. Drag a point back so the outline is a single loop.',
+        message: t('"{0}" crosses over itself', tName(piece.name)),
+        hint: t('Two edges of the outline cross. Drag a point back so the outline is a single loop.'),
         pieceId: piece.id,
       })
     }
@@ -193,8 +194,8 @@ export function validateForProduction(
         issues.push({
           code: 'zero_length_segment',
           severity: 'error',
-          message: `"${piece.name}" has two points on top of each other`,
-          hint: 'Select the point and use "Remove point", or drag it apart.',
+          message: t('"{0}" has two points on top of each other', tName(piece.name)),
+          hint: t('Select the point and use "Remove point", or drag it apart.'),
           pieceId: piece.id,
           segmentIndex: segIdx,
           targetId: startPoint?.id,
@@ -213,24 +214,24 @@ export function validateForProduction(
           issues.push({
             code: 'seam_allowance_collapse',
             severity: 'error',
-            message: `"${piece.name}": seam allowance can't be drawn`,
-            hint: 'The piece is too small for its seam allowance. Make the allowance smaller.',
+            message: t('"{0}": seam allowance can\'t be drawn', tName(piece.name)),
+            hint: t('The piece is too small for its seam allowance. Make the allowance smaller.'),
             pieceId: piece.id,
           })
         } else if (checkPolylineSelfIntersection(saPoly.pts, saPoly.closed)) {
           issues.push({
             code: 'seam_allowance_collapse',
             severity: 'error',
-            message: `"${piece.name}": seam allowance folds over itself`,
-            hint: 'Usually a sharp inward corner or tight curve. Smooth the curve or use a smaller allowance there.',
+            message: t('"{0}": seam allowance folds over itself', tName(piece.name)),
+            hint: t('Usually a sharp inward corner or tight curve. Smooth the curve or use a smaller allowance there.'),
             pieceId: piece.id,
           })
         } else if (saPoly.closed && getPolygonAreaSigned(saPoly.pts) <= SEAM_ALLOWANCE_AREA_EPSILON_MM2) {
           issues.push({
             code: 'seam_allowance_collapse',
             severity: 'error',
-            message: `"${piece.name}": seam allowance is inside out`,
-            hint: 'The piece is too small for its seam allowance. Make the allowance smaller.',
+            message: t('"{0}": seam allowance is inside out', tName(piece.name)),
+            hint: t('The piece is too small for its seam allowance. Make the allowance smaller.'),
             pieceId: piece.id,
           })
         }
@@ -241,8 +242,8 @@ export function validateForProduction(
       issues.push({
         code: 'missing_grainline',
         severity: 'warning',
-        message: `"${piece.name}" has no grainline`,
-        hint: 'Add one with the Grainline tool, so you know which way to lay it on the fabric.',
+        message: t('"{0}" has no grainline', tName(piece.name)),
+        hint: t('Add one with the Grainline tool, so you know which way to lay it on the fabric.'),
         pieceId: piece.id,
       })
     }
@@ -259,8 +260,8 @@ export function validateForProduction(
         issues.push({
           code: 'self_intersection_after_grading',
           severity: 'error',
-          message: `"${piece.name}" crosses over itself in size ${sizeName}`,
-          hint: 'A size step moves points too far. Check the size changes for this piece.',
+          message: t('"{0}" crosses over itself in size {1}', tName(piece.name), sizeName),
+          hint: t('A size step moves points too far. Check the size changes for this piece.'),
           pieceId: piece.id,
         })
       }
@@ -284,7 +285,7 @@ function checkSeamLengths(pieces: PatternPiece[], grading: GradingTable): Valida
     const sized = size === grading.baseSize ? pieces : pieces.map((p) => applyGradingToPiece(p, grading, size))
     for (const m of seamMatches(sized)) {
       if (m.status !== 'off') continue
-      const g = bad.get(m.seam) ?? { sizes: [], diffMm: m.diffMm, a: m.aPieces.join(' + '), b: m.bPieces.join(' + ') }
+      const g = bad.get(m.seam) ?? { sizes: [], diffMm: m.diffMm, a: m.aPieces.map(tName).join(' + '), b: m.bPieces.map(tName).join(' + ') }
       g.sizes.push(size)
       bad.set(m.seam, g)
     }
@@ -293,12 +294,12 @@ function checkSeamLengths(pieces: PatternPiece[], grading: GradingTable): Valida
   for (const [seam, g] of bad) {
     const longer = g.diffMm > 0 ? g.b : g.a
     const shorter = g.diffMm > 0 ? g.a : g.b
-    const which = sizes.length > 1 ? ` (size ${g.sizes.join(', ')})` : ''
+    const which = sizes.length > 1 ? t(' (size {0})', g.sizes.join(', ')) : ''
     out.push({
       code: 'seam_length_mismatch',
       severity: 'warning',
-      message: `${seam}: ${longer} is ${Math.round(Math.abs(g.diffMm))} mm longer than ${shorter}${which}`,
-      hint: 'These edges are sewn together. Lengthen or shorten one side so they meet at the ends, darts closed.',
+      message: t('{0}: {1} is {2} mm longer than {3}{4}', tName(seam), longer, Math.round(Math.abs(g.diffMm)), shorter, which),
+      hint: t('These edges are sewn together. Lengthen or shorten one side so they meet at the ends, darts closed.'),
       pieceId: pieces.find((p) => (p.name?.trim() || 'Piece') === longer.split(' + ')[0])?.id,
     })
   }
@@ -319,13 +320,13 @@ function checkSleeveCaps(pieces: PatternPiece[], grading: GradingTable): Validat
   }
   if (!bad.length) return out
   const short = bad.filter((b) => b.status === 'short')
-  const which = (list: typeof bad) => (sizes.length > 1 ? ` (size ${list.map((b) => b.size).join(', ')})` : '')
+  const which = (list: typeof bad) => (sizes.length > 1 ? t(' (size {0})', list.map((b) => b.size).join(', ')) : '')
   if (short.length) {
     out.push({
       code: 'sleeve_cap_short',
       severity: 'warning',
-      message: `The sleeve cap is ${Math.round(-short[0].easeMm)} mm shorter than the armhole${which(short)}`,
-      hint: 'The sleeve won’t reach around the armhole. Make the cap taller, or raise the underarm on the bodice. 1–4 cm longer than the armhole is usual.',
+      message: t('The sleeve cap is {0} mm shorter than the armhole{1}', Math.round(-short[0].easeMm), which(short)),
+      hint: t('The sleeve won’t reach around the armhole. Make the cap taller, or raise the underarm on the bodice. 1–4 cm longer than the armhole is usual.'),
       pieceId: sleeve?.id,
     })
   }
@@ -334,8 +335,8 @@ function checkSleeveCaps(pieces: PatternPiece[], grading: GradingTable): Validat
     out.push({
       code: 'sleeve_cap_too_full',
       severity: 'warning',
-      message: `The sleeve cap is ${Math.round(much[0].easeMm)} mm longer than the armhole${which(much)}`,
-      hint: 'That is a lot to ease in: it will pucker. Lower the cap a little, or gather it on purpose for a puff sleeve. 1–4 cm is usual.',
+      message: t('The sleeve cap is {0} mm longer than the armhole{1}', Math.round(much[0].easeMm), which(much)),
+      hint: t('That is a lot to ease in: it will pucker. Lower the cap a little, or gather it on purpose for a puff sleeve. 1–4 cm is usual.'),
       pieceId: sleeve?.id,
     })
   }
@@ -364,8 +365,8 @@ function checkFacings(pieces: PatternPiece[]): ValidationIssue[] {
       out.push({
         code: 'facing_source_gone',
         severity: 'warning',
-        message: `${name} was made from a piece (or an edge) that is no longer in the pattern`,
-        hint: 'Check it still fits, or delete it and make a new one with Facing… on the piece.',
+        message: t('{0} was made from a piece (or an edge) that is no longer in the pattern', name),
+        hint: t('Check it still fits, or delete it and make a new one with Facing… on the piece.'),
         pieceId: f.id,
       })
       continue
@@ -387,9 +388,9 @@ function checkFacings(pieces: PatternPiece[]): ValidationIssue[] {
         code: 'facing_mismatch',
         severity: 'warning',
         message: Number.isFinite(off)
-          ? `${name} no longer matches the ${src.name || 'piece'}: its edge is ${Math.round(off)} mm off`
-          : `${name} no longer matches the ${src.name || 'piece'}`,
-        hint: `The ${src.name || 'piece'} changed after the facing was made. Delete the facing and make it again with Facing…`,
+          ? t('{0} no longer matches the {1}: its edge is {2} mm off', name, src.name || 'piece', Math.round(off))
+          : t('{0} no longer matches the {1}', name, src.name || 'piece'),
+        hint: t('The {0} changed after the facing was made. Delete the facing and make it again with Facing…', src.name || 'piece'),
         pieceId: f.id,
       })
     }

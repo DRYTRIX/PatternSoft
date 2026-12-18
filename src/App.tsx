@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAppLayout, isPatternEditorDocument } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
 import { CENSUS_CHECK_INTERVAL_MS, syncCensus } from './services/census'
 import { UPDATE_TIMER_MS, checkForUpdates, openPatternSoftUrl } from './services/updates'
 import { UpdateDialog, UpdateNotice } from './components/UpdateNotice'
+import { PrivacyNotice } from './components/PrivacyNotice'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -15,18 +16,13 @@ import { VisualEditorProvider } from './context/VisualEditorContext'
 import { VisualActionsProvider } from './context/VisualActionsContext'
 import { InspectorSlotsProvider } from './context/InspectorSlotsContext'
 import { RepositoryView } from './views/RepositoryView'
-import { VisualView } from './views/VisualView'
-import { FormulaView } from './views/FormulaView'
-import { SettingsView } from './views/SettingsView'
-import { MyMeasurementsView } from './views/MyMeasurementsView'
-import { LayoutView } from './views/LayoutView'
-import { GeneratorView } from './views/GeneratorView'
 import type { PatternRecord } from './services/repository'
 import { startPattern } from './services/startActions'
 import { useCommandPalette } from './context/CommandPaletteContext'
 import { useRecentDocuments } from './hooks/useRecentDocuments'
 import { CommandPalette } from './components/CommandPalette'
 import { CommandPaletteCommands } from './components/CommandPalette/CommandPaletteCommands'
+import { t as tr } from './i18n'
 
 function ThemeSync() {
   const { settings } = useSettings()
@@ -59,12 +55,14 @@ function HighContrastSync() {
 function CensusSync() {
   const { settings } = useSettings()
   useEffect(() => {
+    // Nothing is sent until the first-start privacy notice has been closed.
+    if (!settings.privacyNoticeSeen) return
     const opts = { enabled: settings.shareUsageStats, units: settings.units }
     void syncCensus(opts)
     if (!opts.enabled) return
     const t = window.setInterval(() => void syncCensus(opts), CENSUS_CHECK_INTERVAL_MS)
     return () => window.clearInterval(t)
-  }, [settings.shareUsageStats, settings.units])
+  }, [settings.privacyNoticeSeen, settings.shareUsageStats, settings.units])
   return null
 }
 
@@ -72,7 +70,7 @@ function CensusSync() {
 function UpdateSync() {
   const { settings } = useSettings()
   useEffect(() => {
-    if (!settings.checkForUpdates) return
+    if (!settings.checkForUpdates || !settings.privacyNoticeSeen) return
     // A few seconds after start, so the check never competes with opening the app.
     const first = window.setTimeout(() => void checkForUpdates(), 4000)
     const t = window.setInterval(() => void checkForUpdates(), UPDATE_TIMER_MS)
@@ -80,7 +78,7 @@ function UpdateSync() {
       window.clearTimeout(first)
       window.clearInterval(t)
     }
-  }, [settings.checkForUpdates])
+  }, [settings.checkForUpdates, settings.privacyNoticeSeen])
   return null
 }
 
@@ -101,6 +99,26 @@ function ExternalLinks() {
     return () => document.removeEventListener('click', onClick)
   }, [])
   return null
+}
+
+// Home opens first; the other screens load when first opened, so the app starts faster.
+const VisualView = lazy(() => import('./views/VisualView').then((m) => ({ default: m.VisualView })))
+const FormulaView = lazy(() => import('./views/FormulaView').then((m) => ({ default: m.FormulaView })))
+const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })))
+const MyMeasurementsView = lazy(() => import('./views/MyMeasurementsView').then((m) => ({ default: m.MyMeasurementsView })))
+const LayoutView = lazy(() => import('./views/LayoutView').then((m) => ({ default: m.LayoutView })))
+const GeneratorView = lazy(() => import('./views/GeneratorView').then((m) => ({ default: m.GeneratorView })))
+
+function ViewLoading() {
+  return (
+    <div className="h-full flex items-center justify-center text-small" style={{ color: 'var(--color-text-muted)' }} role="status">
+      {tr('Loading…')}
+    </div>
+  )
+}
+
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<ViewLoading />}>{children}</Suspense>
 }
 
 function MainContent() {
@@ -124,53 +142,71 @@ function MainContent() {
   }
 
   if (activeDocument?.type === 'settings') {
-    return <SettingsView />
+    return (
+      <Lazy>
+        <SettingsView />
+      </Lazy>
+    )
   }
 
   if (activeDocument?.type === 'measurementManager') {
-    return <MyMeasurementsView />
+    return (
+      <Lazy>
+        <MyMeasurementsView />
+      </Lazy>
+    )
   }
 
   if (activeDocument?.type === 'visual') {
     return (
-      <VisualView
-        key={activeDocument.id}
-        openedPattern={activeDocument.pattern ?? null}
-      />
+      <Lazy>
+        <VisualView
+          key={activeDocument.id}
+          openedPattern={activeDocument.pattern ?? null}
+        />
+      </Lazy>
     )
   }
 
   if (activeDocument?.type === 'formula') {
     return (
-      <FormulaView
-        openedPattern={activeDocument.pattern ?? null}
-      />
+      <Lazy>
+        <FormulaView
+          openedPattern={activeDocument.pattern ?? null}
+        />
+      </Lazy>
     )
   }
 
   if (activeDocument?.type === 'layout') {
     return (
-      <LayoutView
-        openedPattern={activeDocument.pattern ?? null}
-      />
+      <Lazy>
+        <LayoutView
+          openedPattern={activeDocument.pattern ?? null}
+        />
+      </Lazy>
     )
   }
 
   if (activeDocument?.type === 'generator') {
-    return <GeneratorView />
+    return (
+      <Lazy>
+        <GeneratorView />
+      </Lazy>
+    )
   }
 
   return (
     <EmptyState
-      title="No pattern open"
-      description="Open one of your patterns from Home, or start a new one."
+      title={tr('No pattern open')}
+      description={tr('Open one of your patterns from Home, or start a new one.')}
       action={{
-        label: 'Go to Home',
+        label: tr('Go to Home'),
         onClick: () => {
           openDocument({ id: 'repository', type: 'repository', name: 'Home' })
         },
       }}
-      secondaryAction={{ label: 'New pattern', onClick: () => startPattern('chooser') }}
+      secondaryAction={{ label: tr('New pattern'), onClick: () => startPattern('chooser') }}
     />
   )
 }
@@ -285,9 +321,9 @@ function QuitGuard() {
   return (
     <ConfirmDialog
       open={confirmOpen}
-      title="Unsaved changes"
-      message="Some open patterns have unsaved changes. Quitting now will discard them."
-      confirmLabel="Quit without saving"
+      title={tr('Unsaved changes')}
+      message={tr('Some open patterns have unsaved changes. Quitting now will discard them.')}
+      confirmLabel={tr('Quit without saving')}
       variant="destructive"
       icon="warning"
       onConfirm={() => void handleQuitAnyway()}
@@ -322,6 +358,7 @@ export default function App() {
       <CensusSync />
       <UpdateSync />
       <ExternalLinks />
+      <PrivacyNotice />
       <UpdateNotice />
       <UpdateDialog />
       <KioskEscape />
@@ -377,9 +414,9 @@ export default function App() {
                 type="button"
                 className="absolute top-2 right-2 z-10 btn-secondary px-3 py-2 text-small"
                 onClick={() => setKioskMode(false)}
-                title="Exit fullscreen (Esc)"
+                title={tr('Exit fullscreen (Esc)')}
               >
-                Exit fullscreen
+                {tr('Exit fullscreen')}
               </button>
             )}
           </div>

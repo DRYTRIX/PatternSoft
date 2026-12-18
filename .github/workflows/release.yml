@@ -67,7 +67,13 @@ jobs:
           fi
 
       - name: Release notes from CHANGELOG
-        run: node scripts/extract-changelog-section.mjs "${{ steps.version.outputs.version }}" release-notes.md
+        run: |
+          node scripts/extract-changelog-section.mjs "${{ steps.version.outputs.version }}" release-notes.md
+          # The download page must link the code signing policy (a SignPath Foundation rule).
+          {
+            echo
+            echo "Checksums: \`patternsoft-${{ steps.version.outputs.version }}-checksums.txt\`. [Code signing policy](https://github.com/$GITHUB_REPOSITORY#code-signing-policy) · [Privacy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/privacy.md)"
+          } >> release-notes.md
 
       - name: Lint
         run: npm run lint
@@ -118,23 +124,35 @@ jobs:
       matrix:
         include:
           - name: Windows x64
+            slug: windows-x64
             os: windows-latest
             args: ''
             rust-targets: ''
-          - name: macOS Apple silicon
+          # Both Macs build one after the other on one runner: GitHub often has no second macOS
+          # runner free, and a job that waits too long for one fails without running.
+          - name: macOS Apple silicon + Intel
+            slug: macos
             os: macos-latest
             args: --target aarch64-apple-darwin
-            rust-targets: aarch64-apple-darwin
-          - name: macOS Intel
-            os: macos-latest
-            args: --target x86_64-apple-darwin
-            rust-targets: x86_64-apple-darwin
+            args2: --target x86_64-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
           - name: Linux x64
+            slug: linux-x64
             # The oldest supported Ubuntu runner, so the .deb and AppImage run on older glibc too.
             os: ubuntu-22.04
             args: ''
             rust-targets: ''
+          - name: Linux ARM64
+            slug: linux-arm64
+            os: ubuntu-22.04-arm
+            args: ''
+            rust-targets: ''
     runs-on: ${{ matrix.os }}
+    env:
+      # Windows installers are signed through SignPath on tag builds once its project is set up
+      # (the SIGNPATH_* repository variables, see docs/code-signing.md). Until then, and on dry
+      # runs, they stay unsigned.
+      SIGN_WINDOWS: ${{ matrix.slug == 'windows-x64' && github.ref_type == 'tag' && vars.SIGNPATH_PROJECT_SLUG != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -156,7 +174,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: release-${{ matrix.os }}-${{ matrix.rust-targets }}
+          key: release-${{ matrix.slug }}
 
       - name: Install dependencies
         run: npm ci
@@ -167,13 +185,50 @@ jobs:
           echo "::error::No draft release id from the prepare job; installers would not be uploaded."
           exit 1
 
+      - name: Use the Apple signing secrets when they are set
+        # tauri-action signs and notarizes the Mac apps when these are in the environment. An
+        # empty variable would make it try (and fail), so only the ones that are set are passed on.
+        # See docs/code-signing.md.
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::notice::No APPLE_CERTIFICATE secret: the Mac apps are not signed."
+            exit 0
+          fi
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -n "${!v}" ]; then
+              d="EOF_$(openssl rand -hex 8)"
+              printf '%s<<%s\n%s\n%s\n' "$v" "$d" "${!v}" "$d" >> "$GITHUB_ENV"
+            fi
+          done
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::warning::The Mac apps are signed but not notarized: set APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID too."
+          fi
+
       - name: Build and attach installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
-          releaseId: ${{ needs.prepare.outputs.release_id }}
+          # Windows installers that get signed are attached after signing, not here.
+          releaseId: ${{ env.SIGN_WINDOWS != 'true' && needs.prepare.outputs.release_id || '' }}
           args: ${{ matrix.args }}
+
+      - name: Build and attach installers (second target)
+        if: matrix.args2
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          args: ${{ matrix.args2 }}
 
       - name: Let the AppImage use the system's Wayland libraries
         # The bundled ones leave the window blank on newer systems (issue #6). The fixed AppImage
@@ -189,7 +244,7 @@ jobs:
           fi
 
       - name: Attach the portable Windows exe
-        if: runner.os == 'Windows' && env.IS_TAG == 'true'
+        if: runner.os == 'Windows' && env.IS_TAG == 'true' && env.SIGN_WINDOWS != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -198,11 +253,58 @@ jobs:
           cp src-tauri/target/release/patternsoft.exe "$out"
           gh release upload "$GITHUB_REF_NAME" "$out" --clobber
 
+      - name: Collect the Windows files to sign
+        if: env.SIGN_WINDOWS == 'true'
+        shell: bash
+        run: |
+          mkdir unsigned
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/bundle/msi/*.msi unsigned/
+          cp src-tauri/target/release/patternsoft.exe "unsigned/PatternSoft_${{ needs.prepare.outputs.version }}_x64_portable.exe"
+          ls -l unsigned
+
+      - name: Upload the Windows files for SignPath
+        id: unsigned
+        if: env.SIGN_WINDOWS == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-unsigned
+          path: unsigned/*
+          if-no-files-found: error
+
+      - name: Sign the Windows files (approve the request in SignPath)
+        # SignPath Foundation needs a person to approve every release; the job waits for that.
+        if: env.SIGN_WINDOWS == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signed
+
+      - name: Check the signatures and attach the signed Windows files
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem signed -File
+          if ($files.Count -lt 3) { Write-Error "SignPath returned $($files.Count) files, expected 3"; exit 1 }
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($sig.Status) ($($sig.SignerCertificate.Subject))"
+            if ($sig.Status -ne 'Valid') { Write-Error "$($f.Name) is not validly signed"; exit 1 }
+          }
+          gh release upload "$env:GITHUB_REF_NAME" @($files.FullName) --clobber
+
       - name: Keep the bundles (dry run)
         if: env.IS_TAG != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: patternsoft-${{ needs.prepare.outputs.version }}-${{ matrix.os }}-${{ matrix.rust-targets || 'x64' }}
+          name: patternsoft-${{ needs.prepare.outputs.version }}-${{ matrix.slug }}
           if-no-files-found: error
           path: |
             src-tauri/target/**/release/bundle/**
@@ -226,7 +328,8 @@ jobs:
           ls -l
           # Every platform must have attached its installers before anything is published.
           missing=""
-          for pattern in '*x64-setup.exe' '*.msi' '*_portable.exe' '*aarch64.dmg' '*x64.dmg' '*.AppImage' '*.deb' '*.rpm'; do
+          for pattern in '*x64-setup.exe' '*.msi' '*_portable.exe' '*aarch64.dmg' '*x64.dmg' \
+            '*amd64.AppImage' '*amd64.deb' '*x86_64.rpm' '*aarch64.AppImage' '*arm64.deb' '*aarch64.rpm'; do
             ls $pattern >/dev/null 2>&1 || missing="$missing $pattern"
           done
           if [ -n "$missing" ]; then

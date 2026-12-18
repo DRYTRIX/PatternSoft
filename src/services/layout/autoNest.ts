@@ -148,9 +148,9 @@ function placeSorted(sorted: PieceWithOrientations[], sheetW: number, gap: numbe
 
   const placements: Placement[] = []
   for (const it of sorted) {
-    let best = it.variants[0]
-    let w = best.w
-    let h = best.h
+    let best: (typeof it.variants)[number]
+    let w: number
+    let h: number
     const candidates = it.variants.filter((v) => cursorX + v.w + gap <= sheetW)
     if (candidates.length > 0) {
       best = candidates.reduce((acc, v) => (v.h < acc.h ? v : acc))

@@ -1,41 +1,195 @@
-# PatternSoft
+<div align="center">
 
-A desktop app for drafting, grading, and exporting sewing patterns — for solo pattern makers and
-small studios doing precision drafting and small-batch production.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo-light.svg" alt="PatternSoft" width="420">
+</picture>
 
-- **Draw patterns visually**: points, Bézier curves, seam allowance, notches, and grainlines on a
-  real CAD-style canvas (pan/zoom, snapping, heads-up numeric entry).
-- **Draft from measurement formulas**: a Formula view where points can reference each other's
-  resolved coordinates, so a design updates as your inputs change.
-- **Grade across sizes**: formula-based grade rules bound to points, with a live breakdown of which
-  rule drove which delta, and canvas highlighting for points that grade together.
-- **Arrange for cutting**: a Layout mode nests pieces on a fabric width and reports utilization.
-- **Export what a cutting room actually needs**: tiled PDF, SVG, AAMA/ASTM-flavored DXF, HPGL,
-  OBJ/EPS/PS, and a real tech pack (BOM, point-of-measure chart, thumbnails).
-- **Local-first**: patterns live in a local SQLite database (or your browser's storage in the web
-  build), with autosave, version history, and one-click full-library backups. No account, no cloud
-  dependency.
-- **Anonymous usage statistics**: the desktop app sends a small anonymous census once a day
-  (on by default, off under Settings → Privacy). See [docs/privacy.md](docs/privacy.md) for exactly
-  what is and isn't sent.
-- **New version notice**: the desktop app checks GitHub once a day and tells you when a new
-  version is out, with its release notes and the right download for your computer (off under
-  Settings → About).
+**Sewing patterns drafted to your measurements: draw, grade, check in 3D, lay out, and print at home.**
+
+A free, open-source desktop app for home sewists, pattern makers and small studios.
+
+[![CI](https://github.com/DRYTRIX/PatternSoft/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/DRYTRIX/PatternSoft/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/DRYTRIX/PatternSoft?label=release&color=0f9488)](https://github.com/DRYTRIX/PatternSoft/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/DRYTRIX/PatternSoft/total?color=0f9488)](https://github.com/DRYTRIX/PatternSoft/releases)
+[![License: MIT](https://img.shields.io/github/license/DRYTRIX/PatternSoft?color=0f9488)](LICENSE)
+<br>
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-555?logo=windows)
+![macOS](https://img.shields.io/badge/macOS-Apple%20silicon%20%7C%20Intel-555?logo=apple)
+![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-555?logo=linux&logoColor=white)
+![Languages](https://img.shields.io/badge/languages-EN%20%7C%20NL%20%7C%20FR%20%7C%20DE-555)
+
+[**Download**](https://github.com/DRYTRIX/PatternSoft/releases/latest) ·
+[Features](#features) ·
+[Screenshots](#screenshots) ·
+[Roadmap](docs/UX_ROADMAP.md) ·
+[Changelog](CHANGELOG.md) ·
+[Contributing](CONTRIBUTING.md)
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/editor-dark.png">
+  <img src="docs/screenshots/editor.png" alt="The PatternSoft editor with a darted dress drafted to the wearer's measurements: bodice, sleeve and skirt pieces with seam allowance, darts, notches and grainlines" width="900">
+</picture>
+
+</div>
+
+## Why PatternSoft?
+
+- **It drafts for a body, not a size chart.** Enter a few measurements once, pick one of 30
+  garments, and get a pattern drafted to fit you, with darts, notches, grainlines and seam
+  allowance already marked.
+- **It's a real pattern CAD under the hood.** Bézier curves, numeric entry, snapping, darts you can
+  pivot, facings, openings, formulas and grade rules: the tools a pattern maker expects.
+- **It goes all the way to the cutting table.** Tiled home printing with a test square and a
+  tape-together map, a fabric layout that tells you how much to buy, and exports for plotters and
+  CAD programs.
+- **It's yours.** Local-first, no account, no cloud. Patterns live in a database on your own
+  computer, with autosave, version history and one-click backups. MIT licensed.
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Draft from your measurements
+
+Skirts, trousers, shorts, leggings, dresses, T-shirts, raglan tops, shirts with a collar on a
+stand, sweatshirts, hoodies and more, with a live preview as you type. Add pockets, zips,
+linings, plackets and facings, or lengthen, flare and gather a piece in one step.
+
+</td>
+<td width="50%" valign="top">
+
+<img src="docs/screenshots/draft-dialog.png" alt="The Draft from your measurements dialog: a list of garments, measurement fields with hints, and a live preview of the pattern pieces">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+<img src="docs/screenshots/3d.png" alt="3D preview of a long-sleeved dress in teal fabric on a dress form">
+
+</td>
+<td valign="top">
+
+### See it in 3D
+
+Check the garment on a dress form made to the same measurements before cutting into fabric.
+Change the fabric colour, turn the form, and export the model as OBJ.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Grade across sizes
+
+Standard EU sizes or your own, with formula-based grade rules bound to points. The Sizes view
+nests every size so you can see exactly how the pattern grows.
+
+</td>
+<td valign="top">
+
+<img src="docs/screenshots/sizes.png" alt="The Sizes view showing an A-line skirt graded from size 36 to 46, each size in its own colour">
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+<img src="docs/screenshots/layout.png" alt="The cutting layout: pattern pieces nested on 150 cm fabric folded in half, using 1.8 m">
+
+</td>
+<td valign="top">
+
+### Lay out the fabric
+
+Pieces are nested on your fabric width, folded or single layer, with grainlines kept straight.
+It tells you how much fabric you need and how much of it is used.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Print at home, or send it out
+
+Tiled A4 or Letter pages with a test square, cutting list and a map of how the pages tape
+together, or A0 for the copy shop. Also exports SVG, AAMA/ASTM-flavoured DXF, HPGL, EPS/PS and a
+tech pack with a bill of materials and point-of-measure chart.
+
+</td>
+<td valign="top">
+
+<img src="docs/screenshots/print.png" alt="Print dialog: A4 pages tiled over the pattern, with options for seam allowance, notches, a test square and help pages">
+
+</td>
+</tr>
+</table>
+
+**And also:** a pattern check that compares seam lengths before you sew, tracing a photo or PDF,
+templates for collars, cuffs, pockets and facings, importing and exporting Seamly2D/Valentina and
+CSV measurement files, light and dark themes, and the whole app (printouts included) in English,
+Dutch, French and German.
+
+What's new in each version is in the [changelog](CHANGELOG.md).
+
+## Screenshots
+
+| Home | Dark theme |
+| --- | --- |
+| <img src="docs/screenshots/home.png" alt="Home screen: pick a garment to draft, measurements, templates and your saved patterns"> | <img src="docs/screenshots/3d-dark.png" alt="The 3D preview in the dark theme"> |
 
 ## Getting the app
 
 Download the latest build for your platform from
-[GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases):
+[GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases/latest):
 
 | Platform | Download |
 | --- | --- |
 | Windows 10/11 | `PatternSoft_X.Y.Z_x64-setup.exe` (or the `.msi`, or the portable `.exe`) |
 | macOS, Apple silicon | `PatternSoft_X.Y.Z_aarch64.dmg` |
 | macOS, Intel | `PatternSoft_X.Y.Z_x64.dmg` |
-| Linux | `.AppImage` (any distribution), `.deb` (Debian/Ubuntu) or `.rpm` (Fedora/openSUSE) |
+| Linux, x64 | `_amd64.AppImage` (any distribution), `_amd64.deb` (Debian/Ubuntu) or `.x86_64.rpm` (Fedora/openSUSE) |
+| Linux, ARM64 | `_aarch64.AppImage`, `_arm64.deb` or `.aarch64.rpm` |
 
-The macOS and Windows builds are not code-signed yet. On macOS, right-click the app and choose
-**Open** the first time; on Windows, choose **More info → Run anyway** in SmartScreen.
+Until the builds are code-signed (see [Code signing policy](#code-signing-policy)): on macOS,
+right-click the app and choose **Open** the first time; on Windows, choose **More info → Run
+anyway** in SmartScreen. Each release lists SHA-256 checksums of every file in
+`patternsoft-X.Y.Z-checksums.txt`.
+
+## Get involved
+
+- **Found a bug or missing a garment?** [Open an issue](https://github.com/DRYTRIX/PatternSoft/issues/new/choose).
+- **Want to contribute?** Read [CONTRIBUTING.md](CONTRIBUTING.md); translations, garment blocks
+  and bug fixes are all welcome.
+- **Security issue?** See [SECURITY.md](SECURITY.md) and please report it privately.
+- **Like it?** A ⭐ helps other sewists find it.
+
+## Code signing policy
+
+Windows releases are signed through SignPath: free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+macOS releases are signed and notarized with the maintainer's Apple Developer ID.
+
+Only files built by this repository's GitHub Actions release workflow from a tagged commit on
+`main` are signed, and every release is approved by hand before signing.
+
+| Role | Who |
+| --- | --- |
+| Authors (committers) | [Dries Peeters](https://github.com/DRYTRIX) |
+| Reviewers (review every change from outside contributors) | [Dries Peeters](https://github.com/DRYTRIX) |
+| Approvers (approve every signing request) | [Dries Peeters](https://github.com/DRYTRIX) |
+
+**Privacy:** the desktop app sends an anonymous usage census once a day and checks GitHub for new
+versions. It says so on first start, before anything is sent, and both can be turned off there or in
+Settings. [docs/privacy.md](docs/privacy.md) lists exactly what is sent; nothing else leaves your
+computer unless you ask for it.
+
+How signing is set up: [docs/code-signing.md](docs/code-signing.md).
 
 ## Development
 
@@ -68,8 +222,8 @@ Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json
 
 ### GitHub Actions builds
 
-- **CI** (`.github/workflows/ci.yml`): on pull requests and pushes to `main`, lints, type-checks
-  and tests, then builds Windows, macOS (Apple silicon and Intel) and Linux and keeps the
+- **CI** (`.github/workflows/ci.yml`): on pull requests and pushes to `main` and `develop`, lints, type-checks
+  and tests, then builds Windows, macOS (Apple silicon and Intel) and Linux (x64 and ARM64) and keeps the
   installers as workflow artifacts.
 - **Release** (`.github/workflows/release.yml`): pushing a tag like `v0.4.0` checks the tag matches
   the version, drafts a GitHub Release with the CHANGELOG notes, builds every platform, attaches the
@@ -87,10 +241,10 @@ Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json
 
 - `src/` — React frontend (UI, views, components, hooks)
 - `src-tauri/` — Tauri Rust backend (commands, file I/O, local SQLite repository)
-- `docs/` — Architecture and data model documentation
+- `docs/` — Architecture, data model, privacy, release and design documents ([index](docs/README.md))
 
 See [docs/architecture.md](docs/architecture.md) and [docs/data-model.md](docs/data-model.md) for design details.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © Dries Peeters and contributors

@@ -9,6 +9,7 @@ import { SHAPES, finish, num, type GeneratorKind, type ShapeSpec, type Values } 
 import { necklineMm, waistSeamMm, type EdgeMeasure } from '../services/patternEdges'
 import { getBounds } from '../services/visualEngine'
 import { formatLengthMm } from '../utils/units'
+import { t as tr } from '../i18n'
 
 export interface AddPieceDialogProps {
   open: boolean
@@ -64,19 +65,19 @@ function suggestFor(kind: GeneratorKind, pieces: PatternPiece[], fmt: (mm: numbe
     const waist = waistSeamMm(pieces)
     if (waist == null) return null
     if (kind === 'waistband') {
-      return { values: { length: Math.round(waist + 30) }, note: `Waist seam of this pattern: ${fmt(waist)}, plus 3 cm overlap for the button.`, sizedTo: 'waist' }
+      return { values: { length: Math.round(waist + 30) }, note: tr('Waist seam of this pattern: {0}, plus 3 cm overlap for the button.', fmt(waist)), sizedTo: 'waist' }
     }
-    return { values: { waist: Math.round(waist) }, note: `Waist of this pattern: ${fmt(waist)}.` }
+    return { values: { waist: Math.round(waist) }, note: tr('Waist of this pattern: {0}.', fmt(waist)) }
   }
   if (kind === 'collar' || kind === 'hood') {
     const neck = necklineMm(pieces)
     if (neck == null) return null
-    return { values: { neck: Math.round(neck) }, note: `Neckline of this pattern: ${fmt(neck)}.` }
+    return { values: { neck: Math.round(neck) }, note: tr('Neckline of this pattern: {0}.', fmt(neck)) }
   }
   if (kind === 'biasStrip') {
     const neck = necklineMm(pieces)
     if (neck == null) return null
-    return { values: { length: Math.round(neck + 50) }, note: `Neckline of this pattern: ${fmt(neck)}, plus 5 cm to finish the ends.`, sizedTo: 'neckline' }
+    return { values: { length: Math.round(neck + 50) }, note: tr('Neckline of this pattern: {0}, plus 5 cm to finish the ends.', fmt(neck)), sizedTo: 'neckline' }
   }
   return null
 }
@@ -132,16 +133,16 @@ export function AddPieceDialog({ open, pieces, onClose, onAdd, onDrawOwn }: AddP
       header={
         <div className="min-w-0">
           <h3 id="add-piece-title" className="text-panel-title">
-            Add a piece
+            {tr('Add a piece')}
           </h3>
           <p className="text-small" style={{ color: 'var(--color-text-muted)', marginTop: 2 }}>
-            A waistband, binding or pocket worked out from a few numbers, or draw your own.
+            {tr('A waistband, binding or pocket worked out from a few numbers, or draw your own.')}
           </p>
         </div>
       }
     >
       <div className="grid lg:grid-cols-[200px_minmax(0,1fr)_minmax(0,1fr)]" style={{ gap: 'var(--space-4)' }}>
-        <div className="flex flex-col" role="radiogroup" aria-label="Kind of piece" style={{ gap: 6 }}>
+        <div className="flex flex-col" role="radiogroup" aria-label={tr('Kind of piece')} style={{ gap: 6 }}>
           {shapes.map((s) => {
             const active = s.kind === kind
             const t = thumbFor(s)
@@ -177,7 +178,7 @@ export function AddPieceDialog({ open, pieces, onClose, onAdd, onDrawOwn }: AddP
               onClose()
             }}
           >
-            ✎ Draw your own…
+            {tr('✎ Draw your own…')}
           </button>
         </div>
 
@@ -202,7 +203,7 @@ export function AddPieceDialog({ open, pieces, onClose, onAdd, onDrawOwn }: AddP
           )}
           <label className="block text-small">
             <span className="block font-medium mb-1" style={{ color: 'var(--color-text)' }}>
-              Name
+              {tr('Name')}
             </span>
             <input
               type="text"
@@ -210,7 +211,7 @@ export function AddPieceDialog({ open, pieces, onClose, onAdd, onDrawOwn }: AddP
               onChange={(e) => setName(e.target.value)}
               className="input-base px-3 py-2 text-small w-full focus-outline"
               placeholder={spec.label}
-              aria-label="Piece name"
+              aria-label={tr('Piece name')}
             />
           </label>
         </div>
@@ -221,23 +222,23 @@ export function AddPieceDialog({ open, pieces, onClose, onAdd, onDrawOwn }: AddP
             style={{ height: 'min(50vh, 380px)', borderRadius: 'var(--input-radius)', border: '1px solid var(--color-border-subtle)', overflow: 'hidden' }}
           >
             {piece ? (
-              <PatternPreview pieces={[piece]} style={{ width: '100%', height: '100%', display: 'block' }} label={`${spec.label} preview`} />
+              <PatternPreview pieces={[piece]} style={{ width: '100%', height: '100%', display: 'block' }} label={tr('{0} preview', spec.label)} />
             ) : (
               <div className="h-full grid place-items-center text-small" style={{ color: 'var(--color-error)' }}>
-                These numbers don’t make a shape.
+                {tr('These numbers don’t make a shape.')}
               </div>
             )}
           </div>
           {size && (
             <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-              {size} without seam allowance
+              {tr('{0} without seam allowance', size)}
             </p>
           )}
         </div>
       </div>
       <div className="flex justify-end flex-wrap" style={{ gap: 'var(--space-2)', marginTop: 'var(--space-5)' }}>
         <Button variant="secondary" onClick={onClose}>
-          Cancel
+          {tr('Cancel')}
         </Button>
         <Button
           variant="primary"
@@ -248,7 +249,7 @@ export function AddPieceDialog({ open, pieces, onClose, onAdd, onDrawOwn }: AddP
             onClose()
           }}
         >
-          Add to pattern
+          {tr('Add to pattern')}
         </Button>
       </div>
     </DialogShell>

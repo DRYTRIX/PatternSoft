@@ -1,5 +1,6 @@
 import type { PatternRecord } from './repository'
 import { STANDARD_SIZES, createDraftedPattern, getBlock } from './blocks'
+import { t } from '../i18n'
 
 /**
  * The built-in example: an A-line skirt drafted for a standard EU 40 / UK 12 — fully marked
@@ -16,7 +17,7 @@ export async function loadSamplePatternRecord(): Promise<PatternRecord> {
     id,
     type: 'visual',
     name: 'Example — A-line skirt',
-    description: 'An example pattern drafted for EU 40 / UK 12. Explore it, then draft your own from your measurements.',
+    description: t('An example pattern drafted for EU 40 / UK 12. Explore it, then draft your own from your measurements.'),
     notes: '',
     tags: ['sample', 'visual', block.id],
     sizes: grading.sizes,
