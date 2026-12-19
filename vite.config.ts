@@ -9,6 +9,9 @@ const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', impo
 
 // https://vite.dev/config/
 export default defineConfig({
+  // '/' for the desktop app; the browser demo on GitHub Pages is built with
+  // PATTERNSOFT_BASE=/PatternSoft/ (see .github/workflows/pages.yml).
+  base: process.env.PATTERNSOFT_BASE ?? '/',
   plugins: [tailwindcss(), react()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

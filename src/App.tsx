@@ -5,6 +5,7 @@ import { CENSUS_CHECK_INTERVAL_MS, syncCensus } from './services/census'
 import { UPDATE_TIMER_MS, checkForUpdates, openPatternSoftUrl } from './services/updates'
 import { UpdateDialog, UpdateNotice } from './components/UpdateNotice'
 import { PrivacyNotice } from './components/PrivacyNotice'
+import { WebDemoBanner } from './components/WebDemoBanner'
 import { useSave } from './context/SaveContext'
 import { isTauri } from './services/repository'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -359,6 +360,7 @@ export default function App() {
       <UpdateSync />
       <ExternalLinks />
       <PrivacyNotice />
+      <WebDemoBanner />
       <UpdateNotice />
       <UpdateDialog />
       <KioskEscape />
