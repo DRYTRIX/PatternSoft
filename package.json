@@ -41,6 +41,7 @@
     "version:sync": "node scripts/sync-version.mjs",
     "version:check": "node scripts/check-versions.mjs",
     "release:prepare": "node scripts/prepare-release.mjs",
+    "packaging": "node scripts/packaging.mjs",
     "version": "node scripts/sync-version.mjs"
   },
   "dependencies": {
