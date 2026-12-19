@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PatternSoft
+GenericName=Sewing Pattern Designer
+Comment=Draft sewing patterns to your measurements
+Exec=patternsoft
+Icon=io.github.drytrix.PatternSoft
+Terminal=false
+Categories=Graphics;2DGraphics;VectorGraphics;Engineering;
+Keywords=sewing;pattern;dressmaking;garment;tailoring;cad;
+StartupWMClass=patternsoft

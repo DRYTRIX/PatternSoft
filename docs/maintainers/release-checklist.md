@@ -71,6 +71,15 @@ git branch -d release/X.Y.Z
 git push origin main develop && git push origin vX.Y.Z
 ```
 
+After the release is published, update the package manager manifests on `develop`:
+
+```bash
+npm run packaging
+git add packaging && git commit -m "chore(packaging): manifests for vX.Y.Z"
+```
+
+See [packaging/README.md](../../packaging/README.md) for where each one goes.
+
 ## Hotfixes
 
 An urgent fix to the released version goes on a hotfix branch from `main`, not through `develop`:

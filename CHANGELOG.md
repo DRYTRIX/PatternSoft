@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Web demo**: try PatternSoft in the browser at <https://drytrix.github.io/PatternSoft/>, with
   nothing to install. A banner says that work is kept in that browser and links to the desktop
   app. It is published from `develop` by a new GitHub Pages workflow.
+- **Package manager manifests** for Flathub, winget, Scoop and a Homebrew cask, in `packaging/`.
+  `npm run packaging` writes them from a published release; `packaging/README.md` says where to
+  submit each one.
 
 ### Changed
 
