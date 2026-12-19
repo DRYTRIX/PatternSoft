@@ -19,6 +19,10 @@ A free, open-source desktop app for home sewists, pattern makers and small studi
 ![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-555?logo=linux&logoColor=white)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20NL%20%7C%20FR%20%7C%20DE-555)
 
+<a href="https://drytrix.github.io/PatternSoft/"><img src="https://img.shields.io/badge/Try_it_in_your_browser-no_install-0f9488?style=for-the-badge" alt="Try it in your browser, no install"></a>
+<a href="https://github.com/DRYTRIX/PatternSoft/releases/latest"><img src="https://img.shields.io/badge/Download-Windows_%7C_macOS_%7C_Linux-555?style=for-the-badge" alt="Download for Windows, macOS and Linux"></a>
+
+[**Web demo**](https://drytrix.github.io/PatternSoft/) ·
 [**Download**](https://github.com/DRYTRIX/PatternSoft/releases/latest) ·
 [Features](#features) ·
 [Screenshots](#screenshots) ·
@@ -144,6 +148,10 @@ What's new in each version is in the [changelog](CHANGELOG.md).
 | <img src="docs/screenshots/home.png" alt="Home screen: pick a garment to draft, measurements, templates and your saved patterns"> | <img src="docs/screenshots/3d-dark.png" alt="The 3D preview in the dark theme"> |
 
 ## Getting the app
+
+**Just curious?** [Try PatternSoft in your browser](https://drytrix.github.io/PatternSoft/), with
+nothing to install. The web demo is the same app; your work is kept in that browser only, and
+project folders and native file dialogs need the desktop app.
 
 Download the latest build for your platform from
 [GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases/latest):
