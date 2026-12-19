@@ -20,7 +20,7 @@ export interface UseParametricUpgradeResult {
 
 /**
  * Drives the Phase 2 "upgrade to parametric model" one-time prompt (see
- * docs/PARAMETRIC_MODEL.md). A brand-new document (no pattern id yet, i.e. never saved) is
+ * docs/parametric-model.md). A brand-new document (no pattern id yet, i.e. never saved) is
  * parametric-tracked immediately, no prompt — there's no existing v1 data to protect. For an
  * existing pattern, offers the dialog once per pattern id — on decline it won't ask again for
  * that pattern; on confirm, it backs up the current state to Version History first (never

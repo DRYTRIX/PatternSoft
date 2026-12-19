@@ -150,7 +150,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Windows installers are signed through SignPath on tag builds once its project is set up
-      # (the SIGNPATH_* repository variables, see docs/code-signing.md). Until then, and on dry
+      # (the SIGNPATH_* repository variables, see docs/maintainers/code-signing.md). Until then, and on dry
       # runs, they stay unsigned.
       SIGN_WINDOWS: ${{ matrix.slug == 'windows-x64' && github.ref_type == 'tag' && vars.SIGNPATH_PROJECT_SLUG != '' }}
     steps:
@@ -188,7 +188,7 @@ jobs:
       - name: Use the Apple signing secrets when they are set
         # tauri-action signs and notarizes the Mac apps when these are in the environment. An
         # empty variable would make it try (and fail), so only the ones that are set are passed on.
-        # See docs/code-signing.md.
+        # See docs/maintainers/code-signing.md.
         if: runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}

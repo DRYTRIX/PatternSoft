@@ -34,7 +34,7 @@ the app locally (`npm run dev` or `npm run tauri dev`).
 
 Nobody commits to `main` directly, and day-to-day work doesn't go straight to `develop` either:
 open a pull request from a `feature/` or `bugfix/` branch. Releases and hotfixes are described in
-[docs/release-checklist.md](docs/release-checklist.md). Version tags are `vX.Y.Z` and only ever
+[docs/maintainers/release-checklist.md](docs/maintainers/release-checklist.md). Version tags are `vX.Y.Z` and only ever
 point at `main` (the release workflow refuses others).
 
 With [git-flow](https://github.com/petervanderdoes/gitflow-avh) installed, run this once per clone:
@@ -86,10 +86,10 @@ Before starting anything that touches core geometry, the data model, or a major 
 
 - [docs/architecture.md](docs/architecture.md) and [docs/data-model.md](docs/data-model.md) — how
   the app is put together and how patterns/pieces are represented.
-- [docs/UX_ROADMAP.md](docs/UX_ROADMAP.md) / [docs/UX_STRATEGY.md](docs/UX_STRATEGY.md) — planned
+- [docs/design/ux-roadmap.md](docs/design/ux-roadmap.md) / [docs/design/ux-strategy.md](docs/design/ux-strategy.md) — planned
   direction, so new work doesn't conflict with it.
-- [docs/UI_SPEC.md](docs/UI_SPEC.md) / [docs/UI_STYLE_GUIDE.md](docs/UI_STYLE_GUIDE.md) — UI
-  conventions and design tokens. The full list of docs is in [docs/README.md](docs/README.md).
+- [docs/design/design-system.md](docs/design/design-system.md) / [docs/design/ui-spec.md](docs/design/ui-spec.md) — design
+  tokens and UI conventions. The full list of docs is in [docs/README.md](docs/README.md).
 
 `src/views/VisualView.tsx` is in the middle of an incremental decomposition into
 `src/components/Panels/` (see recent `CHANGELOG.md` entries) — if you're touching it, prefer

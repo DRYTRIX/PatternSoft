@@ -45,7 +45,7 @@ See `src/types/pieceGraph.ts` for the full, commented type definitions. Summary:
 - **`override`** is the parametric home for "drag a point on canvas": a base-size manual adjustment
   layered on top of a formula/generator-driven point, always visible/editable/deletable in the
   timeline — never a silent mutation of the point's own formula. This satisfies
-  `docs/UX_STRATEGY.md`'s "Select → Preview → Commit, no silent overwrites."
+  `docs/design/ux-strategy.md`'s "Select → Preview → Commit, no silent overwrites."
 - **Per-size grading** (`PieceGraph.bindings`/`deltas`/`rules`) is independent of `override` nodes:
   it's the same rule-bound + manual-delta mechanics as today's `GradingTable`, just re-keyed onto
   graph node ids instead of raw point ids, and applied to _any_ resolved point regardless of
@@ -131,7 +131,7 @@ they don't yet read or write the `parametric` field at all):
 1. **Design lock & scaffolding** ← this document + the engine/migration + tests (done).
 2. Engine wired into read/write paths, old UI unchanged, behind an explicit upgrade confirmation
    (done — Visual editor only; see "Phase 2: wired into the app" above).
-3. New shell (whole app), Fusion 360/Onshape-inspired — see `docs/UI_SPEC_V2.md`.
+3. New shell (whole app), Fusion 360/Onshape-inspired — see `docs/design/ui-spec.md`.
 4. `VisualView.tsx` decomposition into the new shell's slots.
 5. Generators as timeline features (`generator` node dispatch).
 6. Rollback / mid-timeline insertion UI.

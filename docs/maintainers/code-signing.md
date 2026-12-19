@@ -39,9 +39,9 @@ Its conditions are on [signpath.org/terms](https://signpath.org/terms). For Patt
 - **Open source, released, maintained**: MIT licence, no closed-source parts, releases on GitHub.
 - **Multi-factor authentication** on GitHub and on SignPath for everyone on the team.
 - **A code signing policy** on the home page and the download page: the
-  [Code signing policy](../README.md#code-signing-policy) section of the README, linked from every
+  [Code signing policy](../../README.md#code-signing-policy) section of the README, linked from every
   release's notes.
-- **Privacy**: the anonymous census is described in [privacy.md](privacy.md), shown on first start
+- **Privacy**: the anonymous census is described in [privacy.md](../privacy.md), shown on first start
   before anything is sent, and can be turned off there and in Settings.
 - **Every release is approved by hand** in SignPath before it is signed.
 
@@ -50,7 +50,7 @@ Its conditions are on [signpath.org/terms](https://signpath.org/terms). For Patt
 1. Apply at [signpath.org/apply](https://signpath.org/apply) with the repository URL.
 2. Once accepted, in SignPath: install the SignPath GitHub app on the repository (so SignPath can
    check that the files were built by this repository's GitHub Actions), and paste
-   [`.signpath/artifact-configuration.xml`](../.signpath/artifact-configuration.xml) into the
+   [`.signpath/artifact-configuration.xml`](../../.signpath/artifact-configuration.xml) into the
    project's artifact configuration.
 3. Create an API token for a CI user that may submit to the release signing policy.
 4. In GitHub → Settings → Secrets and variables → Actions:

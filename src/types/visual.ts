@@ -244,7 +244,7 @@ export interface CanvasBackground {
 }
 
 export interface VisualProject {
-  /** 1 = literal pieces/grading only (today's default). 2 = also carries a `parametric` mirror — see docs/PARAMETRIC_MODEL.md. */
+  /** 1 = literal pieces/grading only (today's default). 2 = also carries a `parametric` mirror — see docs/parametric-model.md. */
   version: 1 | 2
   pieces: PatternPiece[]
   grading: GradingTable

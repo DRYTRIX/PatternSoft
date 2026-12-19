@@ -1,8 +1,8 @@
 # PatternSoft Design System v3 — "Draft Bench"
 
 Status: **Tokens landed** (`src/index.css`). Component-level work (CommandBar, Ribbon, Timeline,
-Inspector — see `docs/UI_SPEC_V2.md`) is next. Supersedes `patternsoft_style_guide_v2.md` (kept for
-history) and `docs/UI_STYLE_GUIDE.md` (documented the v2/"Minimal Pro CAD" token values, now stale).
+Inspector — see [`ui-spec.md`](ui-spec.md)) is next. Supersedes the v2 style guides (the "Minimal Pro
+CAD" token values, now stale), which are in the git history.
 
 ## Design plan
 
@@ -51,7 +51,7 @@ philosophy (hairline borders over heavy shadows), and the 8px base unit are unch
 **Signature element** (component-level, not yet built): the parametric feature timeline rendered as
 a dressmaker's grading ruler — tick marks, numbered feature cards, a draggable `--color-mark`
 rollback bar — the one deliberate visual risk this direction takes. See the "Draft Bench" mockup
-artifact referenced in `docs/UI_SPEC_V2.md` for the reviewed/approved concept.
+artifact referenced in [`ui-spec.md`](ui-spec.md) for the reviewed/approved concept.
 
 ## Where the tokens live
 

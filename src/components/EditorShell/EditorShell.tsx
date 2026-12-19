@@ -16,7 +16,7 @@ export interface EditorShellProps {
 /**
  * EditorShell — layout for pattern editor: a full-width Ribbon (draft tools), then a row of
  * Timeline (left) / canvas (center) / Inspector (right). Used when a visual, formula, or layout
- * document is active. See docs/UI_SPEC_V2.md for the shell's design.
+ * document is active. See docs/design/ui-spec.md for the shell's design.
  *
  * No top bar of its own: undo/redo, save, export, print, and panel toggles are already
  * available from the global CommandBar plus each document view's own toolbar, so a
