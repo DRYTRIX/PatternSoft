@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Docs folder tidied**: design documents are in `docs/design/`, release and signing guides in
+  `docs/maintainers/`, and outdated planning documents were removed (they are in the git history).
+
 ## [0.6.0] – 2026-12-18
 
 ### Added

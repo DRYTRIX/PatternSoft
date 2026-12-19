@@ -22,7 +22,7 @@ A free, open-source desktop app for home sewists, pattern makers and small studi
 [**Download**](https://github.com/DRYTRIX/PatternSoft/releases/latest) ·
 [Features](#features) ·
 [Screenshots](#screenshots) ·
-[Roadmap](docs/UX_ROADMAP.md) ·
+[Roadmap](docs/design/ux-roadmap.md) ·
 [Changelog](CHANGELOG.md) ·
 [Contributing](CONTRIBUTING.md)
 
@@ -189,7 +189,7 @@ versions. It says so on first start, before anything is sent, and both can be tu
 Settings. [docs/privacy.md](docs/privacy.md) lists exactly what is sent; nothing else leaves your
 computer unless you ask for it.
 
-How signing is set up: [docs/code-signing.md](docs/code-signing.md).
+How signing is set up: [docs/maintainers/code-signing.md](docs/maintainers/code-signing.md).
 
 ## Development
 
@@ -228,8 +228,8 @@ Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json
 - **Release** (`.github/workflows/release.yml`): pushing a tag like `v0.4.0` checks the tag matches
   the version, drafts a GitHub Release with the CHANGELOG notes, builds every platform, attaches the
   installers and a checksum file, and then publishes the release. Running it by hand from the
-  Actions tab is a dry run that publishes nothing. See [docs/release-checklist.md](docs/release-checklist.md).
-- **Auto-update**: not wired up yet — see [docs/auto-update-setup.md](docs/auto-update-setup.md) for the one-time setup.
+  Actions tab is a dry run that publishes nothing. See [docs/maintainers/release-checklist.md](docs/maintainers/release-checklist.md).
+- **Auto-update**: not wired up yet — see [docs/maintainers/auto-update-setup.md](docs/maintainers/auto-update-setup.md) for the one-time setup.
 
 ### Tech stack
 

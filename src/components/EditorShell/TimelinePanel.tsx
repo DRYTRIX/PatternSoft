@@ -6,7 +6,7 @@ import { t } from '../../i18n'
 
 /**
  * TimelinePanel — read-only preview of a piece's parametric feature timeline (see
- * docs/PARAMETRIC_MODEL.md), styled as a grading ruler per the "Draft Bench" mockup.
+ * docs/parametric-model.md), styled as a grading ruler per the "Draft Bench" mockup.
  *
  * Source data is `InspectorSlotsContext.liveGraphs` — VisualView.tsx live-migrates its current
  * `pieces`/`grading` on every edit (see the `setLiveGraphs` effect there), so this updates as you

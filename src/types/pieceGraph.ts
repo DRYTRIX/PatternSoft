@@ -4,7 +4,7 @@
  * size produces a plain PatternPiece (see `visual.ts`) — the exact shape rendering,
  * export, and print already consume, so nothing downstream of resolution needs to
  * change. See `services/parametricEngine.ts` for the resolver and
- * `docs/PARAMETRIC_MODEL.md` for the full design rationale.
+ * `docs/parametric-model.md` for the full design rationale.
  *
  * Named `pieceGraph.ts` rather than reusing `types/parametric.ts` to avoid colliding
  * with that file's unrelated (older, FreeSewing-era) MeasurementTable types.
