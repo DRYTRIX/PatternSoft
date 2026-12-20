@@ -8,7 +8,7 @@ import { useCallback, useMemo } from 'react'
 import type { PatternPiece } from '../../types/visual'
 import type { Fabric } from '../../services/fabricLibrary'
 import { suggestFabricSubstitutes } from '../../services/fabricSubstitution'
-import { t } from '../../i18n'
+import { t, tName } from '../../i18n'
 
 type TextureType = NonNullable<NonNullable<PatternPiece['appearance']>['texture']>
 
@@ -73,7 +73,7 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
             <option value="">{t('Custom')}</option>
             {fabrics.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.name}
+                {tName(f.name)}
               </option>
             ))}
           </select>
@@ -90,7 +90,7 @@ export function MaterialPanel({ piece, setPiece, fabrics, fabricsError }: Materi
               {fabricSubstitutes.map(({ fabric, reasons }) => (
                 <li key={fabric.id} className="flex items-center justify-between gap-2">
                   <span className="truncate" title={reasons.join(', ') || undefined}>
-                    <span style={{ color: 'var(--color-computed)' }}>{fabric.name}</span>
+                    <span style={{ color: 'var(--color-computed)' }}>{tName(fabric.name)}</span>
                     {reasons.length > 0 ? ` — ${reasons[0]}` : ''}
                   </span>
                   <button

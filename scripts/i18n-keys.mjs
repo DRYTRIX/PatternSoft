@@ -1,6 +1,6 @@
 /**
  * The English texts the app translates, found in the source: every `t('…')` (under any import
- * alias) and both forms of `tn(n, '…', '…')`.
+ * alias), both forms of `tn(n, '…', '…')` and the names in the bundled fabric library.
  *
  *   node scripts/i18n-keys.mjs            lists the keys (JSON)
  *   node scripts/i18n-keys.mjs --check    lists what each language is missing, and keys no code uses
@@ -27,7 +27,8 @@ function sourceFiles(dir) {
 }
 
 export function extractKeys() {
-  const keys = new Set()
+  const { fabrics } = JSON.parse(fs.readFileSync(path.join(root, 'public', 'fabrics.json'), 'utf8'))
+  const keys = new Set(fabrics.map((fabric) => fabric.name))
   for (const file of sourceFiles(path.join(root, 'src'))) {
     const src = fs.readFileSync(file, 'utf8')
     if (!/from '[./]*i18n'/.test(src) && !file.includes(`${path.sep}i18n${path.sep}`)) continue
