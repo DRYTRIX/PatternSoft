@@ -20,6 +20,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Docs folder tidied**: design documents are in `docs/design/`, release and signing guides in
   `docs/maintainers/`, and outdated planning documents were removed (they are in the git history).
 
+### Fixed
+
+- The **Material** panel now shows fabric names in Dutch, French and German in both the fabric
+  picker and **Similar fabrics**. Tests check both lists, custom names and the translations for
+  every fabric in the library.
+
 ## [0.6.0] – 2026-12-18
 
 ### Added
