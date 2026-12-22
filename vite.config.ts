@@ -1,10 +1,22 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const host = process.env.TAURI_DEV_HOST
+const webDemo = process.env.VITE_WEB_DEMO === '1'
+
+// The browser demo on GitHub Pages is a second address for the PatternSoft name. Point search
+// engines at the product site so the demo doesn't compete with it in results.
+const demoHead: Plugin = {
+  name: 'patternsoft-demo-head',
+  transformIndexHtml: (html) =>
+    html
+      .replace('<title>PatternSoft</title>', '<title>PatternSoft web demo · DryTrix</title>')
+      .replace('</head>', '  <link rel="canonical" href="https://patternsoft.drytrix.com/" />\n  </head>'),
+}
+
 const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf-8')) as { version: string }
 
 // https://vite.dev/config/
@@ -12,7 +24,7 @@ export default defineConfig({
   // '/' for the desktop app; the browser demo on GitHub Pages is built with
   // PATTERNSOFT_BASE=/PatternSoft/ (see .github/workflows/pages.yml).
   base: process.env.PATTERNSOFT_BASE ?? '/',
-  plugins: [tailwindcss(), react()],
+  plugins: [tailwindcss(), react(), ...(webDemo ? [demoHead] : [])],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
