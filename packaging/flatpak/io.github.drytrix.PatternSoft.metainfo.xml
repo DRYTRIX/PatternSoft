@@ -30,23 +30,23 @@
   <url type="contribute">https://github.com/DRYTRIX/PatternSoft/blob/develop/CONTRIBUTING.md</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.6.0/docs/screenshots/editor.png</image>
+      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.7.0/docs/screenshots/editor.png</image>
       <caption>A darted dress drafted to the wearer’s measurements, with seam allowance, darts and notches</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.6.0/docs/screenshots/3d.png</image>
+      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.7.0/docs/screenshots/3d.png</image>
       <caption>Checking the fit of the pattern on a 3D body</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.6.0/docs/screenshots/sizes.png</image>
+      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.7.0/docs/screenshots/sizes.png</image>
       <caption>Every size of a graded pattern stacked, each with its own line style</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.6.0/docs/screenshots/layout.png</image>
+      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.7.0/docs/screenshots/layout.png</image>
       <caption>Pattern pieces laid out on the fabric width to estimate yardage</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.6.0/docs/screenshots/print.png</image>
+      <image>https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.7.0/docs/screenshots/print.png</image>
       <caption>Printing the pattern on A4 or Letter pages to tape together</caption>
     </screenshot>
   </screenshots>
@@ -63,6 +63,9 @@
     <display_length compare="ge">768</display_length>
   </requires>
   <releases>
+    <release version="0.7.0" date="2026-12-25">
+      <url type="details">https://github.com/DRYTRIX/PatternSoft/releases/tag/v0.7.0</url>
+    </release>
     <release version="0.6.0" date="2026-12-18">
       <url type="details">https://github.com/DRYTRIX/PatternSoft/releases/tag/v0.6.0</url>
     </release>
