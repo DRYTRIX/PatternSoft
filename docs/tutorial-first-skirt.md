@@ -25,12 +25,12 @@ size, so you only change the ones that are different for you.
 
 For a skirt, four measurements matter. Each field says how to take it; in short:
 
-| Measurement  | How to take it                                                                |
-| ------------ | ----------------------------------------------------------------------------- |
-| Waist        | Around your natural waist, the narrowest part, where you bend sideways.       |
-| Hip          | Around the fullest part of the hips and seat, with your feet together.         |
-| Waist to hip | At the side, from the waist down to the fullest part of the hip.              |
-| Skirt length | At the side, from the waist down to where you want the hem.                   |
+| Measurement  | How to take it                                                          |
+| ------------ | ----------------------------------------------------------------------- |
+| Waist        | Around your natural waist, the narrowest part, where you bend sideways. |
+| Hip          | Around the fullest part of the hips and seat, with your feet together.  |
+| Waist to hip | At the side, from the waist down to the fullest part of the hip.        |
+| Skirt length | At the side, from the waist down to where you want the hem.             |
 
 Wear close-fitting clothes, stand relaxed and keep the tape snug but not tight. Changes save as you
 type. You can rename the person (it starts as "Me") and add more people later.
