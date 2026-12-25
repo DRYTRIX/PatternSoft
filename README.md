@@ -176,6 +176,7 @@ anyway** in SmartScreen. Each release lists SHA-256 checksums of every file in
   and bug fixes are all welcome.
 - **Security issue?** See [SECURITY.md](SECURITY.md) and please report it privately.
 - **Like it?** A ⭐ helps other sewists find it.
+- **Saves you time?** PatternSoft stays free; you can [buy me a coffee](https://buymeacoffee.com/drytrix) to support new garments and fixes.
 
 ## Code signing policy
 

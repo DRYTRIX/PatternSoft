@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'rea
 import { useAppLayout, isPatternEditorDocument } from './context/AppLayoutContext'
 import { useSettings } from './context/SettingsContext'
 import { CENSUS_CHECK_INTERVAL_MS, syncCensus } from './services/census'
-import { UPDATE_TIMER_MS, checkForUpdates, openPatternSoftUrl } from './services/updates'
+import { SUPPORT_URL, UPDATE_TIMER_MS, checkForUpdates, openPatternSoftUrl } from './services/updates'
 import { UpdateDialog, UpdateNotice } from './components/UpdateNotice'
 import { PrivacyNotice } from './components/PrivacyNotice'
 import { WebDemoBanner } from './components/WebDemoBanner'
@@ -92,7 +92,7 @@ function ExternalLinks() {
     if (!isTauri()) return
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.('a[target="_blank"]') as HTMLAnchorElement | null
-      if (!a?.href.startsWith('https://github.com/DRYTRIX/PatternSoft')) return
+      if (!a || (!a.href.startsWith('https://github.com/DRYTRIX/PatternSoft') && a.href !== SUPPORT_URL)) return
       e.preventDefault()
       void openPatternSoftUrl(a.href)
     }
