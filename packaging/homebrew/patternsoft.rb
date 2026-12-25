@@ -2,9 +2,9 @@
 cask "patternsoft" do
   arch arm: "aarch64", intel: "x64"
 
-  version "0.6.0"
-  sha256 arm:   "e5a998a5f896e0c0a604136036da58d46d4170998b66eadaecd32f3cc3cbbbbd",
-         intel: "17ef2414bf2b0542525a3a2169ff59f287b95bd10c1a43ddba039c6ad5b0e53d"
+  version "0.7.0"
+  sha256 arm:   "30a8beb1a48b95f81e5696114b858ac3b3af62a1f88628424ea847458d891745",
+         intel: "9c23c9429d9975de8e5397a7cc0774879b571506d568f4ed088c9077861906ac"
 
   url "https://github.com/DRYTRIX/PatternSoft/releases/download/v#{version}/PatternSoft_#{version}_#{arch}.dmg"
   name "PatternSoft"
