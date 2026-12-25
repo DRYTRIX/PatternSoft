@@ -32,7 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Docs folder tidied**: design documents are in `docs/design/`, release and signing guides in
   `docs/maintainers/`, and outdated planning documents were removed (they are in the git history).
-- **Dependencies**: TypeScript 6.0, tokio 1.55, svgpath 2.7.3 and Node 26 type definitions.
+- **Dependencies**: TypeScript 6.0, Vite 8.4.5, three.js 0.188, typescript-eslint 8.77, tokio 1.55,
+  svgpath 2.7.3 and Node 26 type definitions. The release workflow uses tauri-action 1 and the
+  SignPath action 3.
 
 ### Fixed
 
