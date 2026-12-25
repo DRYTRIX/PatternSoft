@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **US sizes** next to EU and UK sizes: standard sizes now read like "EU 40 · UK 12 · US 8" (women's
+  sizes, EU 34 = UK 6 = US 2 up to EU 54 = UK 26 = US 22).
+- **Import measurements from FreeSewing**: My measurements reads a FreeSewing measurements set
+  (the JSON or YAML that freesewing.org offers, or an account data export). Bust, high bust,
+  waist, hip, neck, waist to hip, body rise, upper arm, wrist and arm length are taken; the rest
+  is listed as not used.
 - **Web demo**: try PatternSoft in the browser at <https://drytrix.github.io/PatternSoft/>, with
   nothing to install. A banner says that work is kept in that browser and links to the desktop
   app. It is published from `develop` by a new GitHub Pages workflow.
@@ -19,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Docs folder tidied**: design documents are in `docs/design/`, release and signing guides in
   `docs/maintainers/`, and outdated planning documents were removed (they are in the git history).
+- **Dependencies**: TypeScript 6.0, tokio 1.55, svgpath 2.7.3 and Node 26 type definitions.
 
 ### Fixed
 

@@ -3,7 +3,7 @@ import { STANDARD_SIZES, createDraftedPattern, getBlock } from './blocks'
 import { t } from '../i18n'
 
 /**
- * The built-in example: an A-line skirt drafted for a standard EU 40 / UK 12 — fully marked
+ * The built-in example: an A-line skirt drafted for a standard EU 40 / UK 12 / US 8 — fully marked
  * (seam & hem allowance, darts, notches, grainlines, fold, cut counts) so a new user sees
  * what a finished, printable pattern looks like before they draft their own.
  */
@@ -17,7 +17,7 @@ export async function loadSamplePatternRecord(): Promise<PatternRecord> {
     id,
     type: 'visual',
     name: 'Example — A-line skirt',
-    description: t('An example pattern drafted for EU 40 / UK 12. Explore it, then draft your own from your measurements.'),
+    description: t('An example pattern drafted for EU 40 / UK 12 / US 8. Explore it, then draft your own from your measurements.'),
     notes: '',
     tags: ['sample', 'visual', block.id],
     sizes: grading.sizes,

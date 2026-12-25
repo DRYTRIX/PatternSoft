@@ -3,6 +3,8 @@
 # build refuses otherwise), and Dependabot updates the two separately. Update them together by
 # hand: `npm i @tauri-apps/api@latest @tauri-apps/plugin-dialog@latest @tauri-apps/cli@latest`
 # and `cargo update` in src-tauri.
+# TypeScript stays below 6.1 until typescript-eslint supports newer versions (its peer range is
+# `<6.1.0`, so `npm ci` fails otherwise). Raise or drop that limit when typescript-eslint does.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -13,6 +15,8 @@ updates:
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: '@tauri-apps/*'
+      - dependency-name: 'typescript'
+        versions: ['>=6.1.0']
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

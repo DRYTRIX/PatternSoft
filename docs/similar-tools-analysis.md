@@ -72,4 +72,5 @@ HPGL and OBJ export; several DXF variants; marker making with automatic nesting 
 3D preview; folders, version history, bulk actions and thumbnail refresh; mirror, rotate and
 layers; true arcs; auto-save; units shown consistently; print preview with page size, cut lines,
 grain lines and piece labels on every tile; in-app help and a tutorial; translations; importing
-and exporting body measurement files (Seamly2D and Valentina `.smis`/`.vit`, CSV).
+and exporting body measurement files (Seamly2D and Valentina `.smis`/`.vit`, CSV), and importing
+FreeSewing measurement sets.
