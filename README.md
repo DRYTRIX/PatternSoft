@@ -165,9 +165,19 @@ Download the latest build for your platform from
 | Linux, x64 | `_amd64.AppImage` (any distribution), `_amd64.deb` (Debian/Ubuntu) or `.x86_64.rpm` (Fedora/openSUSE) |
 | Linux, ARM64 | `_aarch64.AppImage`, `_arm64.deb` or `.aarch64.rpm` |
 
-Until the builds are code-signed (see [Code signing policy](#code-signing-policy)): on macOS,
-right-click the app and choose **Open** the first time; on Windows, choose **More info → Run
-anyway** in SmartScreen. Each release lists SHA-256 checksums of every file in
+**Opening it the first time.** The builds are not yet signed with a certificate that Windows and
+macOS recognise (see [Code signing policy](#code-signing-policy)), so both ask before the first
+start:
+
+- **macOS**: open PatternSoft once and close the message that it can't be checked. Then go to
+  **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to
+  PatternSoft. From then on it opens normally. (On macOS 14 and older, right-clicking the app and
+  choosing **Open** also works.) Or, in Terminal:
+  `xattr -dr com.apple.quarantine /Applications/PatternSoft.app`
+- **Windows**: in the SmartScreen message, choose **More info → Run anyway**.
+
+Rather not? The [web demo](https://drytrix.github.io/PatternSoft/) runs on any Mac or PC without
+installing anything. Each release lists SHA-256 checksums of every file in
 `patternsoft-X.Y.Z-checksums.txt`.
 
 **New to pattern making?** [Your first pattern](docs/tutorial-first-skirt.md) walks you through an
@@ -186,7 +196,8 @@ A-line skirt, from taking your measurements to taping the printed pages together
 
 Windows releases are signed through SignPath: free code signing provided by
 [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-macOS releases are signed and notarized with the maintainer's Apple Developer ID.
+macOS releases are signed ad hoc (a signature without a certificate) and are not notarized yet;
+they will be signed and notarized with an Apple Developer ID once the project has one.
 
 Only files built by this repository's GitHub Actions release workflow from a tagged commit on
 `main` are signed, and every release is approved by hand before signing.

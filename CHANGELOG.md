@@ -30,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- **The Mac apps are signed ad hoc**, so macOS no longer reports a downloaded app as damaged.
+  They are not notarized yet; the README and the release notes say how to open them the first
+  time (System Settings → Privacy & Security → Open Anyway), and point to the web demo.
 - **Docs folder tidied**: design documents are in `docs/design/`, release and signing guides in
   `docs/maintainers/`, and outdated planning documents were removed (they are in the git history).
 - **Dependencies**: TypeScript 6.0, Vite 8.4.5, three.js 0.188, typescript-eslint 8.77, tokio 1.55,

@@ -72,6 +72,8 @@ jobs:
           # The download page must link the code signing policy (a SignPath Foundation rule).
           {
             echo
+            echo "**First start:** on macOS, open PatternSoft once, then click **Open Anyway** in System Settings → Privacy & Security. On Windows, choose **More info → Run anyway**. [Details](https://github.com/$GITHUB_REPOSITORY#getting-the-app)"
+            echo
             echo "Checksums: \`patternsoft-${{ steps.version.outputs.version }}-checksums.txt\`. [Code signing policy](https://github.com/$GITHUB_REPOSITORY#code-signing-policy) · [Privacy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/privacy.md)"
           } >> release-notes.md
 
