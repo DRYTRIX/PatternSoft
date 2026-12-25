@@ -1,7 +1,7 @@
 /**
- * Translations. The English text is its own key: `t('Save pattern')` shows the Dutch, French or
- * German text when one exists and the English otherwise, so a string nobody translated yet still
- * reads fine. Values go in numbered slots: `t('{0} pieces', n)`.
+ * Translations. The English text is its own key: `t('Save pattern')` shows the Dutch, French,
+ * German or Spanish text when one exists and the English otherwise, so a string nobody translated
+ * yet still reads fine. Values go in numbered slots: `t('{0} pieces', n)`.
  *
  * The language is chosen once, at start-up (`initI18n`, before the app's modules load), because
  * some text is worked out when a module loads (garment and shape names, help pages). Changing the
@@ -11,7 +11,7 @@
  * `node scripts/i18n-keys.mjs` to see what is missing.
  */
 
-export type Language = 'en' | 'nl' | 'fr' | 'de'
+export type Language = 'en' | 'nl' | 'fr' | 'de' | 'es'
 export type LanguageSetting = Language | 'system'
 
 export const LANGUAGES: { code: Language; name: string }[] = [
@@ -19,6 +19,7 @@ export const LANGUAGES: { code: Language; name: string }[] = [
   { code: 'nl', name: 'Nederlands' },
   { code: 'fr', name: 'Français' },
   { code: 'de', name: 'Deutsch' },
+  { code: 'es', name: 'Español' },
 ]
 
 const SETTINGS_KEY = 'patternsoft-settings:v1'
@@ -91,11 +92,11 @@ export function currentLanguage(): Language {
 
 /** The BCP 47 tag for number and date formatting. */
 export function currentLocale(): string {
-  return { en: 'en-GB', nl: 'nl-BE', fr: 'fr-BE', de: 'de-DE' }[current]
+  return { en: 'en-GB', nl: 'nl-BE', fr: 'fr-BE', de: 'de-DE', es: 'es-ES' }[current]
 }
 
 /**
- * A number as people write it in the current language: "2,5" in Dutch, French and German, "2.5"
+ * A number as people write it in the current language: "2,5" in Dutch, French, German and Spanish, "2.5"
  * in English. Takes a number or text with numbers in it ("2.5 cm", "1.25–1.5"); only points
  * between digits change. Never for files read by machines.
  */
