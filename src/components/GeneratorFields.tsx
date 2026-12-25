@@ -73,9 +73,11 @@ export function GeneratorFields({
     ))}
     {spec.cut === 0 ? (
       <p className="text-small" style={{ color: 'var(--color-text-muted)' }}>
-        {piece && (piece.cutCount ?? 1) > 1
-          ? t('Cut {0}: too full for one piece of fabric, so it is two panels joined at the side seams.', piece.cutCount)
-          : t('Cut 1, with a seam at the centre back for the zip.')}
+        {spec.kind !== 'circleSkirt'
+          ? t('Cut {0}', piece?.cutCount ?? 1)
+          : piece && (piece.cutCount ?? 1) > 1
+            ? t('Cut {0}: too full for one piece of fabric, so it is two panels joined at the side seams.', piece.cutCount)
+            : t('Cut 1, with a seam at the centre back for the zip.')}
       </p>
     ) : (
     <label className="flex items-center justify-between text-small" style={{ gap: 'var(--space-2)' }}>
