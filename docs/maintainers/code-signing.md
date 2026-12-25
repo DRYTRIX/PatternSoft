@@ -7,7 +7,17 @@ below are set up. Linux packages need no signing; every release has a SHA-256 ch
 
 ## macOS: Apple Developer ID
 
-Apple only accepts its own certificates for Mac apps.
+Apple only accepts its own certificates for Mac apps, and there is no free way to get one.
+
+**Until then, the apps are signed ad hoc**: `bundle.macOS.signingIdentity` is `"-"` in
+`src-tauri/tauri.conf.json`, a signature without a certificate. It keeps the app intact (an
+unsigned app downloaded on Apple silicon can be reported as "damaged"), but macOS still says it
+can't check the developer: users open it once, then click **Open Anyway** in System Settings →
+Privacy & Security, as the README explains. When the `APPLE_SIGNING_IDENTITY` secret is set, it
+takes the place of `"-"` and the apps are signed with the Developer ID instead. No other change is
+needed.
+
+To sign with a Developer ID:
 
 1. Join the [Apple Developer Program](https://developer.apple.com/programs/) (USD 99 a year).
 2. Create a **Developer ID Application** certificate (Xcode → Settings → Accounts → Manage

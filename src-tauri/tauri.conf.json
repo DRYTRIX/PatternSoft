@@ -48,7 +48,8 @@
     "shortDescription": "Sewing pattern design and adaptation",
     "category": "Graphics and Design",
     "macOS": {
-      "minimumSystemVersion": "10.13"
+      "minimumSystemVersion": "10.13",
+      "signingIdentity": "-"
     },
     "linux": {
       "appimage": {
