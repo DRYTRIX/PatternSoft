@@ -4,6 +4,7 @@ import {
   MeasurementFileError,
   measurementFileName,
   parseCsvMeasurements,
+  parseFreeSewingMeasurements,
   parseMeasurementFile,
   parseSeamlyMeasurements,
   toMeasurementCsv,
@@ -105,5 +106,98 @@ describe('parseMeasurementFile', () => {
   it('makes safe file names', () => {
     expect(measurementFileName('Mum / Dad', 'vit')).toBe('Mum-Dad-measurements.vit')
     expect(measurementFileName('  ', 'csv')).toBe('measurements.csv')
+  })
+})
+
+// A public set as freesewing.org serves it (`/sets/:id.json`, from `asPublicSet` in its backend):
+// lengths in mm whatever the units, plus `shoulderSlope` in degrees.
+const FREESEWING_JSON = JSON.stringify({
+  author: 'FreeSewing.org',
+  type: 'measurementsSet',
+  about: 'Contains measurements in mm as well as metadata',
+  id: 1234,
+  name: 'Example person',
+  notes: '',
+  measurements: {
+    biceps: 285,
+    chest: 920,
+    crotchDepth: 270,
+    highBust: 870,
+    hips: 860,
+    hpsToWaistBack: 420,
+    neck: 360,
+    seat: 990,
+    shoulderSlope: 13,
+    shoulderToWrist: 590,
+    waist: 745,
+    waistToSeat: 205,
+    wrist: 158,
+  },
+  units: 'imperial',
+})
+
+const FREESEWING_YAML = `author: FreeSewing.org
+type: measurementsSet
+about: Contains measurements in mm as well as metadata
+id: 1234
+name: 'Example person'
+measurements:
+  biceps: 285
+  chest: 920
+  seat: 990
+  waist: 745
+  ankle: 230
+units: metric
+`
+
+describe('FreeSewing measurements sets', () => {
+  it('reads the measurements PatternSoft uses from a public set, in mm, and lists the rest', () => {
+    const r = parseFreeSewingMeasurements(FREESEWING_JSON)
+    expect(r.name).toBe('Example person')
+    expect(r.unit).toBe('mm')
+    expect(r.measurements).toEqual({
+      upperArm: 285,
+      bust: 920,
+      crotchDepth: 270,
+      highBust: 870,
+      neck: 360,
+      hip: 990,
+      armLength: 590,
+      waist: 745,
+      waistToHip: 205,
+      wrist: 158,
+    })
+    // `hips` is at the hip bones (not the fullest part), `hpsToWaistBack` starts at the neck's side.
+    expect(r.skipped.sort()).toEqual(['hips', 'hpsToWaistBack', 'shoulderSlope'])
+  })
+
+  it('reads the YAML download', () => {
+    const r = parseFreeSewingMeasurements(FREESEWING_YAML)
+    expect(r.name).toBe('Example person')
+    expect(r.measurements).toEqual({ upperArm: 285, bust: 920, hip: 990, waist: 745 })
+    expect(r.skipped).toEqual(['ankle'])
+  })
+
+  it('reads a set from the API, from an account export, or just the measurements', () => {
+    const measies = { chest: 1000, waist: 800 }
+    expect(parseFreeSewingMeasurements(JSON.stringify({ result: 'success', set: 1, data: { name: 'A', measies } })).measurements).toEqual({ bust: 1000, waist: 800 })
+    const exported = { username: 'x', sets: [{ name: 'Empty', measies: {} }, { name: 'Me', measies: JSON.stringify(measies) }] }
+    const r = parseFreeSewingMeasurements(JSON.stringify(exported))
+    expect(r.name).toBe('Me')
+    expect(r.measurements).toEqual({ bust: 1000, waist: 800 })
+    expect(parseFreeSewingMeasurements(JSON.stringify(measies)).measurements).toEqual({ bust: 1000, waist: 800 })
+  })
+
+  it('refuses JSON that is not a measurements set', () => {
+    expect(() => parseFreeSewingMeasurements('{"hello": "world"}')).toThrow(MeasurementFileError)
+    expect(() => parseFreeSewingMeasurements('{not json')).toThrow(MeasurementFileError)
+  })
+
+  it('is picked by parseMeasurementFile from the extension or the content', () => {
+    expect(parseMeasurementFile('me.json', FREESEWING_JSON, 'cm').measurements.bust).toBe(920)
+    expect(parseMeasurementFile('me.yaml', FREESEWING_YAML, 'cm').measurements.hip).toBe(990)
+    expect(parseMeasurementFile('download.txt', FREESEWING_JSON, 'in').measurements.waist).toBe(745)
+    // A CSV is still read as a CSV.
+    expect(parseMeasurementFile('me.csv', 'measurement,value (cm)\nwaist,74', 'cm').measurements.waist).toBe(740)
   })
 })

@@ -111,13 +111,13 @@ jobs:
         run: npm ci
 
       - name: Build desktop app
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         with:
           args: ${{ matrix.args }}
 
       - name: Build desktop app (second target)
         if: matrix.args2
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         with:
           args: ${{ matrix.args2 }}
 
