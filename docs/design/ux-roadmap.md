@@ -16,7 +16,7 @@ From Quarter 4, high contrast, snap sensitivity, toasts, cursor-centred zoom and
 - **Collaboration and review comments**: patterns are shared as bundles; there is no shared
   editing or commenting.
 - **UI scaling** beyond the system/browser zoom, and the optional snap sound.
-- **UX validation**: run the five tasks in `UX_VALIDATION.md` with real users and iterate.
+- **UX validation**: run the five tasks in [ux-validation.md](ux-validation.md) with real users and iterate.
 
 The sections below are the original plan, kept for reference.
 
@@ -40,7 +40,7 @@ The sections below are the original plan, kept for reference.
 - Selection filters (Vertices, Segments, Notches, Internal only); extended selection state.
 - Status bar: cursor, tool, zoom, snap, active measurement.
 - Offset / seam allowance tool and Inspector controls; heads-up numeric input for line tool.
-- Documentation: UX_STRATEGY.md.
+- Documentation: [ux-strategy.md](ux-strategy.md).
 
 ---
 
@@ -74,12 +74,12 @@ The sections below are the original plan, kept for reference.
 - Performance: ensure dragging many segments and undo/redo stay responsive.
 - Micro-interactions: smooth zoom (cursor-centered), optional undo/redo toast, optional snap sound.
 - Accessibility: snap sensitivity, high contrast mode, UI scaling where applicable.
-- UX validation: run 5 real-user tasks (see UX_VALIDATION.md) and iterate.
+- UX validation: run 5 real-user tasks (see [ux-validation.md](ux-validation.md)) and iterate.
 
 ---
 
 ## References
 
 - Implementation plan: see project UX Master Plan (IA, modes, tools, selection, precision, visual language, formulas, grading, layout, validation, accessibility, roadmap).
-- UX strategy: `docs/UX_STRATEGY.md`
-- UX validation: `docs/UX_VALIDATION.md`
+- UX strategy: [ux-strategy.md](ux-strategy.md)
+- UX validation: [ux-validation.md](ux-validation.md)

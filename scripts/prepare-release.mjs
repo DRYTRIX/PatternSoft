@@ -98,4 +98,4 @@ Release ${version} is prepared. Next:
   git add -A && git commit -m "chore(release): v${version}"
   git flow release finish -m "Release v${version}" ${version}   # or: git flow hotfix finish …
   git push origin main develop && git push origin v${version}
-(See docs/release-checklist.md for the steps without git-flow.)`)
+(See docs/maintainers/release-checklist.md for the steps without git-flow.)`)

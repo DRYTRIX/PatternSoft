@@ -2,6 +2,8 @@
 
 ## Using the app
 
+- [Your first pattern: an A-line skirt](tutorial-first-skirt.md): from a tape measure to a printed
+  pattern, step by step, with screenshots.
 - [Privacy and install census](privacy.md): exactly what the app sends, and how to turn it off.
 - [Comparison with similar tools](similar-tools-analysis.md): Seamly2D, FreeSewing, CLO 3D and
   others, and what PatternSoft still misses.
@@ -10,22 +12,23 @@
 
 - [Architecture](architecture.md): the Tauri shell, the React front end and how they talk.
 - [Data model](data-model.md): patterns, pieces, points and how they are stored.
-- [Parametric model](PARAMETRIC_MODEL.md): formulas, timelines and grading.
+- [Parametric model](parametric-model.md): formulas, timelines and grading.
 
-## Building and releasing
+## Design ([design/](design/))
 
-- [Release checklist](release-checklist.md): git flow, versions and the release workflow.
-- [Code signing](code-signing.md): setting up Apple Developer ID and SignPath signing.
-- [Auto-update setup](auto-update-setup.md): the one-time setup for in-app updates.
+- [UX roadmap](design/ux-roadmap.md): what has shipped and what is still open.
+- [UX strategy](design/ux-strategy.md) and [UX validation plan](design/ux-validation.md).
+- [Design system, "Draft Bench"](design/design-system.md): colours, type and spacing tokens.
+- [UI spec](design/ui-spec.md): the editor shell's layout and behaviour.
 
-## Design and planning
+## For maintainers ([maintainers/](maintainers/))
 
-- [UX roadmap](UX_ROADMAP.md) and [UX strategy](UX_STRATEGY.md)
-- [UX validation plan](UX_VALIDATION.md)
-- Design system and UI specs: [style guide v3, "Draft Bench"](UI_STYLE_GUIDE_V2.md),
-  [UI spec v2](UI_SPEC_V2.md), [UI spec](UI_SPEC.md), [UI style guide](UI_STYLE_GUIDE.md)
-- Earlier planning documents: [new front end UX spec](NEW_FRONTEND_UX_SPEC.md),
-  [redesign PR plan](PR_PLAN.md), [migration checklist](MIGRATION_CHECKLIST.md)
+- [Release checklist](maintainers/release-checklist.md): git flow, versions and the release workflow.
+- [Code signing](maintainers/code-signing.md): setting up Apple Developer ID and SignPath signing.
+- [Auto-update setup](maintainers/auto-update-setup.md): the one-time setup for in-app updates.
+
+Earlier design and planning documents that no longer match the app (the first UI specs, the
+redesign PR plan and its migration checklist) were removed; they are in the git history.
 
 Screenshots for the README are in [screenshots/](screenshots/); the logo and social preview image
 are in [assets/](assets/).

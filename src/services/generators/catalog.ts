@@ -11,6 +11,7 @@ import { generateSleeve } from './sleeve'
 import { generateInSeamPocketBag, generatePatchPocket } from './pocket'
 import { interiorLabelPoint, getBounds } from '../visualEngine'
 import { generateBeltLoops, generateCuff, generateGusset, generateHood, generateKangarooPocket, generatePeterPanCollar, generatePlacket } from './details'
+import { generateCushionCover, generateToteBag, type CushionPart } from './homeSewing'
 import { t } from '../../i18n'
 
 export type GeneratorKind =
@@ -28,6 +29,8 @@ export type GeneratorKind =
   | 'beltLoops'
   | 'kangarooPocket'
   | 'hood'
+  | 'toteBag'
+  | 'cushionCover'
 
 export type Values = Record<string, number | string>
 
@@ -285,6 +288,54 @@ export const SHAPES: ShapeSpec[] = [
     defaults: { neck: 520, height: 350, depth: 260, seam: 10 },
     cut: 2,
     build: (v) => generateHood({ halfNecklineMm: num(v, 'neck') / 2, heightMm: num(v, 'height'), depthMm: num(v, 'depth'), seamMm: num(v, 'seam') }),
+  },
+  {
+    kind: 'toteBag',
+    label: t('Tote bag'),
+    description: t('The body of a tote bag, cut 2. Give it depth for a boxed bottom: the corner squares are sewn across. For the handles, make a Waistband about 60 cm long and cut 2.'),
+    fields: [
+      { key: 'width', label: t('Width'), kind: 'length', minMm: 50, hint: t('Finished width across the front. 35–40 cm for a shopping bag.') },
+      { key: 'height', label: t('Height'), kind: 'length', minMm: 50, hint: t('Finished height, from the bottom to the top edge.') },
+      { key: 'depth', label: t('Depth'), kind: 'length', hint: t('Width of the boxed bottom; 0 for a flat bag.') },
+      { key: 'hem', label: t('Hem at the top'), kind: 'length', hint: t('Turned to the inside at the top edge; 3–4 cm.') },
+      SEAM,
+    ],
+    defaults: { width: 380, height: 400, depth: 100, hem: 40, seam: 10 },
+    cut: 2,
+    build: (v) =>
+      generateToteBag({ widthMm: num(v, 'width'), heightMm: num(v, 'height'), depthMm: num(v, 'depth'), hemMm: num(v, 'hem'), seamAllowanceMm: num(v, 'seam') }),
+  },
+  {
+    kind: 'cushionCover',
+    label: t('Cushion cover'),
+    description: t('An envelope cushion cover with no zip: one front, and two back pieces that overlap so the cushion slides in. Make the front and the back as two shapes.'),
+    fields: [
+      {
+        key: 'part',
+        label: t('Piece'),
+        kind: 'choice',
+        options: [
+          { value: 'front', label: t('Front (cut 1)') },
+          { value: 'back', label: t('Back (cut 2)') },
+        ],
+      },
+      { key: 'width', label: t('Cushion width'), kind: 'length', minMm: 100, hint: t('The size of the cushion insert. The cover fits snugly.') },
+      { key: 'height', label: t('Cushion height'), kind: 'length', minMm: 100 },
+      { key: 'overlap', label: t('Overlap'), kind: 'length', hint: t('How far the two back pieces overlap; about 10 cm.') },
+      { key: 'hem', label: t('Hem on the opening'), kind: 'length', hint: t('On the overlapping edge of each back piece; 2–3 cm, turned twice.') },
+      SEAM,
+    ],
+    defaults: { part: 'front', width: 450, height: 450, overlap: 100, hem: 30, seam: 15 },
+    cut: 0,
+    build: (v) =>
+      generateCushionCover({
+        part: v.part as CushionPart,
+        widthMm: num(v, 'width'),
+        heightMm: num(v, 'height'),
+        overlapMm: num(v, 'overlap'),
+        hemMm: num(v, 'hem'),
+        seamAllowanceMm: num(v, 'seam'),
+      }),
   },
 ]
 

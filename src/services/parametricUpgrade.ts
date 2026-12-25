@@ -1,6 +1,6 @@
 /**
  * Tracks and applies the one-time "upgrade to parametric model" flow for existing v1 visual
- * projects (see docs/PARAMETRIC_MODEL.md — Phase 2). The Visual editor keeps editing
+ * projects (see docs/parametric-model.md — Phase 2). The Visual editor keeps editing
  * `pieces`/`grading` literally, unchanged; once a project is upgraded, every save additionally
  * derives and persists a `parametric` mirror (via `migrateProjectPieces`) alongside them, proving
  * the round-trip in production ahead of the Phase 3 UI cut-over.

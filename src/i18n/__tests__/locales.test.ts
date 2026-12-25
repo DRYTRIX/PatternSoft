@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { fabrics } from '../../../public/fabrics.json'
 import { extractKeys, loadLocale } from '../../../scripts/i18n-keys.mjs'
 import { dataKeys } from '../dataKeys'
 import { decimal, en, inSentence, LANGUAGES, setDictionary, t, tn, tName } from '..'
@@ -7,9 +8,14 @@ import { formatLengthForInput, parseLengthToMm } from '../../utils/lengthInput'
 import { formatFabricLength } from '../../services/layout/cutting'
 
 const codes = LANGUAGES.map((l) => l.code).filter((c) => c !== 'en')
-const used = new Set([...extractKeys(), ...dataKeys()])
+const extracted = extractKeys()
+const used = new Set([...extracted, ...dataKeys()])
 const slots = (s: string) => [...new Set(s.match(/\{\d+\}/g) ?? [])].sort().join(' ')
 const edges = (s: string) => [/^\s*/.exec(s)![0], /\s*$/.exec(s)![0]]
+
+it('includes every fabric name in the translation key check', () => {
+  expect(extracted).toEqual(expect.arrayContaining(fabrics.map((fabric) => fabric.name)))
+})
 
 describe.each(codes)('%s translation', (code) => {
   const dict = loadLocale(code)

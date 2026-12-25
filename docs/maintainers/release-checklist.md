@@ -19,7 +19,7 @@ The Linux AppImages are repacked without the bundled Wayland libraries by
 
 Plus `patternsoft-X.Y.Z-checksums.txt` with the SHA-256 of every file.
 
-Branching follows git flow (see [CONTRIBUTING.md](../CONTRIBUTING.md#branches-git-flow)): a
+Branching follows git flow (see [CONTRIBUTING.md](../../CONTRIBUTING.md#branches-git-flow)): a
 release is prepared on `release/X.Y.Z` from `develop`, merged into `main`, tagged there, and
 merged back into `develop`. The workflow only publishes tags that are on `main`.
 
@@ -70,6 +70,15 @@ git switch develop && git merge --no-ff main
 git branch -d release/X.Y.Z
 git push origin main develop && git push origin vX.Y.Z
 ```
+
+After the release is published, update the package manager manifests on `develop`:
+
+```bash
+npm run packaging
+git add packaging && git commit -m "chore(packaging): manifests for vX.Y.Z"
+```
+
+See [packaging/README.md](../../packaging/README.md) for where each one goes.
 
 ## Hotfixes
 

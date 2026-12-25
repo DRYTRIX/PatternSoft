@@ -7,7 +7,17 @@ below are set up. Linux packages need no signing; every release has a SHA-256 ch
 
 ## macOS: Apple Developer ID
 
-Apple only accepts its own certificates for Mac apps.
+Apple only accepts its own certificates for Mac apps, and there is no free way to get one.
+
+**Until then, the apps are signed ad hoc**: `bundle.macOS.signingIdentity` is `"-"` in
+`src-tauri/tauri.conf.json`, a signature without a certificate. It keeps the app intact (an
+unsigned app downloaded on Apple silicon can be reported as "damaged"), but macOS still says it
+can't check the developer: users open it once, then click **Open Anyway** in System Settings →
+Privacy & Security, as the README explains. When the `APPLE_SIGNING_IDENTITY` secret is set, it
+takes the place of `"-"` and the apps are signed with the Developer ID instead. No other change is
+needed.
+
+To sign with a Developer ID:
 
 1. Join the [Apple Developer Program](https://developer.apple.com/programs/) (USD 99 a year).
 2. Create a **Developer ID Application** certificate (Xcode → Settings → Accounts → Manage
@@ -39,9 +49,9 @@ Its conditions are on [signpath.org/terms](https://signpath.org/terms). For Patt
 - **Open source, released, maintained**: MIT licence, no closed-source parts, releases on GitHub.
 - **Multi-factor authentication** on GitHub and on SignPath for everyone on the team.
 - **A code signing policy** on the home page and the download page: the
-  [Code signing policy](../README.md#code-signing-policy) section of the README, linked from every
+  [Code signing policy](../../README.md#code-signing-policy) section of the README, linked from every
   release's notes.
-- **Privacy**: the anonymous census is described in [privacy.md](privacy.md), shown on first start
+- **Privacy**: the anonymous census is described in [privacy.md](../privacy.md), shown on first start
   before anything is sent, and can be turned off there and in Settings.
 - **Every release is approved by hand** in SignPath before it is signed.
 
@@ -50,7 +60,7 @@ Its conditions are on [signpath.org/terms](https://signpath.org/terms). For Patt
 1. Apply at [signpath.org/apply](https://signpath.org/apply) with the repository URL.
 2. Once accepted, in SignPath: install the SignPath GitHub app on the repository (so SignPath can
    check that the files were built by this repository's GitHub Actions), and paste
-   [`.signpath/artifact-configuration.xml`](../.signpath/artifact-configuration.xml) into the
+   [`.signpath/artifact-configuration.xml`](../../.signpath/artifact-configuration.xml) into the
    project's artifact configuration.
 3. Create an API token for a CI user that may submit to the release signing policy.
 4. In GitHub → Settings → Secrets and variables → Actions:

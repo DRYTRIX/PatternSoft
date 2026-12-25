@@ -1,6 +1,7 @@
 /**
  * Body measurement files: read the individual measurement files of Seamly2D and Valentina
- * (`.smis`, `.vit`) and simple CSV tables, and write a person's measurements back out as either.
+ * (`.smis`, `.vit`), FreeSewing measurements sets (JSON or YAML) and simple CSV tables, and write
+ * a person's measurements back out as a Seamly2D file or a CSV.
  *
  * Only the measurements PatternSoft drafts with are taken; everything else in a file is listed
  * as skipped, so the user sees what was not used. All values are stored in mm.
@@ -37,6 +38,27 @@ const SEAMLY_NAMES: Record<BodyMeasurementKey, string[]> = {
   upperArm: ['arm_upper_circ'],
   wrist: ['arm_wrist_circ'],
   armLength: ['arm_shoulder_tip_to_wrist'],
+}
+
+/**
+ * FreeSewing names (`packages/config/src/measurements.mjs` in github.com/freesewing/freesewing)
+ * for the measurements that mean the same as PatternSoft's, going by FreeSewing's measuring
+ * guides (freesewing.org/docs/measurements). FreeSewing's `chest` is the full bust and `seat` the
+ * fullest part of the hips; its `hips` is taken at the hip bones, higher up, so it isn't used. It
+ * has no waist-to-ankle, nape-to-waist (`hpsToWaistBack` starts at the side of the neck) or
+ * shoulder length, so those are left out rather than guessed.
+ */
+const FREESEWING_NAMES: Partial<Record<BodyMeasurementKey, string>> = {
+  bust: 'chest',
+  highBust: 'highBust',
+  waist: 'waist',
+  hip: 'seat',
+  neck: 'neck',
+  waistToHip: 'waistToSeat',
+  crotchDepth: 'crotchDepth',
+  upperArm: 'biceps',
+  wrist: 'wrist',
+  armLength: 'shoulderToWrist',
 }
 
 /** Plain names accepted in CSV files, besides the Seamly names and the English labels. */
@@ -195,13 +217,116 @@ export function parseCsvMeasurements(text: string, fallbackUnit: FileUnit): Impo
   return { name: null, measurements, skipped, unit }
 }
 
-/** Reads a measurement file by its extension: `.smis`, `.vit` (or any XML), or CSV. */
+type Json = { [key: string]: unknown }
+const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The measurements of a FreeSewing set, wherever they are in the data: a set, an export, or bare. */
+function freeSewingSet(data: unknown): { name: string | null; values: Json } | null {
+  if (!isObject(data)) return null
+  if (isObject(data.data)) return freeSewingSet(data.data) // an API response: { result, data }
+  if (Array.isArray(data.sets)) {
+    // An account export: the first set that has measurements.
+    for (const set of data.sets) {
+      const found = freeSewingSet(set)
+      if (found && Object.keys(found.values).length) return found
+    }
+    return null
+  }
+  const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null
+  for (const key of ['measurements', 'measies']) {
+    let values = data[key]
+    if (typeof values === 'string') {
+      try {
+        values = JSON.parse(values)
+      } catch {
+        values = null
+      }
+    }
+    if (isObject(values)) return { name, values }
+  }
+  // Just the measurements, as in a pattern's settings.
+  const known = new Set(Object.values(FREESEWING_NAMES).map((n) => n.toLowerCase()))
+  return Object.keys(data).some((k) => known.has(k.toLowerCase())) ? { name: null, values: data } : null
+}
+
+/**
+ * The few lines of FreeSewing's YAML that matter: top-level `name:` and the `measurements:`
+ * (or `measies:`) block of `key: value` lines under it. Enough for its public set download.
+ */
+function parseFreeSewingYaml(text: string): Json {
+  const out: Json = {}
+  let block: Json | null = null
+  const unquote = (v: string) => v.trim().replace(/^(['"])(.*)\1$/, '$2')
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith('#') || line.trim() === '---') continue
+    const m = /^(\s*)([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line)
+    if (!m) continue
+    const [, indent, key, value] = m
+    if (!indent) {
+      block = null
+      if ((key === 'measurements' || key === 'measies') && !value.trim()) out[key] = block = {}
+      else out[key] = unquote(value)
+    } else if (block) {
+      block[key] = unquote(value)
+    }
+  }
+  return out
+}
+
+/**
+ * Reads a FreeSewing measurements set: the JSON or YAML that freesewing.org offers for a set, a
+ * set from its API, or an account data export (the first set in it). FreeSewing stores every
+ * length in mm, whatever units the set is shown in.
+ */
+export function parseFreeSewingMeasurements(text: string): ImportedMeasurements {
+  const trimmed = text.replace(/^\uFEFF/, '').trim()
+  let data: unknown
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      data = JSON.parse(trimmed)
+    } catch {
+      throw new MeasurementFileError(t('This is not a FreeSewing measurements file.'))
+    }
+  } else {
+    data = parseFreeSewingYaml(trimmed)
+  }
+  const set = freeSewingSet(data)
+  if (!set) throw new MeasurementFileError(t('This is not a FreeSewing measurements file.'))
+
+  const byName = new Map(Object.entries(FREESEWING_NAMES).map(([k, n]) => [n.toLowerCase(), k as BodyMeasurementKey]))
+  const measurements: Partial<BodyMeasurements> = {}
+  const skipped: string[] = []
+  for (const [name, raw] of Object.entries(set.values)) {
+    const key = byName.get(name.toLowerCase())
+    const value = typeof raw === 'number' ? raw : parseNumber(typeof raw === 'string' ? raw : '')
+    if (!key || !Number.isFinite(value) || value <= 0 || measurements[key] !== undefined) {
+      skipped.push(name)
+      continue
+    }
+    measurements[key] = Math.round(value * 10) / 10
+  }
+  return { name: set.name, measurements, skipped, unit: 'mm' }
+}
+
+/** A FreeSewing set by its extension (`.json`, `.yaml`, `.yml`) or its content. */
+function looksLikeFreeSewing(ext: string, text: string): boolean {
+  if (ext === 'json' || ext === 'yaml' || ext === 'yml') return true
+  const start = text.trimStart()
+  return start.startsWith('{') || /^(author|type|measurements|measies)\s*:/m.test(text)
+}
+
+/**
+ * Reads a measurement file by its extension or content: `.smis`, `.vit` (or any XML), a
+ * FreeSewing set (`.json`, `.yaml`), or CSV.
+ */
 export function parseMeasurementFile(fileName: string, text: string, fallbackUnit: FileUnit): ImportedMeasurements {
   const ext = fileName.toLowerCase().split('.').pop() ?? ''
   const result =
     ext === 'smis' || ext === 'vit' || text.trimStart().startsWith('<')
       ? parseSeamlyMeasurements(text)
-      : parseCsvMeasurements(text, fallbackUnit)
+      : looksLikeFreeSewing(ext, text)
+        ? parseFreeSewingMeasurements(text)
+        : parseCsvMeasurements(text, fallbackUnit)
   if (!Object.keys(result.measurements).length) {
     throw new MeasurementFileError(t('No body measurements PatternSoft uses were found in the file.'))
   }

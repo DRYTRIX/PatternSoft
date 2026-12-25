@@ -1,6 +1,6 @@
 /**
  * Renders the first page of a PDF to a PNG data URL for use as a canvas background.
- * Worker is loaded from /pdf.worker.min.mjs (copied to public/).
+ * Worker is loaded from pdf.worker.min.mjs (copied to public/), under the app's base path.
  */
 
 import * as pdfjsLib from 'pdfjs-dist'
@@ -10,7 +10,10 @@ let workerInitialized = false
 function initWorker(): void {
   if (workerInitialized) return
   if (typeof window !== 'undefined') {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `${window.location.origin}/pdf.worker.min.mjs`
+    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+      `${import.meta.env.BASE_URL || '/'}pdf.worker.min.mjs`,
+      window.location.href,
+    ).href
     workerInitialized = true
   }
 }

@@ -34,7 +34,7 @@ below existed; the gaps it listed that have since been closed are summarised und
 - **Grading**: named grade rules, per-point deltas, a grade table, standard size charts and saved
   measurement sets, and printing several sizes nested on the same pages.
 - **Parametric model**: pieces as a timeline of formula-driven features, including generated shapes
-  (see [PARAMETRIC_MODEL.md](PARAMETRIC_MODEL.md)).
+  (see [parametric-model.md](parametric-model.md)).
 - **3D view**: the garment on a dress form made to the size on screen, exportable as OBJ.
 - **Export and print**: PDF (single size or graded, tiled A4/Letter with a page map and a fabric
   layout), SVG, PNG, EPS, DXF (including a CLO 3D variant), HPGL plotter files, OBJ and a tech-pack
@@ -60,7 +60,7 @@ below existed; the gaps it listed that have since been closed are summarised und
 | **Measurement systems** | Seamly2D: dozens of historical and regional systems  | One body measurement scheme with standard size charts                      |
 | **Spec-sheet drafting** | TUKA: pattern from a spec sheet                      | Patterns come from the garment library and measurements                     |
 | **Cloud and teams**     | PLM and SaaS tools: sync, comments, several editors  | Local files only; patterns are shared as bundles                            |
-| **Code signing**        | Commercial apps                                      | Ready in the release workflow; switched on once certificates are set up (see code-signing.md) |
+| **Code signing**        | Commercial apps                                      | Ready in the release workflow; switched on once certificates are set up (see maintainers/code-signing.md) |
 | **In-app updating**     | Most desktop apps                                    | The app announces updates; installing is done by hand (see auto-update setup) |
 
 ---
@@ -72,4 +72,5 @@ HPGL and OBJ export; several DXF variants; marker making with automatic nesting 
 3D preview; folders, version history, bulk actions and thumbnail refresh; mirror, rotate and
 layers; true arcs; auto-save; units shown consistently; print preview with page size, cut lines,
 grain lines and piece labels on every tile; in-app help and a tutorial; translations; importing
-and exporting body measurement files (Seamly2D and Valentina `.smis`/`.vit`, CSV).
+and exporting body measurement files (Seamly2D and Valentina `.smis`/`.vit`, CSV), and importing
+FreeSewing measurement sets.

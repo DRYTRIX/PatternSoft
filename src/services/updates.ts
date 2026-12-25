@@ -15,6 +15,8 @@ import { useSyncExternalStore } from 'react'
 import { t } from '../i18n'
 
 export const RELEASES_PAGE = 'https://github.com/DRYTRIX/PatternSoft/releases'
+/** The project's donation page; the desktop app may open this exact URL as well. */
+export const SUPPORT_URL = 'https://buymeacoffee.com/drytrix'
 const RELEASES_API = 'https://api.github.com/repos/DRYTRIX/PatternSoft/releases?per_page=20'
 const REPO_URL = 'https://github.com/DRYTRIX/PatternSoft'
 const STORAGE_KEY = 'patternsoft-updates:v1'
@@ -344,7 +346,7 @@ export const defaultTransport: UpdateTransport = {
 
 /** Opens a PatternSoft page (release notes, a download) in the user's browser. */
 export async function openPatternSoftUrl(url: string): Promise<void> {
-  if (!url.startsWith(`${REPO_URL}/`) && url !== REPO_URL) return
+  if (!url.startsWith(`${REPO_URL}/`) && url !== REPO_URL && url !== SUPPORT_URL) return
   if (isDesktop()) {
     const { invoke } = await import('@tauri-apps/api/core')
     await invoke('ps_open_url', { url })

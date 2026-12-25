@@ -1,0 +1,67 @@
+# Publishes the browser demo to GitHub Pages (https://drytrix.github.io/PatternSoft/).
+# It is the same front end as the desktop app, built with the /PatternSoft/ base path and
+# VITE_WEB_DEMO=1, which shows a banner that work is kept in the browser. Desktop-only features
+# (project folders, native file dialogs, the census and update check) are off in a browser anyway.
+name: Web demo
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - develop
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - '.github/workflows/pages.yml'
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web demo
+        run: npm run build
+        env:
+          PATTERNSOFT_BASE: /PatternSoft/
+          VITE_WEB_DEMO: '1'
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

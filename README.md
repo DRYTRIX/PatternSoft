@@ -17,12 +17,17 @@ A free, open-source desktop app for home sewists, pattern makers and small studi
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-555?logo=windows)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20silicon%20%7C%20Intel-555?logo=apple)
 ![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-555?logo=linux&logoColor=white)
-![Languages](https://img.shields.io/badge/languages-EN%20%7C%20NL%20%7C%20FR%20%7C%20DE-555)
+![Languages](https://img.shields.io/badge/languages-EN%20%7C%20NL%20%7C%20FR%20%7C%20DE%20%7C%20ES-555)
 
+<a href="https://drytrix.github.io/PatternSoft/"><img src="https://img.shields.io/badge/Try_it_in_your_browser-no_install-0f9488?style=for-the-badge" alt="Try it in your browser, no install"></a>
+<a href="https://github.com/DRYTRIX/PatternSoft/releases/latest"><img src="https://img.shields.io/badge/Download-Windows_%7C_macOS_%7C_Linux-555?style=for-the-badge" alt="Download for Windows, macOS and Linux"></a>
+
+[**Web demo**](https://drytrix.github.io/PatternSoft/) ·
 [**Download**](https://github.com/DRYTRIX/PatternSoft/releases/latest) ·
 [Features](#features) ·
+[Tutorial](docs/tutorial-first-skirt.md) ·
 [Screenshots](#screenshots) ·
-[Roadmap](docs/UX_ROADMAP.md) ·
+[Roadmap](docs/design/ux-roadmap.md) ·
 [Changelog](CHANGELOG.md) ·
 [Contributing](CONTRIBUTING.md)
 
@@ -132,8 +137,8 @@ tech pack with a bill of materials and point-of-measure chart.
 
 **And also:** a pattern check that compares seam lengths before you sew, tracing a photo or PDF,
 templates for collars, cuffs, pockets and facings, importing and exporting Seamly2D/Valentina and
-CSV measurement files, light and dark themes, and the whole app (printouts included) in English,
-Dutch, French and German.
+CSV measurement files (and importing FreeSewing measurement sets), light and dark themes, and the
+whole app (printouts included) in English, Dutch, French, German and Spanish.
 
 What's new in each version is in the [changelog](CHANGELOG.md).
 
@@ -144,6 +149,10 @@ What's new in each version is in the [changelog](CHANGELOG.md).
 | <img src="docs/screenshots/home.png" alt="Home screen: pick a garment to draft, measurements, templates and your saved patterns"> | <img src="docs/screenshots/3d-dark.png" alt="The 3D preview in the dark theme"> |
 
 ## Getting the app
+
+**Just curious?** [Try PatternSoft in your browser](https://drytrix.github.io/PatternSoft/), with
+nothing to install. The web demo is the same app; your work is kept in that browser only, and
+project folders and native file dialogs need the desktop app.
 
 Download the latest build for your platform from
 [GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases/latest):
@@ -156,10 +165,23 @@ Download the latest build for your platform from
 | Linux, x64 | `_amd64.AppImage` (any distribution), `_amd64.deb` (Debian/Ubuntu) or `.x86_64.rpm` (Fedora/openSUSE) |
 | Linux, ARM64 | `_aarch64.AppImage`, `_arm64.deb` or `.aarch64.rpm` |
 
-Until the builds are code-signed (see [Code signing policy](#code-signing-policy)): on macOS,
-right-click the app and choose **Open** the first time; on Windows, choose **More info → Run
-anyway** in SmartScreen. Each release lists SHA-256 checksums of every file in
+**Opening it the first time.** The builds are not yet signed with a certificate that Windows and
+macOS recognise (see [Code signing policy](#code-signing-policy)), so both ask before the first
+start:
+
+- **macOS**: open PatternSoft once and close the message that it can't be checked. Then go to
+  **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to
+  PatternSoft. From then on it opens normally. (On macOS 14 and older, right-clicking the app and
+  choosing **Open** also works.) Or, in Terminal:
+  `xattr -dr com.apple.quarantine /Applications/PatternSoft.app`
+- **Windows**: in the SmartScreen message, choose **More info → Run anyway**.
+
+Rather not? The [web demo](https://drytrix.github.io/PatternSoft/) runs on any Mac or PC without
+installing anything. Each release lists SHA-256 checksums of every file in
 `patternsoft-X.Y.Z-checksums.txt`.
+
+**New to pattern making?** [Your first pattern](docs/tutorial-first-skirt.md) walks you through an
+A-line skirt, from taking your measurements to taping the printed pages together.
 
 ## Get involved
 
@@ -168,12 +190,14 @@ anyway** in SmartScreen. Each release lists SHA-256 checksums of every file in
   and bug fixes are all welcome.
 - **Security issue?** See [SECURITY.md](SECURITY.md) and please report it privately.
 - **Like it?** A ⭐ helps other sewists find it.
+- **Saves you time?** PatternSoft stays free; you can [buy me a coffee](https://buymeacoffee.com/drytrix) to support new garments and fixes.
 
 ## Code signing policy
 
 Windows releases are signed through SignPath: free code signing provided by
 [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-macOS releases are signed and notarized with the maintainer's Apple Developer ID.
+macOS releases are signed ad hoc (a signature without a certificate) and are not notarized yet;
+they will be signed and notarized with an Apple Developer ID once the project has one.
 
 Only files built by this repository's GitHub Actions release workflow from a tagged commit on
 `main` are signed, and every release is approved by hand before signing.
@@ -189,7 +213,7 @@ versions. It says so on first start, before anything is sent, and both can be tu
 Settings. [docs/privacy.md](docs/privacy.md) lists exactly what is sent; nothing else leaves your
 computer unless you ask for it.
 
-How signing is set up: [docs/code-signing.md](docs/code-signing.md).
+How signing is set up: [docs/maintainers/code-signing.md](docs/maintainers/code-signing.md).
 
 ## Development
 
@@ -228,8 +252,8 @@ Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json
 - **Release** (`.github/workflows/release.yml`): pushing a tag like `v0.4.0` checks the tag matches
   the version, drafts a GitHub Release with the CHANGELOG notes, builds every platform, attaches the
   installers and a checksum file, and then publishes the release. Running it by hand from the
-  Actions tab is a dry run that publishes nothing. See [docs/release-checklist.md](docs/release-checklist.md).
-- **Auto-update**: not wired up yet — see [docs/auto-update-setup.md](docs/auto-update-setup.md) for the one-time setup.
+  Actions tab is a dry run that publishes nothing. See [docs/maintainers/release-checklist.md](docs/maintainers/release-checklist.md).
+- **Auto-update**: not wired up yet — see [docs/maintainers/auto-update-setup.md](docs/maintainers/auto-update-setup.md) for the one-time setup.
 
 ### Tech stack
 

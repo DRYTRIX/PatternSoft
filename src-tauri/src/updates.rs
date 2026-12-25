@@ -15,6 +15,8 @@ use tauri_plugin_shell::ShellExt;
 const RELEASES_URL: &str = "https://api.github.com/repos/DRYTRIX/PatternSoft/releases?per_page=20";
 /// The release list is a few kB; anything far bigger is not what we asked for.
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+/// The project's donation page, the only page outside GitHub `ps_open_url` may open (exact match).
+pub const SUPPORT_URL: &str = "https://buymeacoffee.com/drytrix";
 /// Pages `ps_open_url` may open.
 const ALLOWED_URL_PREFIXES: &[&str] = &["https://github.com/DRYTRIX/PatternSoft/", "https://github.com/DRYTRIX/PatternSoft#"];
 
@@ -46,6 +48,7 @@ pub async fn ps_fetch_releases() -> Result<String, String> {
 
 pub fn is_allowed_url(url: &str) -> bool {
     url == "https://github.com/DRYTRIX/PatternSoft"
+        || url == SUPPORT_URL
         || ALLOWED_URL_PREFIXES.iter().any(|p| url.starts_with(p))
 }
 
@@ -75,5 +78,13 @@ mod tests {
         assert!(!is_allowed_url("http://github.com/DRYTRIX/PatternSoft/releases"));
         assert!(!is_allowed_url("file:///etc/passwd"));
         assert!(!is_allowed_url("https://github.com.evil.example/DRYTRIX/PatternSoft/"));
+    }
+
+    #[test]
+    fn only_the_exact_support_page_is_allowed() {
+        assert!(is_allowed_url("https://buymeacoffee.com/drytrix"));
+        assert!(!is_allowed_url("https://buymeacoffee.com/drytrix/extra"));
+        assert!(!is_allowed_url("https://buymeacoffee.com/someone"));
+        assert!(!is_allowed_url("http://buymeacoffee.com/drytrix"));
     }
 }

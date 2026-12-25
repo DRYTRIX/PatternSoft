@@ -3,8 +3,8 @@
 @import './ui/tokens.css';
 
 /* PatternSoft Design System v3 — "Draft Bench": warm graphite + pattern paper + teal + a
-   tailor's-chalk accent reserved for the parametric timeline. See docs/UI_SPEC_V2.md and
-   docs/UI_STYLE_GUIDE_V2.md. Supersedes v2 (patternsoft_style_guide_v2.md, kept for history). */
+   tailor's-chalk accent reserved for the parametric timeline. See docs/design/ui-spec.md and
+   docs/design/design-system.md. Supersedes v2 (see git history). */
 
 :root {
   /* Primary brand */
@@ -12,7 +12,7 @@
   --color-accent: #0c9c90;
   --color-accent-hover: #087a71;
   /* Tailor's-chalk mark — reserved for the parametric timeline's rollback bar and canvas notch
-     marks. Never used as a general-purpose second accent; see docs/UI_STYLE_GUIDE_V2.md. */
+     marks. Never used as a general-purpose second accent; see docs/design/design-system.md. */
   --color-mark: #e1592e;
   --color-mark-soft: rgba(225, 89, 46, 0.12);
 
@@ -128,7 +128,7 @@
 
   --color-text: #eeece6;
   --color-drawing: #eeece6;
-  /* Verified ~7.0:1 against --color-surface (#1B1F21) — see docs/UI_STYLE_GUIDE_V2.md for the
+  /* Verified ~7.0:1 against --color-surface (#1B1F21) — see docs/design/design-system.md for the
      contrast pass this palette went through (a prior gray-500-reused-in-dark bug is the reason
      this gets checked explicitly rather than assumed). */
   --color-text-muted: #aca79c;

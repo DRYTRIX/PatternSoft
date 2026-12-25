@@ -6,6 +6,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.7.0] – 2026-12-25
+
+### Added
+
+- **PatternSoft in Spanish**: pick Español in Settings, or let PatternSoft follow the system
+  language. Printouts and PDFs are translated too.
+- **Tutorial**: [Your first pattern](docs/tutorial-first-skirt.md) drafts, checks and prints an
+  A-line skirt step by step, with screenshots.
+- **US sizes** next to EU and UK sizes: standard sizes now read like "EU 40 · UK 12 · US 8" (women's
+  sizes, EU 34 = UK 6 = US 2 up to EU 54 = UK 26 = US 22).
+- **Import measurements from FreeSewing**: My measurements reads a FreeSewing measurements set
+  (the JSON or YAML that freesewing.org offers, or an account data export). Bust, high bust,
+  waist, hip, neck, waist to hip, body rise, upper arm, wrist and arm length are taken; the rest
+  is listed as not used.
+- **Tote bag** and **envelope cushion cover** in Make a shape. The tote bag body can have a
+  boxed bottom (corner squares cut out by half the depth) and a deeper hem at the top. The cushion
+  cover makes the front (cut 1) or the two overlapping back pieces (cut 2), hemmed on the opening.
+- **Web demo**: try PatternSoft in the browser at <https://drytrix.github.io/PatternSoft/>, with
+  nothing to install. A banner says that work is kept in that browser and links to the desktop
+  app. It is published from `develop` by a new GitHub Pages workflow.
+- **Package manager manifests** for Flathub, winget, Scoop and a Homebrew cask, in `packaging/`.
+  `npm run packaging` writes them from a published release; `packaging/README.md` says where to
+  submit each one.
+
+### Changed
+
+- **The Mac apps are signed ad hoc**, so macOS no longer reports a downloaded app as damaged.
+  They are not notarized yet; the README and the release notes say how to open them the first
+  time (System Settings → Privacy & Security → Open Anyway), and point to the web demo.
+- **Docs folder tidied**: design documents are in `docs/design/`, release and signing guides in
+  `docs/maintainers/`, and outdated planning documents were removed (they are in the git history).
+- **Dependencies**: TypeScript 6.0, Vite 8.4.5, three.js 0.188, typescript-eslint 8.77, tokio 1.55,
+  svgpath 2.7.3 and Node 26 type definitions. The release workflow uses tauri-action 1 and the
+  SignPath action 3.
+
+### Fixed
+
+- **Translations reviewed**: German now says "du" everywhere, as the rest of the app does (the
+  privacy notice, web demo banner, support line and tote bag description said "Sie"), with
+  "Bausch" for puff and "Knipsmarke" for the notch at the top of a sleeve. French says "marge
+  de couture" and "marge d'ourlet" throughout.
+- The **Material** panel now shows fabric names in Dutch, French and German in both the fabric
+  picker and **Similar fabrics**. Tests check both lists, custom names and the translations for
+  every fabric in the library.
+
 ## [0.6.0] – 2026-12-18
 
 ### Added
