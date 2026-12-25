@@ -17,7 +17,7 @@ A free, open-source desktop app for home sewists, pattern makers and small studi
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-555?logo=windows)
 ![macOS](https://img.shields.io/badge/macOS-Apple%20silicon%20%7C%20Intel-555?logo=apple)
 ![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-555?logo=linux&logoColor=white)
-![Languages](https://img.shields.io/badge/languages-EN%20%7C%20NL%20%7C%20FR%20%7C%20DE-555)
+![Languages](https://img.shields.io/badge/languages-EN%20%7C%20NL%20%7C%20FR%20%7C%20DE%20%7C%20ES-555)
 
 <a href="https://drytrix.github.io/PatternSoft/"><img src="https://img.shields.io/badge/Try_it_in_your_browser-no_install-0f9488?style=for-the-badge" alt="Try it in your browser, no install"></a>
 <a href="https://github.com/DRYTRIX/PatternSoft/releases/latest"><img src="https://img.shields.io/badge/Download-Windows_%7C_macOS_%7C_Linux-555?style=for-the-badge" alt="Download for Windows, macOS and Linux"></a>
@@ -137,7 +137,7 @@ tech pack with a bill of materials and point-of-measure chart.
 **And also:** a pattern check that compares seam lengths before you sew, tracing a photo or PDF,
 templates for collars, cuffs, pockets and facings, importing and exporting Seamly2D/Valentina and
 CSV measurement files, light and dark themes, and the whole app (printouts included) in English,
-Dutch, French and German.
+Dutch, French, German and Spanish.
 
 What's new in each version is in the [changelog](CHANGELOG.md).
 
