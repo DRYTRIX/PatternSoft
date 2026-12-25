@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.7.0] – 2026-12-25
+
 ### Added
 
 - **PatternSoft in Spanish**: pick Español in Settings, or let PatternSoft follow the system
