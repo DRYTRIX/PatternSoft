@@ -34,6 +34,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **Translations reviewed**: German now says "du" everywhere, as the rest of the app does (the
+  privacy notice, web demo banner, support line and tote bag description said "Sie"), with
+  "Bausch" for puff and "Knipsmarke" for the notch at the top of a sleeve. French says "marge
+  de couture" and "marge d'ourlet" throughout.
 - The **Material** panel now shows fabric names in Dutch, French and German in both the fabric
   picker and **Similar fabrics**. Tests check both lists, custom names and the translations for
   every fabric in the library.
