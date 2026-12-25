@@ -33,6 +33,20 @@ describe('My measurements: import from a file', () => {
     expect(note.textContent).toContain('Not used: head_circ.')
   })
 
+  it('adds a person from a FreeSewing measurements set', async () => {
+    render(<SettingsProvider><MyMeasurementsView /></SettingsProvider>)
+    const set = { type: 'measurementsSet', name: 'Joost', measurements: { chest: 1010, seat: 1030, hpsToWaistBack: 440 }, units: 'metric' }
+    upload('set-1234.json', JSON.stringify(set))
+    await waitFor(() => expect(loadBodyProfiles()).toHaveLength(1))
+    const p = loadBodyProfiles()[0]
+    expect(p.name).toBe('Joost')
+    expect(p.measurements.bust).toBe(1010)
+    expect(p.measurements.hip).toBe(1030)
+    const note = await screen.findByRole('status')
+    expect(note.textContent).toContain('Read 2 of 14 measurements from set-1234.json.')
+    expect(note.textContent).toContain('Not used: hpsToWaistBack.')
+  })
+
   it('says so when a file cannot be used, and adds nobody', async () => {
     render(<SettingsProvider><MyMeasurementsView /></SettingsProvider>)
     upload('shoes.csv', 'shoe size,39')
