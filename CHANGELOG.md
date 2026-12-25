@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (the JSON or YAML that freesewing.org offers, or an account data export). Bust, high bust,
   waist, hip, neck, waist to hip, body rise, upper arm, wrist and arm length are taken; the rest
   is listed as not used.
+- **Tote bag** and **envelope cushion cover** in Make a shape. The tote bag body can have a
+  boxed bottom (corner squares cut out by half the depth) and a deeper hem at the top. The cushion
+  cover makes the front (cut 1) or the two overlapping back pieces (cut 2), hemmed on the opening.
 - **Web demo**: try PatternSoft in the browser at <https://drytrix.github.io/PatternSoft/>, with
   nothing to install. A banner says that work is kept in that browser and links to the desktop
   app. It is published from `develop` by a new GitHub Pages workflow.

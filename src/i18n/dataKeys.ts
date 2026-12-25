@@ -38,10 +38,17 @@ export function dataKeys(): string[] {
   for (const tpl of templates.templates) keys.add(tpl.name).add(tpl.category)
   keys.add('Detail pieces')
   for (const s of SHAPES) {
-    try {
-      addPiece(s.build(s.defaults, s.label))
-    } catch {
-      // a shape that can't be built with its defaults is caught by its own tests
+    // Every option of a choice field, since one can make a different piece (a cushion's back).
+    const variants = [s.defaults]
+    for (const f of s.fields) {
+      for (const o of f.kind === 'choice' ? (f.options ?? []) : []) variants.push({ ...s.defaults, [f.key]: o.value })
+    }
+    for (const values of variants) {
+      try {
+        addPiece(s.build(values, s.label))
+      } catch {
+        // a shape that can't be built with its defaults is caught by its own tests
+      }
     }
   }
   // (The name patterns already have their slot: they don't go through nameKey.)
