@@ -137,7 +137,7 @@ export function MyMeasurementsView() {
     setSelectedId(p.id)
   }
 
-  /** A new person from a Seamly2D / Valentina file or a CSV; what the file lacks stays at EU 40. */
+  /** A new person from a Seamly2D / Valentina file, a FreeSewing set or a CSV; what the file lacks stays at EU 40. */
   const importFile = async (file: File) => {
     try {
       const r = parseMeasurementFile(file.name, await file.text(), units)
@@ -181,7 +181,7 @@ export function MyMeasurementsView() {
     <input
       ref={fileInput}
       type="file"
-      accept=".vit,.smis,.csv,.txt,text/csv"
+      accept=".vit,.smis,.json,.yaml,.yml,.csv,.txt,text/csv,application/json"
       className="sr-only"
       tabIndex={-1}
       aria-hidden
@@ -300,7 +300,7 @@ export function MyMeasurementsView() {
             style={{ color: 'var(--color-accent)' }}
             onClick={() => fileInput.current?.click()}
           >
-            {tr('Or import a Seamly2D, Valentina or CSV file…')}
+            {tr('Or import a Seamly2D, Valentina, FreeSewing or CSV file…')}
           </button>
           {fileNoteEl}
         </section>
@@ -366,7 +366,7 @@ export function MyMeasurementsView() {
               className="text-left text-small focus-outline"
               style={{ padding: '8px 10px', color: 'var(--color-accent)' }}
               onClick={() => fileInput.current?.click()}
-              title={tr('Seamly2D or Valentina measurements (.smis, .vit), or a CSV table')}
+              title={tr('Seamly2D or Valentina measurements (.smis, .vit), a FreeSewing measurements set (.json, .yaml), or a CSV table')}
             >
               {tr('Import from a file…')}
             </button>
