@@ -15,6 +15,7 @@ import { tauriWriteBinaryFile } from '../services/tauriBinary'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { Button } from '../ui/Button'
 import { UpdateCheckControls } from '../components/UpdateCheckControls'
+import { SUPPORT_URL } from '../services/updates'
 import { LengthInput } from '../ui/LengthInput'
 import { LANGUAGES, currentLanguage, decimal, resolveLanguage, systemLanguage, t, type LanguageSetting } from '../i18n'
 
@@ -1005,6 +1006,19 @@ export function SettingsView() {
                 style={{ color: 'var(--color-accent)' }}
               >
                 GitHub
+              </a>
+              .
+            </p>
+            <p style={{ marginTop: 'var(--space-1)' }}>
+              {t('PatternSoft is free. If it saves you time, you can')}{' '}
+              <a
+                href={SUPPORT_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="focus-outline"
+                style={{ color: 'var(--color-accent)' }}
+              >
+                {t('buy me a coffee')}
               </a>
               .
             </p>
