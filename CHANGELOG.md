@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **US sizes** next to EU and UK sizes: standard sizes now read like "EU 40 · UK 12 · US 8" (women's
+  sizes, EU 34 = UK 6 = US 2 up to EU 54 = UK 26 = US 22).
 - **Web demo**: try PatternSoft in the browser at <https://drytrix.github.io/PatternSoft/>, with
   nothing to install. A banner says that work is kept in that browser and links to the desktop
   app. It is published from `develop` by a new GitHub Pages workflow.
