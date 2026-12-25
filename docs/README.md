@@ -2,6 +2,8 @@
 
 ## Using the app
 
+- [Your first pattern: an A-line skirt](tutorial-first-skirt.md): from a tape measure to a printed
+  pattern, step by step, with screenshots.
 - [Privacy and install census](privacy.md): exactly what the app sends, and how to turn it off.
 - [Comparison with similar tools](similar-tools-analysis.md): Seamly2D, FreeSewing, CLO 3D and
   others, and what PatternSoft still misses.

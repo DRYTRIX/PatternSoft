@@ -25,6 +25,7 @@ A free, open-source desktop app for home sewists, pattern makers and small studi
 [**Web demo**](https://drytrix.github.io/PatternSoft/) ·
 [**Download**](https://github.com/DRYTRIX/PatternSoft/releases/latest) ·
 [Features](#features) ·
+[Tutorial](docs/tutorial-first-skirt.md) ·
 [Screenshots](#screenshots) ·
 [Roadmap](docs/design/ux-roadmap.md) ·
 [Changelog](CHANGELOG.md) ·
@@ -168,6 +169,9 @@ Until the builds are code-signed (see [Code signing policy](#code-signing-policy
 right-click the app and choose **Open** the first time; on Windows, choose **More info → Run
 anyway** in SmartScreen. Each release lists SHA-256 checksums of every file in
 `patternsoft-X.Y.Z-checksums.txt`.
+
+**New to pattern making?** [Your first pattern](docs/tutorial-first-skirt.md) walks you through an
+A-line skirt, from taking your measurements to taping the printed pages together.
 
 ## Get involved
 
