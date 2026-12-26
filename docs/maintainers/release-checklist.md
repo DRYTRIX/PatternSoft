@@ -5,6 +5,7 @@ Releases are built by `.github/workflows/release.yml` for:
 | Platform            | Runner                                    | Files attached to the release              |
 | ------------------- | ----------------------------------------- | ------------------------------------------ |
 | Windows x64         | `windows-latest`                          | NSIS `-setup.exe`, `.msi`, portable `.exe` |
+| Windows ARM64       | `windows-11-arm`                          | NSIS `-setup.exe`, portable `.exe`         |
 | macOS Apple silicon | `macos-latest`                            | `.dmg`, `.app.tar.gz`                      |
 | macOS Intel         | `macos-latest` (same job, cross-compiled) | `.dmg`, `.app.tar.gz`                      |
 | Linux x64           | `ubuntu-22.04`                            | `.AppImage`, `.deb`, `.rpm`                |
@@ -112,4 +113,5 @@ published is never overwritten; bump the version instead.
   Windows files through SignPath once the `SIGNPATH_*` variables are set; until then they are
   unsigned. See [code-signing.md](code-signing.md). With SignPath on, **approve the signing request
   in SignPath** during the release: the Windows job waits up to four hours for it.
-- **Auto-update**: see [auto-update-setup.md](auto-update-setup.md).
+- **In-app updates**: with the update key set, the publish job attaches `latest.json`; check it is
+  in the release assets. See [auto-update-setup.md](auto-update-setup.md).

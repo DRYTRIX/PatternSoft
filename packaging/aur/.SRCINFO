@@ -1,0 +1,20 @@
+pkgbase = patternsoft-bin
+	pkgdesc = Draft sewing patterns to your measurements
+	pkgver = 0.7.2
+	pkgrel = 1
+	url = https://github.com/DRYTRIX/PatternSoft
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	provides = patternsoft
+	conflicts = patternsoft
+	source = LICENSE-0.7.2::https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.7.2/LICENSE
+	sha256sums = 1cfec4fe7c18b837d13a88bb6a618da5ac2d99c1938791d6a273ae732274cd5b
+	source_x86_64 = https://github.com/DRYTRIX/PatternSoft/releases/download/v0.7.2/PatternSoft_0.7.2_amd64.deb
+	sha256sums_x86_64 = 82e1ff7bdb3a08e0bfda92dbfb98f047e210d8a540d2fc7daafbc22c871322f3
+	source_aarch64 = https://github.com/DRYTRIX/PatternSoft/releases/download/v0.7.2/PatternSoft_0.7.2_arm64.deb
+	sha256sums_aarch64 = 809015c75ecba8e722a6c4b74e75df8b964a1b637420440a5be8b95f04b39909
+
+pkgname = patternsoft-bin

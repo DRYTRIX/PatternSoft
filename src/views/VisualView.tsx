@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback, useEffect, useMemo, lazy, Suspense } from 'react'
 import { createPortal } from 'react-dom'
+import { isNewSnap, playSnapTick } from '../services/snapSound'
 import type {
   PatternPiece,
   GradingTable,
@@ -996,6 +997,12 @@ export function VisualView({ openedPattern }: VisualViewProps) {
     x: number
     y: number
   } | null>(null)
+  // Optional tick when the pointer snaps to a new point (Settings → Drawing → Snap sound).
+  const prevSnapRef = useRef<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    if (settings.canvas.snapSound && isNewSnap(prevSnapRef.current, snapIndicator)) playSnapTick()
+    prevSnapRef.current = snapIndicator
+  }, [snapIndicator, settings.canvas.snapSound])
   const [showDimensions, setShowDimensions] = useState(true)
   const [measureLine, setMeasureLine] = useState<{ a: XY; b: XY } | null>(null)
   const [measureChainMode, setMeasureChainMode] = useState(false)

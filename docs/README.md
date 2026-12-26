@@ -25,7 +25,7 @@
 
 - [Release checklist](maintainers/release-checklist.md): git flow, versions and the release workflow.
 - [Code signing](maintainers/code-signing.md): setting up Apple Developer ID and SignPath signing.
-- [Auto-update setup](maintainers/auto-update-setup.md): the one-time setup for in-app updates.
+- [In-app updates](maintainers/auto-update-setup.md): the update key that lets PatternSoft install new versions itself.
 
 Earlier design and planning documents that no longer match the app (the first UI specs, the
 redesign PR plan and its migration checklist) were removed; they are in the git history.
