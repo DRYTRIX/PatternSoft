@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Install updates from inside the app**: "Install and restart" in the update dialog downloads
+  the new version, checks its signature, installs it and restarts, keeping your patterns and
+  settings. It waits until open patterns are saved. Works for the Windows installer, macOS and
+  the Linux AppImage, .deb and .rpm; the portable Windows exe keeps the download button. It starts
+  with the first release after this one.
+
 ## [0.7.2] – 2026-12-26
 
 ### Fixed
