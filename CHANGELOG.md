@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   150 % of their normal size. Printed patterns keep their real size.
 - **Snap sound** (Settings → Drawing, off by default): a soft tick when the pointer snaps to a
   point.
+- **Arch Linux package**: `packaging/aur/` has a `patternsoft-bin` PKGBUILD for the AUR, made by
+  `npm run packaging` with the other package-manager manifests.
 - **Install the web demo, and use it offline**: the browser demo can be installed like an app
   (Chrome, Edge, Chromebooks and Android offer **Install in browser**; on an iPad use Share → Add to
   Home Screen) and opens without an internet connection, garments, templates and fabrics included.
