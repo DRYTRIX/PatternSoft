@@ -5,6 +5,7 @@ Releases are built by `.github/workflows/release.yml` for:
 | Platform            | Runner                                    | Files attached to the release              |
 | ------------------- | ----------------------------------------- | ------------------------------------------ |
 | Windows x64         | `windows-latest`                          | NSIS `-setup.exe`, `.msi`, portable `.exe` |
+| Windows ARM64       | `windows-11-arm`                          | NSIS `-setup.exe`, portable `.exe`         |
 | macOS Apple silicon | `macos-latest`                            | `.dmg`, `.app.tar.gz`                      |
 | macOS Intel         | `macos-latest` (same job, cross-compiled) | `.dmg`, `.app.tar.gz`                      |
 | Linux x64           | `ubuntu-22.04`                            | `.AppImage`, `.deb`, `.rpm`                |
