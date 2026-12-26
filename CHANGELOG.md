@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Install with Scoop or Homebrew**: `scoop bucket add drytrix https://github.com/DRYTRIX/scoop-bucket`
+  then `scoop install drytrix/patternsoft` on Windows, `brew install --cask drytrix/tap/patternsoft`
+  on macOS. Both pick up new releases by themselves.
+
+### Fixed
+
+- The code signing policy no longer says the Windows builds are signed: they aren't yet.
+
 ## [0.7.0] – 2026-12-25
 
 ### Added

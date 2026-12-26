@@ -7,8 +7,8 @@ downloads the installer from the GitHub release and checks it against the releas
 | --- | --- | --- | --- |
 | [`flatpak/`](flatpak/) | [Flathub](https://flathub.org) | Linux x64 and ARM64 | `flatpak install flathub io.github.drytrix.PatternSoft` |
 | [`winget/`](winget/) | [winget](https://github.com/microsoft/winget-pkgs) | Windows | `winget install DRYTRIX.PatternSoft` |
-| [`scoop/`](scoop/) | [Scoop](https://scoop.sh), Extras bucket | Windows | `scoop bucket add extras` then `scoop install patternsoft` |
-| [`homebrew/`](homebrew/) | [Homebrew](https://brew.sh) cask | macOS | `brew install --cask patternsoft` |
+| [`scoop/`](scoop/) | [Scoop](https://scoop.sh), [own bucket](https://github.com/DRYTRIX/scoop-bucket) for now | Windows | `scoop bucket add drytrix https://github.com/DRYTRIX/scoop-bucket` then `scoop install drytrix/patternsoft` |
+| [`homebrew/`](homebrew/) | [Homebrew](https://brew.sh) cask, [own tap](https://github.com/DRYTRIX/homebrew-tap) for now | macOS | `brew install --cask drytrix/tap/patternsoft` |
 
 **Don't edit these files by hand.** They are written by `scripts/packaging.mjs` from the published
 release, including the download hashes:
@@ -76,12 +76,11 @@ the app has that, open the issue, and after a maintainer agrees, a pull request 
 Scoop uses the portable `.exe`. Its `checkver` and `autoupdate` fields let the bucket's bot pick up
 new releases by itself.
 
-Until then, it can be offered from a bucket of your own:
-
-1. Create a public repository named `DRYTRIX/scoop-bucket`.
-2. Add `scoop/patternsoft.json` to it as `bucket/patternsoft.json`.
-3. People install it with `scoop bucket add drytrix https://github.com/DRYTRIX/scoop-bucket` then
-   `scoop install drytrix/patternsoft`.
+Until then it is offered from our own bucket,
+[DRYTRIX/scoop-bucket](https://github.com/DRYTRIX/scoop-bucket):
+`scoop bucket add drytrix https://github.com/DRYTRIX/scoop-bucket` then
+`scoop install drytrix/patternsoft`. Its Excavator workflow updates the manifest by itself once a
+day, so it needs no copy from here after a release.
 
 ### Homebrew
 
@@ -89,9 +88,8 @@ The official cask repository only accepts apps that pass macOS Gatekeeper, so `h
 be submitted to [Homebrew/homebrew-cask](https://github.com/Homebrew/homebrew-cask) once the Mac
 builds are signed and notarized (see [code signing](../docs/maintainers/code-signing.md)).
 
-Until then, it can be offered from your own tap:
-
-1. Create a public repository named `DRYTRIX/homebrew-tap`.
-2. Add `homebrew/patternsoft.rb` to it as `Casks/patternsoft.rb`.
-3. People install it with `brew install --cask drytrix/tap/patternsoft`. They still see the
-   "unidentified developer" warning on first start, as with the `.dmg`.
+Until then it is offered from our own tap,
+[DRYTRIX/homebrew-tap](https://github.com/DRYTRIX/homebrew-tap):
+`brew install --cask drytrix/tap/patternsoft`. People still see the "unidentified developer"
+warning on first start, as with the `.dmg`. The tap's Update workflow updates the cask's version
+and hashes by itself once a day, and its Check workflow runs `brew style` on every push.
