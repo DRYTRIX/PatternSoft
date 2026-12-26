@@ -2,23 +2,23 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: DRYTRIX.PatternSoft
-PackageVersion: 0.8.0
+PackageVersion: 0.8.1
 ReleaseDate: 2026-12-26
 Installers:
 - Architecture: x64
   InstallerType: nullsoft
   Scope: user
-  InstallerUrl: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.0/PatternSoft_0.8.0_x64-setup.exe
-  InstallerSha256: 1A895C484575CF1763E457AF700E9AFDDB03E7B8C87225ED38C1F7E427F3CB35
+  InstallerUrl: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.1/PatternSoft_0.8.1_x64-setup.exe
+  InstallerSha256: 5486843E04F67735ABB173128A7E5218F651E71E84403720ABDE7F060AD91DCC
 - Architecture: x64
   InstallerType: wix
   Scope: machine
-  InstallerUrl: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.0/PatternSoft_0.8.0_x64_en-US.msi
-  InstallerSha256: 99EFDC3CF67452978FA81C442599986B420D34B1FD6643864350500A3D1CF114
+  InstallerUrl: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.1/PatternSoft_0.8.1_x64_en-US.msi
+  InstallerSha256: 48A0CD6B5F35751EB69A0781B1F943B3F2778410AC2B55251135106430450641
 - Architecture: arm64
   InstallerType: nullsoft
   Scope: user
-  InstallerUrl: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.0/PatternSoft_0.8.0_arm64-setup.exe
-  InstallerSha256: 527996A3B6394FCD14C5F75B577E9A12ABC4F7FC2F5D546E189C8DCFE299296D
+  InstallerUrl: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.1/PatternSoft_0.8.1_arm64-setup.exe
+  InstallerSha256: C72B3D73DD06B0D99C930D061A979616D1CC8B9D2048B8600D5E0055A780FD18
 ManifestType: installer
 ManifestVersion: 1.28.0
