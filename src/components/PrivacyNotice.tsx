@@ -31,7 +31,7 @@ export function PrivacyNotice() {
         {t('Your patterns stay on this computer')}
       </p>
       <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 'var(--space-1)' }}>
-        {t('To see how PatternSoft is used, the app sends anonymous usage statistics once a day: a random install number, the version, your system and which tools you used. Never your patterns, measurements, names or files. It also looks on GitHub for new versions. You can turn both off here or later in Settings.')}{' '}
+        {t('To see how PatternSoft is used, the app sends anonymous usage statistics once a day: a random install number, the version, your system and which tools you used. The server also notes your country, not your IP address. Never your patterns, measurements, names or files. It also looks on GitHub for new versions. You can turn both off here or later in Settings.')}{' '}
         <a
           href={PRIVACY_URL}
           className="focus-outline"

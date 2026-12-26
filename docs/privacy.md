@@ -19,7 +19,7 @@ integration also use:
 `https://analytics.timetracker.drytrix.com/v1/ping`
 
 There is no shared secret in the app, and the statistics on the receiver are private. The
-receiver derives a country from the Cloudflare `CF-IPCountry` header when present; your IP address
+receiver looks up a country from the IP address of the message, on the server itself; your IP address
 is not stored with the install record.
 
 ## When it is sent
@@ -46,7 +46,7 @@ list; anything else is dropped before sending.
 | `dims.os_version` | Operating system `major.minor`: macOS version, Windows `10.0` or `11.0`, or the Linux kernel |
 | `dims.units` | `cm`, `mm` or `in` |
 | `dims.pattern_count_bucket` | How many saved patterns, as a range: `0`, `1-5`, `6-20`, `21-100`, `101+` |
-| `dims.garments` | Which of bodice, skirt, sleeve, dress, circle skirt, flounce, or a pattern drawn from scratch you made in the last 30 days |
+| `dims.garments` | Which of bodice, skirt, sleeve, dress, circle skirt, flounce, trousers, or a pattern drawn from scratch you made in the last 30 days |
 | `dims.exports` | Which export types (PDF, tiled PDF, SVG, DXF, HP-GL, tech pack, print, PNG, EPS, OBJ) you used in the last 30 days |
 | `dims.features` | Which of grading, cutting layout, photo tracing, body measurements, seam check, 3D preview you used in the last 30 days |
 
