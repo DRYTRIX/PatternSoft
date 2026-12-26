@@ -112,4 +112,5 @@ published is never overwritten; bump the version instead.
   Windows files through SignPath once the `SIGNPATH_*` variables are set; until then they are
   unsigned. See [code-signing.md](code-signing.md). With SignPath on, **approve the signing request
   in SignPath** during the release: the Windows job waits up to four hours for it.
-- **Auto-update**: see [auto-update-setup.md](auto-update-setup.md).
+- **In-app updates**: with the update key set, the publish job attaches `latest.json`; check it is
+  in the release assets. See [auto-update-setup.md](auto-update-setup.md).

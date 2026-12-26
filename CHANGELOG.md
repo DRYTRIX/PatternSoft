@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Install updates from inside the app**: "Install and restart" in the update dialog downloads
+  the new version, checks its signature, installs it and restarts, keeping your patterns and
+  settings. It waits until open patterns are saved. Works for the Windows installer, macOS and
+  the Linux AppImage, .deb and .rpm; the portable Windows exe keeps the download button. It starts
+  with the first release after this one.
 - **Install the web demo, and use it offline**: the browser demo can be installed like an app
   (Chrome, Edge, Chromebooks and Android offer **Install in browser**; on an iPad use Share → Add to
   Home Screen) and opens without an internet connection, garments, templates and fabrics included.

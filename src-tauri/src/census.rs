@@ -63,7 +63,7 @@ pub async fn ps_census_send(body: String) -> Result<u16, String> {
 }
 
 /// One of the receiver's allowlisted install methods.
-fn install_method() -> &'static str {
+pub(crate) fn install_method() -> &'static str {
     if cfg!(debug_assertions) {
         return "source";
     }

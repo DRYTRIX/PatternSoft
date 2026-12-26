@@ -261,7 +261,8 @@ Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json
   the version, drafts a GitHub Release with the CHANGELOG notes, builds every platform, attaches the
   installers and a checksum file, and then publishes the release. Running it by hand from the
   Actions tab is a dry run that publishes nothing. See [docs/maintainers/release-checklist.md](docs/maintainers/release-checklist.md).
-- **Auto-update**: not wired up yet — see [docs/maintainers/auto-update-setup.md](docs/maintainers/auto-update-setup.md) for the one-time setup.
+- **In-app updates**: with the update key set (see [docs/maintainers/auto-update-setup.md](docs/maintainers/auto-update-setup.md)),
+  releases carry update signatures and a `latest.json`, and PatternSoft installs new versions itself.
 
 ### Tech stack
 
