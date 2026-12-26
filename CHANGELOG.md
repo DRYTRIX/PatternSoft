@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - **Install census**: trousers, shorts and leggings now count as a garment (`trousers`), like every
   other block.
+- **Install census**: the server now looks up your country from the IP address of the message and
+  stores only the country, never the address. The privacy notice says so.
 
 ## [0.7.2] – 2026-12-26
 

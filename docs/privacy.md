@@ -19,7 +19,7 @@ integration also use:
 `https://analytics.timetracker.drytrix.com/v1/ping`
 
 There is no shared secret in the app, and the statistics on the receiver are private. The
-receiver derives a country from the Cloudflare `CF-IPCountry` header when present; your IP address
+receiver looks up a country from the IP address of the message, on the server itself; your IP address
 is not stored with the install record.
 
 ## When it is sent
