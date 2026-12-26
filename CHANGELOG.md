@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Windows on ARM**: native builds for Snapdragon and other ARM laptops
+  (`PatternSoft_X.Y.Z_arm64-setup.exe` and a portable exe), faster than the x64 build under
+  emulation. The update check offers ARM computers the ARM build.
 - **Install updates from inside the app**: "Install and restart" in the update dialog downloads
   the new version, checks its signature, installs it and restarts, keeping your patterns and
   settings. It waits until open patterns are saved. Works for the Windows installer, macOS and
