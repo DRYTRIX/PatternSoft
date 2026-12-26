@@ -12,6 +12,7 @@ use tauri_plugin_dialog::FilePath;
 mod api_server;
 mod census;
 mod updates;
+mod self_update;
 mod kv_store;
 mod net;
 
@@ -251,11 +252,19 @@ pub fn run() {
         log::error!("panic: {info}");
     }));
 
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    // Release builds with an update key install new versions in place (see self_update.rs).
+    let self_update = self_update::configured(context.config());
+    let mut builder = tauri::Builder::default();
+    if self_update {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(tauri_plugin_log::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(api_server::ApiServerState::default())
+        .manage(self_update::SelfUpdateState::new(self_update))
         .invoke_handler(tauri::generate_handler![
             ps_list_template_svgs,
             ps_read_template_text_file,
@@ -275,6 +284,9 @@ pub fn run() {
             census::ps_census_send,
             updates::ps_fetch_releases,
             updates::ps_open_url,
+            self_update::ps_self_update_support,
+            self_update::ps_self_update_install,
+            self_update::ps_self_update_restart,
             api_server::ps_api_server_start,
             api_server::ps_api_server_stop,
             api_server::ps_api_server_status,
@@ -295,6 +307,6 @@ pub fn run() {
             kv_store::ps_export_presets_put,
             kv_store::ps_export_presets_delete
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running PatternSoft application");
 }
