@@ -136,7 +136,8 @@ tech pack with a bill of materials and point-of-measure chart.
 </table>
 
 **And also:** a pattern check that compares seam lengths before you sew, tracing a photo or PDF,
-templates for collars, cuffs, pockets and facings, importing and exporting Seamly2D/Valentina and
+templates for collars, cuffs, pockets and facings, opening Seamly2D and Valentina patterns
+(`.sm2d`, `.val`) drafted to your measurements, importing and exporting Seamly2D/Valentina and
 CSV measurement files (and importing FreeSewing measurement sets), light and dark themes, and the
 whole app (printouts included) in English, Dutch, French, German and Spanish.
 
@@ -152,7 +153,9 @@ What's new in each version is in the [changelog](CHANGELOG.md).
 
 **Just curious?** [Try PatternSoft in your browser](https://drytrix.github.io/PatternSoft/), with
 nothing to install. The web demo is the same app; your work is kept in that browser only, and
-project folders and native file dialogs need the desktop app.
+project folders and native file dialogs need the desktop app. It also works offline once opened,
+and you can install it like an app: **Install in browser** in Chrome or Edge (also on Chromebooks
+and Android), or **Share → Add to Home Screen** on an iPad.
 
 Download the latest build for your platform from
 [GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases/latest):
@@ -160,6 +163,7 @@ Download the latest build for your platform from
 | Platform | Download |
 | --- | --- |
 | Windows 10/11 | `PatternSoft_X.Y.Z_x64-setup.exe` (or the `.msi`, or the portable `.exe`) |
+| Windows 11 on ARM (Snapdragon) | `PatternSoft_X.Y.Z_arm64-setup.exe` (or the portable `_arm64_portable.exe`) |
 | macOS, Apple silicon | `PatternSoft_X.Y.Z_aarch64.dmg` |
 | macOS, Intel | `PatternSoft_X.Y.Z_x64.dmg` |
 | Linux, x64 | `_amd64.AppImage` (any distribution), `_amd64.deb` (Debian/Ubuntu) or `.x86_64.rpm` (Fedora/openSUSE) |
@@ -259,7 +263,8 @@ Tip: `npm run version:check` verifies `package.json`, `src-tauri/tauri.conf.json
   the version, drafts a GitHub Release with the CHANGELOG notes, builds every platform, attaches the
   installers and a checksum file, and then publishes the release. Running it by hand from the
   Actions tab is a dry run that publishes nothing. See [docs/maintainers/release-checklist.md](docs/maintainers/release-checklist.md).
-- **Auto-update**: not wired up yet — see [docs/maintainers/auto-update-setup.md](docs/maintainers/auto-update-setup.md) for the one-time setup.
+- **In-app updates**: with the update key set (see [docs/maintainers/auto-update-setup.md](docs/maintainers/auto-update-setup.md)),
+  releases carry update signatures and a `latest.json`, and PatternSoft installs new versions itself.
 
 ### Tech stack
 

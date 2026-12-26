@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { UpdateBadge, UpdateDialog, UpdateNotice, ReleaseNotes } from '../UpdateNotice'
 import { checkForUpdates, getUpdateState, resetUpdateStore, type UpdateTransport } from '../../services/updates'
+import { getSelfUpdateState, resetSelfUpdateStore, type SelfUpdateTransport } from '../../services/selfUpdate'
 
 const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
 
@@ -34,6 +35,7 @@ function App() {
 beforeEach(async () => {
   localStorage.clear()
   resetUpdateStore()
+  resetSelfUpdateStore()
   openSpy.mockClear()
   await act(async () => {
     await checkForUpdates({ manual: true }, transport)
@@ -72,6 +74,64 @@ describe('update notice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip this version' }))
     expect(screen.queryByText('PatternSoft 0.5.0 is available')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Update/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('installing from inside the app', () => {
+  function selfUpdate(over: Partial<SelfUpdateTransport> = {}): SelfUpdateTransport {
+    return {
+      supported: async () => true,
+      install: async (_v, onProgress) => {
+        onProgress(5, 10)
+        onProgress(10, 10)
+      },
+      restart: vi.fn(async () => {}),
+      ...over,
+    }
+  }
+
+  async function openDialog(props: Parameters<typeof UpdateDialog>[0]) {
+    render(<UpdateDialog {...props} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'What\'s new' }))
+    })
+  }
+
+  it('installs the shown version and restarts', async () => {
+    const su = selfUpdate()
+    const install = vi.spyOn(su, 'install')
+    render(<UpdateNotice />)
+    await openDialog({ selfUpdate: su })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Install and restart' }))
+    })
+    expect(install).toHaveBeenCalledWith('0.5.0', expect.any(Function))
+    expect(su.restart).toHaveBeenCalled()
+    expect(getSelfUpdateState().phase).toBe('restarting')
+  })
+
+  it('waits for unsaved work to be saved', async () => {
+    render(<UpdateNotice />)
+    await openDialog({ selfUpdate: selfUpdate(), hasUnsaved: true })
+    expect(screen.getByRole('button', { name: 'Install and restart' })).toBeDisabled()
+    expect(screen.getByText(/Save your open patterns first/)).toBeInTheDocument()
+  })
+
+  it('falls back to the download when installing fails', async () => {
+    render(<UpdateNotice />)
+    await openDialog({ selfUpdate: selfUpdate({ install: async () => Promise.reject(new Error('signature mismatch')) }) })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Install and restart' }))
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('signature mismatch')
+    expect(screen.getByRole('button', { name: /Download for Windows/ })).toBeInTheDocument()
+  })
+
+  it('keeps the download button when this copy cannot update itself', async () => {
+    render(<UpdateNotice />)
+    await openDialog({ selfUpdate: selfUpdate({ supported: async () => false }) })
+    expect(screen.queryByRole('button', { name: 'Install and restart' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Download for Windows/ })).toBeInTheDocument()
   })
 })
 

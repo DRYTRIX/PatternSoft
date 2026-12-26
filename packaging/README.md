@@ -8,6 +8,7 @@ downloads the installer from the GitHub release and checks it against the releas
 | [`flatpak/`](flatpak/) | [Flathub](https://flathub.org) | Linux x64 and ARM64 | `flatpak install flathub io.github.drytrix.PatternSoft` |
 | [`winget/`](winget/) | [winget](https://github.com/microsoft/winget-pkgs) | Windows | `winget install DRYTRIX.PatternSoft` |
 | [`scoop/`](scoop/) | [Scoop](https://scoop.sh), [own bucket](https://github.com/DRYTRIX/scoop-bucket) for now | Windows | `scoop bucket add drytrix https://github.com/DRYTRIX/scoop-bucket` then `scoop install drytrix/patternsoft` |
+| [`aur/`](aur/) | [AUR](https://aur.archlinux.org) (Arch, Manjaro, EndeavourOS) | Linux x64 and ARM64 | `yay -S patternsoft-bin` (or any AUR helper) |
 | [`homebrew/`](homebrew/) | [Homebrew](https://brew.sh) cask, [own tap](https://github.com/DRYTRIX/homebrew-tap) for now | macOS | `brew install --cask drytrix/tap/patternsoft` |
 
 **Don't edit these files by hand.** They are written by `scripts/packaging.mjs` from the published
@@ -82,7 +83,30 @@ Until then it is offered from our own bucket,
 `scoop install drytrix/patternsoft`. Its Excavator workflow updates the manifest by itself once a
 day, so it needs no copy from here after a release.
 
-### Homebrew
+### AUR
+
+`aur/` holds `patternsoft-bin`, which repackages the release `.deb` (the usual way for Tauri apps
+on the AUR). Publishing needs your own AUR account, so it is done by you, not from CI:
+
+1. Create an account on [aur.archlinux.org](https://aur.archlinux.org/register) and add your SSH
+   public key under My Account.
+2. Publish the package (the first push creates it):
+
+   ```bash
+   git clone ssh://aur@aur.archlinux.org/patternsoft-bin.git
+   cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO patternsoft-bin/
+   cd patternsoft-bin
+   git add PKGBUILD .SRCINFO
+   git commit -m "patternsoft-bin 0.7.2-1"
+   git push
+   ```
+
+3. For each release: `npm run packaging`, copy the two files again, commit and push.
+
+If you have an Arch system or container at hand, check it first with `makepkg -si` in the folder
+and `namcap PKGBUILD`. You may want to add your e-mail address to the `# Maintainer:` line; the AUR
+shows it on the package page.
+
 
 The official cask repository only accepts apps that pass macOS Gatekeeper, so `homebrew/` can only
 be submitted to [Homebrew/homebrew-cask](https://github.com/Homebrew/homebrew-cask) once the Mac

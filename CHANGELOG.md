@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.8.0] – 2026-12-26
+
+### Added
+
+- **Open Seamly2D and Valentina patterns**: Open now takes `.sm2d` and `.val` files. Pick the
+  measurement file the pattern was made with (`.smis`, `.vit`, or the base size of a multisize
+  `.smms`/`.vst`; the desktop app finds it next to the pattern by itself) and the pattern is
+  drafted to those measurements: every piece comes in with its curves, seam allowance and cut
+  count. The dialog says how many pieces open and which measurements are missing. Formulas,
+  notches and labels stay behind, so the pieces are fixed shapes you go on editing here.
+- **Install the web demo, and use it offline**: the browser demo can be installed like an app
+  (Chrome, Edge, Chromebooks and Android offer **Install in browser**; on an iPad use Share → Add to
+  Home Screen) and opens without an internet connection, garments, templates and fabrics included.
+- **Windows on ARM**: native builds for Snapdragon and other ARM laptops
+  (`PatternSoft_X.Y.Z_arm64-setup.exe` and a portable exe), faster than the x64 build under
+  emulation. The update check offers ARM computers the ARM build.
+- **Install updates from inside the app**: "Install and restart" in the update dialog downloads
+  the new version, checks its signature, installs it and restarts, keeping your patterns and
+  settings. It waits until open patterns are saved. Works for the Windows installer, macOS and
+  the Linux AppImage, .deb and .rpm; the portable Windows exe keeps the download button. It starts
+  with the first release after this one.
+- **Interface size** (Settings → Appearance, desktop app): make text, buttons and panels 80 % to
+  150 % of their normal size. Printed patterns keep their real size.
+- **Snap sound** (Settings → Drawing, off by default): a soft tick when the pointer snaps to a
+  point.
+- **Arch Linux package**: `packaging/aur/` has a `patternsoft-bin` PKGBUILD for the AUR, made by
+  `npm run packaging` with the other package-manager manifests.
+
 ## [0.7.2] – 2026-12-26
 
 ### Fixed

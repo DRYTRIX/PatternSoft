@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button } from '../ui/Button'
 import { isTauri } from '../services/repository'
+import { useInstallPrompt } from '../services/offline'
 import { t } from '../i18n'
 
 const RELEASES_URL = 'https://github.com/DRYTRIX/PatternSoft/releases/latest'
@@ -25,6 +26,7 @@ function wasDismissed(): boolean {
  */
 export function WebDemoBanner() {
   const [dismissed, setDismissed] = useState(wasDismissed)
+  const { canInstall, install } = useInstallPrompt()
   if (!isWebDemo() || dismissed) return null
   const dismiss = () => {
     try {
@@ -63,6 +65,11 @@ export function WebDemoBanner() {
         >
           {t('Download the app')}
         </a>
+        {canInstall && (
+          <Button size="sm" variant="secondary" title={t('Adds PatternSoft to your apps. It then opens without an internet connection.')} onClick={() => void install()}>
+            {t('Install in browser')}
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={dismiss}>
           {t('Close')}
         </Button>

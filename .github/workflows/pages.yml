@@ -2,6 +2,7 @@
 # It is the same front end as the desktop app, built with the /PatternSoft/ base path and
 # VITE_WEB_DEMO=1, which shows a banner that work is kept in the browser. Desktop-only features
 # (project folders, native file dialogs, the census and update check) are off in a browser anyway.
+# The demo build is also an installable web app that works offline (vite-pwa.ts).
 name: Web demo
 
 on:
@@ -16,6 +17,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.ts'
+      - 'vite-pwa.ts'
       - '.github/workflows/pages.yml'
 
 concurrency:

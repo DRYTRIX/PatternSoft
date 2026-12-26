@@ -130,6 +130,18 @@ jobs:
             os: windows-latest
             args: ''
             rust-targets: ''
+            win-arch: x64
+            # setup.exe, msi and the portable exe
+            win-files: 3
+          # Windows on ARM (Snapdragon laptops), built natively. Only the NSIS installer supports
+          # ARM64, so there is no .msi.
+          - name: Windows ARM64
+            slug: windows-arm64
+            os: windows-11-arm
+            args: --bundles nsis
+            rust-targets: ''
+            win-arch: arm64
+            win-files: 2
           # Both Macs build one after the other on one runner: GitHub often has no second macOS
           # runner free, and a job that waits too long for one fails without running.
           - name: macOS Apple silicon + Intel
@@ -154,7 +166,7 @@ jobs:
       # Windows installers are signed through SignPath on tag builds once its project is set up
       # (the SIGNPATH_* repository variables, see docs/maintainers/code-signing.md). Until then, and on dry
       # runs, they stay unsigned.
-      SIGN_WINDOWS: ${{ matrix.slug == 'windows-x64' && github.ref_type == 'tag' && vars.SIGNPATH_PROJECT_SLUG != '' }}
+      SIGN_WINDOWS: ${{ startsWith(matrix.slug, 'windows-') && github.ref_type == 'tag' && vars.SIGNPATH_PROJECT_SLUG != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -214,6 +226,36 @@ jobs:
             echo "::warning::The Mac apps are signed but not notarized: set APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID too."
           fi
 
+      - name: Switch on in-app updates when the update key is set
+        # With the TAURI_UPDATER_PUBKEY variable and the TAURI_SIGNING_PRIVATE_KEY secret set, the
+        # app carries the public key and every installer gets an update signature (.sig); the
+        # publish job turns those into latest.json, so PatternSoft can install the next version
+        # itself. Without them the app keeps the "download it yourself" update notice.
+        # See docs/maintainers/auto-update-setup.md.
+        shell: bash
+        env:
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$PUBKEY" ] || [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::notice::No update key (TAURI_UPDATER_PUBKEY variable and TAURI_SIGNING_PRIVATE_KEY secret): in-app updates stay off."
+            exit 0
+          fi
+          ENDPOINT="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.json" node -e '
+            const conf = {
+              bundle: { createUpdaterArtifacts: true },
+              plugins: { updater: { pubkey: process.env.PUBKEY.trim(), endpoints: [process.env.ENDPOINT] } },
+            }
+            process.stdout.write(JSON.stringify(conf, null, 2))
+          ' > src-tauri/tauri.updater.conf.json
+          cat src-tauri/tauri.updater.conf.json
+          echo "UPDATER_ARGS=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_ENV"
+          for v in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            d="EOF_$(openssl rand -hex 8)"
+            printf '%s<<%s\n%s\n%s\n' "$v" "$d" "${!v}" "$d" >> "$GITHUB_ENV"
+          done
+
       - name: Build and attach installers
         uses: tauri-apps/tauri-action@v1
         env:
@@ -221,7 +263,9 @@ jobs:
         with:
           # Windows installers that get signed are attached after signing, not here.
           releaseId: ${{ env.SIGN_WINDOWS != 'true' && needs.prepare.outputs.release_id || '' }}
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} ${{ env.UPDATER_ARGS }}
+          # latest.json is written once by the publish job (scripts/updater-json.mjs).
+          includeUpdaterJson: false
 
       - name: Build and attach installers (second target)
         if: matrix.args2
@@ -230,7 +274,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: ${{ matrix.args2 }}
+          args: ${{ matrix.args2 }} ${{ env.UPDATER_ARGS }}
+          # latest.json is written once by the publish job (scripts/updater-json.mjs).
+          includeUpdaterJson: false
 
       - name: Let the AppImage use the system's Wayland libraries
         # The bundled ones leave the window blank on newer systems (issue #6). The fixed AppImage
@@ -241,8 +287,14 @@ jobs:
         run: |
           img=$(ls src-tauri/target/release/bundle/appimage/*.AppImage)
           bash scripts/fix-appimage.sh "$img"
+          files=("$img")
+          # The fix changed the file: its update signature has to be made again.
+          if [ -n "$UPDATER_ARGS" ]; then
+            npx tauri signer sign "$img"
+            files+=("$img.sig")
+          fi
           if [ "$IS_TAG" = true ]; then
-            gh release upload "$GITHUB_REF_NAME" "$img" --clobber
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           fi
 
       - name: Attach the portable Windows exe
@@ -251,7 +303,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          out="PatternSoft_${{ needs.prepare.outputs.version }}_x64_portable.exe"
+          out="PatternSoft_${{ needs.prepare.outputs.version }}_${{ matrix.win-arch }}_portable.exe"
           cp src-tauri/target/release/patternsoft.exe "$out"
           gh release upload "$GITHUB_REF_NAME" "$out" --clobber
 
@@ -259,9 +311,10 @@ jobs:
         if: env.SIGN_WINDOWS == 'true'
         shell: bash
         run: |
+          shopt -s nullglob
           mkdir unsigned
           cp src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/bundle/msi/*.msi unsigned/
-          cp src-tauri/target/release/patternsoft.exe "unsigned/PatternSoft_${{ needs.prepare.outputs.version }}_x64_portable.exe"
+          cp src-tauri/target/release/patternsoft.exe "unsigned/PatternSoft_${{ needs.prepare.outputs.version }}_${{ matrix.win-arch }}_portable.exe"
           ls -l unsigned
 
       - name: Upload the Windows files for SignPath
@@ -269,7 +322,7 @@ jobs:
         if: env.SIGN_WINDOWS == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: windows-unsigned
+          name: ${{ matrix.slug }}-unsigned
           path: unsigned/*
           if-no-files-found: error
 
@@ -292,15 +345,31 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ matrix.win-files }}
         run: |
           $files = Get-ChildItem signed -File
-          if ($files.Count -lt 3) { Write-Error "SignPath returned $($files.Count) files, expected 3"; exit 1 }
+          if ($files.Count -lt [int]$env:EXPECTED) { Write-Error "SignPath returned $($files.Count) files, expected $env:EXPECTED"; exit 1 }
           foreach ($f in $files) {
             $sig = Get-AuthenticodeSignature $f.FullName
             Write-Host "$($f.Name): $($sig.Status) ($($sig.SignerCertificate.Subject))"
             if ($sig.Status -ne 'Valid') { Write-Error "$($f.Name) is not validly signed"; exit 1 }
           }
           gh release upload "$env:GITHUB_REF_NAME" @($files.FullName) --clobber
+
+      - name: Update signatures for the signed Windows installers
+        # Signing changed the files, so the update signatures are made again; the publish job
+        # writes latest.json from them.
+        if: env.SIGN_WINDOWS == 'true' && env.UPDATER_ARGS != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(signed/*-setup.exe signed/*.msi)
+          for f in "${files[@]}"; do
+            npx tauri signer sign "$f"
+          done
+          gh release upload "$GITHUB_REF_NAME" "${files[@]/%/.sig}" --clobber
 
       - name: Keep the bundles (dry run)
         if: env.IS_TAG != 'true'
@@ -319,24 +388,37 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+
       - name: Add SHA-256 checksums and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          UPDATER: ${{ vars.TAURI_UPDATER_PUBKEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           mkdir assets && cd assets
           gh release download "$GITHUB_REF_NAME"
           ls -l
           # Every platform must have attached its installers before anything is published.
           missing=""
-          for pattern in '*x64-setup.exe' '*.msi' '*_portable.exe' '*aarch64.dmg' '*x64.dmg' \
+          for pattern in '*x64-setup.exe' '*.msi' '*x64_portable.exe' '*arm64-setup.exe' '*arm64_portable.exe' '*aarch64.dmg' '*x64.dmg' \
             '*amd64.AppImage' '*amd64.deb' '*x86_64.rpm' '*aarch64.AppImage' '*arm64.deb' '*aarch64.rpm'; do
             ls $pattern >/dev/null 2>&1 || missing="$missing $pattern"
           done
           if [ -n "$missing" ]; then
             echo "::error::The draft release is missing:$missing. It stays a draft."
             exit 1
+          fi
+          # With an update key, write the updater's latest.json from the .sig files (it fails, and
+          # the release stays a draft, when a platform's signature is missing).
+          if [ "$UPDATER" = true ]; then
+            rm -f latest.json
+            node ../scripts/updater-json.mjs . "$VERSION" \
+              "https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME" \
+              "https://github.com/$GH_REPO/releases/tag/$GITHUB_REF_NAME" > ../latest.json
+            cp ../latest.json latest.json
+            gh release upload "$GITHUB_REF_NAME" latest.json --clobber
           fi
           sum="patternsoft-$VERSION-checksums.txt"
           sha256sum -- * > "../$sum"
