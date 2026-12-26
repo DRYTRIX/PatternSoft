@@ -6,6 +6,7 @@
     "core:default",
     "core:window:default",
     "core:window:allow-destroy",
+    "core:webview:allow-set-webview-zoom",
     "core:event:default",
     "core:app:default",
     "core:path:default",

@@ -169,7 +169,7 @@ export interface DownloadChoice {
 
 const DOWNLOADS: Record<DownloadKind, { test: RegExp; label: string; howTo: string }> = {
   'windows-installer': {
-    test: /_x64-setup\.exe$/i,
+    test: /_(x64|arm64)-setup\.exe$/i,
     label: t('Download for Windows'),
     howTo: t('Close PatternSoft, run the downloaded installer, and it replaces this version. Your patterns and settings are kept.'),
   },
@@ -214,9 +214,14 @@ export function pickDownload(assets: ReleaseAsset[], env: Pick<UpdateEnv, 'platf
   if (platform === 'windows') {
     const portableFirst = env.installMethod === 'binary'
     const order: DownloadKind[] = portableFirst ? ['windows-portable', 'windows-installer'] : ['windows-installer', 'windows-portable']
-    for (const k of order) {
-      const c = find(assets, k)
-      if (c) return c
+    // Windows on ARM gets the ARM build; it runs the x64 one too (emulated), for older releases.
+    const arm = arch === 'aarch64' || arch === 'arm64'
+    const archs = arm ? [/_arm64[_-]/i, /_x64[_-]/i] : [/_x64[_-]/i]
+    for (const archName of archs) {
+      for (const k of order) {
+        const c = find(assets, k, archName)
+        if (c) return c
+      }
     }
     return null
   }

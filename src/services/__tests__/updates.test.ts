@@ -123,6 +123,20 @@ describe('pickDownload', () => {
     expect(pick('linux', 'x86_64', 'binary')).toBe('PatternSoft_0.5.0_amd64.AppImage')
   })
 
+  it('gives Windows on ARM the ARM build, or the x64 one in releases without it', () => {
+    const arm = [
+      ...assets,
+      { name: 'PatternSoft_0.8.0_arm64-setup.exe', url: 'https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.0/PatternSoft_0.8.0_arm64-setup.exe', size: 1 },
+      { name: 'PatternSoft_0.8.0_arm64_portable.exe', url: 'https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.0/PatternSoft_0.8.0_arm64_portable.exe', size: 1 },
+    ]
+    const pickArm = (architecture: string, installMethod: string) =>
+      pickDownload(arm, { platform: 'windows', architecture, installMethod })?.asset.name
+    expect(pickArm('aarch64', 'native')).toBe('PatternSoft_0.8.0_arm64-setup.exe')
+    expect(pickArm('aarch64', 'binary')).toBe('PatternSoft_0.8.0_arm64_portable.exe')
+    expect(pickArm('x86_64', 'native')).toBe('PatternSoft_0.5.0_x64-setup.exe')
+    expect(pick('windows', 'aarch64', 'native')).toBe('PatternSoft_0.5.0_x64-setup.exe')
+  })
+
   it('falls back to the release page when nothing fits', () => {
     expect(pick('linux', 'aarch64', 'deb')).toBeUndefined()
     expect(pick('freebsd', 'x86_64', 'binary')).toBeUndefined()
