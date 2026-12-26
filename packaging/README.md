@@ -26,19 +26,25 @@ Each package manager reviews a new app once. After that, updates are mostly auto
 
 ### Flathub
 
-1. Fork [flathub/flathub](https://github.com/flathub/flathub) and create a branch from
-   `new-pr` (not `master`).
-2. Copy the three files in `flatpak/` into the root of the fork.
-3. Open a pull request against `new-pr`, titled `Add io.github.drytrix.PatternSoft`.
-4. Reviewers build it on Flathub's builders and may ask for changes. Because the ID starts with
-   `io.github.drytrix`, Flathub verifies the app against the DRYTRIX GitHub account.
+**The manifest in `flatpak/` can't be submitted to Flathub as it is.** Flathub's
+[requirements](https://docs.flathub.org/docs/for-app-authors/requirements) say that open-source
+apps must be built entirely from source, so repackaging the release `.deb` is not accepted. Its
+policy also forbids manifests written with AI tools and pull requests opened by AI agents, so the
+Flathub manifest has to be written and submitted by a person.
 
-After it is accepted the app gets its own repository, `flathub/io.github.drytrix.PatternSoft`. Its
-update checker (`x-checker-data` in the manifest) opens a pull request there for every new release.
-Copy a regenerated `metainfo.xml` into that repository when you want the release list in the app
-store to update too.
+What a submission needs:
 
-To build and run it locally first:
+1. A manifest that builds the app from source: the Rust crates and npm packages are downloaded
+   ahead of the build with [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools)
+   (`flatpak-cargo-generator` and `flatpak-node-generator`), because the build runs offline. The
+   `.desktop` and `metainfo.xml` files here can be reused.
+2. A fork of [flathub/flathub](https://github.com/flathub/flathub) with "Copy the master branch only"
+   unchecked, a branch from `new-pr`, and a pull request against `new-pr` titled
+   `Add io.github.drytrix.PatternSoft`. Keep the pull request template.
+3. Explain the `--share=network` permission in the pull request (the update check and the census).
+
+Flathub also asks for "evidence of real-world use", so it is worth waiting until the app has more
+users. The manifest here still works for a local build and a `.flatpakref` of your own:
 
 ```bash
 flatpak install -y flathub org.flatpak.Builder
@@ -51,8 +57,10 @@ flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest io.githu
 ### winget
 
 Copy the three files in `winget/` to `manifests/d/DRYTRIX/PatternSoft/X.Y.Z/` in a fork of
-[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), and open a pull request. Or, on
-Windows, run `winget validate` on the folder first. For later releases,
+[microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), and open a pull request, one
+version per pull request. The first time, the bot asks you to accept Microsoft's Contributor
+License Agreement by commenting on the pull request. Or, on Windows, run `winget validate` on the
+folder first. For later releases,
 [`wingetcreate update`](https://github.com/microsoft/winget-create) or a regenerated set of files
 does the same.
 
@@ -61,9 +69,19 @@ can flag a new, unsigned app for manual review, which takes a few days longer.
 
 ### Scoop
 
-Open a pull request that adds `scoop/patternsoft.json` as `bucket/patternsoft.json` to
-[ScoopInstaller/Extras](https://github.com/ScoopInstaller/Extras). Scoop uses the portable `.exe`.
-Its `checkver` and `autoupdate` fields let the bucket's bot pick up new releases by itself.
+The [Extras](https://github.com/ScoopInstaller/Extras) bucket wants a package request issue first,
+and the request form asks for proof that the app is "reasonably well-known and widely used". Once
+the app has that, open the issue, and after a maintainer agrees, a pull request that adds
+`scoop/patternsoft.json` as `bucket/patternsoft.json`, titled `patternsoft: Add version X.Y.Z`.
+Scoop uses the portable `.exe`. Its `checkver` and `autoupdate` fields let the bucket's bot pick up
+new releases by itself.
+
+Until then, it can be offered from a bucket of your own:
+
+1. Create a public repository named `DRYTRIX/scoop-bucket`.
+2. Add `scoop/patternsoft.json` to it as `bucket/patternsoft.json`.
+3. People install it with `scoop bucket add drytrix https://github.com/DRYTRIX/scoop-bucket` then
+   `scoop install drytrix/patternsoft`.
 
 ### Homebrew
 
