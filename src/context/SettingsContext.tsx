@@ -23,7 +23,11 @@ export interface AppSettings {
     showRulers: boolean
     /** Snap sensitivity multiplier (0.5 = less sensitive, 2 = more sensitive). */
     snapSensitivity: number
+    /** A short tick when the pointer snaps to a point (off by default). */
+    snapSound: boolean
   }
+  /** Size of the whole interface in the desktop app (1 = 100 %); browsers have their own zoom. */
+  uiScale: number
   /** High contrast mode for accessibility. */
   highContrast: boolean
   /** Anonymous install census (on by default; see src/services/census.ts and docs/privacy.md). */
@@ -67,7 +71,9 @@ const DEFAULT_SETTINGS: AppSettings = {
     gridSize: 10,
     showRulers: true,
     snapSensitivity: 1,
+    snapSound: false,
   },
+  uiScale: 1,
   highContrast: false,
   shareUsageStats: true,
   privacyNoticeSeen: false,
@@ -82,6 +88,15 @@ function clampInt(value: number, min: number, max: number): number {
   const n = Math.round(Number(value))
   if (!Number.isFinite(n)) return min
   return Math.max(min, Math.min(max, n))
+}
+
+/** Interface sizes offered in Settings → Appearance. */
+export const UI_SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.5] as const
+
+function clampUiScale(value: unknown): number {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_SETTINGS.uiScale
+  return Math.max(UI_SCALES[0], Math.min(UI_SCALES[UI_SCALES.length - 1], n))
 }
 
 function parseSettings(raw: unknown): AppSettings {
@@ -111,6 +126,8 @@ function parseSettings(raw: unknown): AppSettings {
   const gridSize = clampInt(canvasRaw.gridSize ?? DEFAULT_SETTINGS.canvas.gridSize, 1, 200)
   const showRulers = typeof canvasRaw.showRulers === 'boolean' ? canvasRaw.showRulers : DEFAULT_SETTINGS.canvas.showRulers
   const snapSensitivity = Math.max(0.5, Math.min(2, Number(canvasRaw.snapSensitivity) || DEFAULT_SETTINGS.canvas.snapSensitivity))
+  const snapSound = typeof canvasRaw.snapSound === 'boolean' ? canvasRaw.snapSound : DEFAULT_SETTINGS.canvas.snapSound
+  const uiScale = clampUiScale(r.uiScale)
   const highContrast = typeof r.highContrast === 'boolean' ? r.highContrast : DEFAULT_SETTINGS.highContrast
   const shareUsageStats = typeof r.shareUsageStats === 'boolean' ? r.shareUsageStats : DEFAULT_SETTINGS.shareUsageStats
   const privacyNoticeSeen = typeof r.privacyNoticeSeen === 'boolean' ? r.privacyNoticeSeen : DEFAULT_SETTINGS.privacyNoticeSeen
@@ -132,7 +149,8 @@ function parseSettings(raw: unknown): AppSettings {
     expertMode,
     workspaceDir,
     templateLocations: normalizedTemplateLocations,
-    canvas: { defaultSnapToGrid, gridSize, showRulers, snapSensitivity },
+    canvas: { defaultSnapToGrid, gridSize, showRulers, snapSensitivity, snapSound },
+    uiScale,
     highContrast,
     shareUsageStats,
     privacyNoticeSeen,

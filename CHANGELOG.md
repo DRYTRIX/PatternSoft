@@ -8,11 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- **Windows on ARM**: native builds for Snapdragon and other ARM laptops
+  (`PatternSoft_X.Y.Z_arm64-setup.exe` and a portable exe), faster than the x64 build under
+  emulation. The update check offers ARM computers the ARM build.
 - **Install updates from inside the app**: "Install and restart" in the update dialog downloads
   the new version, checks its signature, installs it and restarts, keeping your patterns and
   settings. It waits until open patterns are saved. Works for the Windows installer, macOS and
   the Linux AppImage, .deb and .rpm; the portable Windows exe keeps the download button. It starts
   with the first release after this one.
+- **Interface size** (Settings → Appearance, desktop app): make text, buttons and panels 80 % to
+  150 % of their normal size. Printed patterns keep their real size.
+- **Snap sound** (Settings → Drawing, off by default): a soft tick when the pointer snaps to a
+  point.
 - **Open Seamly2D and Valentina patterns**: Open now takes `.sm2d` and `.val` files. Pick the
   measurement file the pattern was made with (`.smis`, `.vit`, or the base size of a multisize
   `.smms`/`.vst`; the desktop app finds it next to the pattern by itself) and the pattern is
