@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   settings. It waits until open patterns are saved. Works for the Windows installer, macOS and
   the Linux AppImage, .deb and .rpm; the portable Windows exe keeps the download button. It starts
   with the first release after this one.
+- **Open Seamly2D and Valentina patterns**: Open now takes `.sm2d` and `.val` files. Pick the
+  measurement file the pattern was made with (`.smis`, `.vit`, or the base size of a multisize
+  `.smms`/`.vst`; the desktop app finds it next to the pattern by itself) and the pattern is
+  drafted to those measurements: every piece comes in with its curves, seam allowance and cut
+  count. The dialog says how many pieces open and which measurements are missing. Formulas,
+  notches and labels stay behind, so the pieces are fixed shapes you go on editing here.
 
 ## [0.7.2] – 2026-12-26
 
