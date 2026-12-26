@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppLayout } from '../context/AppLayoutContext'
 import {
+  UI_SCALES,
   useSettings,
   type PaperSize,
   type RepositorySort,
@@ -292,6 +293,36 @@ export function SettingsView() {
               {t('Active: {0}', effectiveTheme)}
             </span>
           </div>
+          <div
+            className="flex flex-wrap items-center"
+            style={{ gap: 'var(--space-3)', marginTop: 'var(--space-3)' }}
+          >
+            <label
+              className="text-small"
+              htmlFor="settings-ui-scale"
+              style={{ color: 'var(--color-text-muted)' }}
+            >
+              {t('Interface size')}
+            </label>
+            <select
+              id="settings-ui-scale"
+              className={`${selectStyle()} focus-outline`}
+              value={String(settings.uiScale)}
+              disabled={!isTauri()}
+              onChange={(e) => updateSettings({ uiScale: Number(e.target.value) })}
+            >
+              {UI_SCALES.map((s) => (
+                <option key={s} value={String(s)}>
+                  {t('{0}%', Math.round(s * 100))}
+                </option>
+              ))}
+            </select>
+            <span className="text-small" style={{ color: 'var(--color-text-muted)' }}>
+              {isTauri()
+                ? t('Makes text, buttons and panels bigger or smaller. Pattern sizes on paper are not affected.')
+                : t("In a browser, use the browser's zoom: Ctrl and + or − (⌘ on a Mac).")}
+            </span>
+          </div>
           <label
             className="flex items-center text-small cursor-pointer"
             style={{
@@ -389,6 +420,19 @@ export function SettingsView() {
                 {decimal(settings.canvas.snapSensitivity.toFixed(1))}
               </span>
             </div>
+            <label
+              className="flex items-center text-small cursor-pointer"
+              style={{ gap: 'var(--space-2)' }}
+            >
+              <input
+                type="checkbox"
+                className="checkbox-ds"
+                checked={settings.canvas.snapSound}
+                onChange={(e) => updateCanvasSettings({ snapSound: e.target.checked })}
+                aria-label={t('Snap sound')}
+              />
+              {t('Snap sound — a soft tick when the pointer snaps to a point')}
+            </label>
             <div
               className="flex flex-wrap items-center"
               style={{ gap: 'var(--space-3)' }}

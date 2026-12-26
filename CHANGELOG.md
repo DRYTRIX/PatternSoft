@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   settings. It waits until open patterns are saved. Works for the Windows installer, macOS and
   the Linux AppImage, .deb and .rpm; the portable Windows exe keeps the download button. It starts
   with the first release after this one.
+- **Interface size** (Settings → Appearance, desktop app): make text, buttons and panels 80 % to
+  150 % of their normal size. Printed patterns keep their real size.
+- **Snap sound** (Settings → Drawing, off by default): a soft tick when the pointer snaps to a
+  point.
 
 ## [0.7.2] – 2026-12-26
 
