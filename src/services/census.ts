@@ -23,7 +23,7 @@ const CHECK_EVERY_MS = 60 * 60 * 1000
 
 /** Must match Census `apps/patternsoft.yaml`. */
 export const CENSUS_DIMS = {
-  garments: ['bodice', 'skirt', 'sleeve', 'dress', 'circle_skirt', 'flounce', 'drawn'],
+  garments: ['bodice', 'skirt', 'sleeve', 'dress', 'circle_skirt', 'flounce', 'drawn', 'trousers'],
   exports: ['pdf', 'pdf_tiled', 'svg', 'dxf', 'hpgl', 'techpack', 'print', 'png', 'eps', 'obj'],
   features: ['grading', 'cutting_layout', 'trace_photo', 'measurements', 'seam_check', 'preview_3d'],
 } as const
@@ -175,7 +175,7 @@ export function garmentsForBlock(blockId: string): UsageValue<'garments'>[] {
   if (['bodice-sleeve', 'top-sleeve', 'tee', 'tee-long', 'shirt', 'sweatshirt', 'hoodie', 'raglan-tee', 'raglan-sweatshirt'].includes(blockId)) return ['bodice', 'sleeve']
   if (blockId === 'dress-shift') return ['dress']
   if (blockId.startsWith('dress')) return ['dress', 'sleeve']
-  // Trousers have no census value yet (adding one needs the census schema to know it).
+  if (['trousers', 'trousers-pull-on', 'shorts', 'leggings'].includes(blockId)) return ['trousers']
   return []
 }
 

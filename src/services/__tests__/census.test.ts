@@ -60,11 +60,11 @@ describe('census payload', () => {
     expect(garmentsForBlock('something-else')).toEqual([])
   })
 
-  it('every garment except trousers counts as an allowlisted census garment', () => {
+  it('every garment counts as an allowlisted census garment', () => {
     for (const b of BLOCKS) {
       const g = garmentsForBlock(b.id)
-      if (b.category === 'Trousers') expect(g, b.id).toEqual([])
-      else expect(g.length, b.id).toBeGreaterThan(0)
+      expect(g.length, b.id).toBeGreaterThan(0)
+      if (b.category === 'Trousers') expect(g, b.id).toEqual(['trousers'])
       for (const v of g) expect(CENSUS_DIMS.garments as readonly string[]).toContain(v)
     }
   })
