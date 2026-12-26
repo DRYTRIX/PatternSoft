@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.7.2] – 2026-12-26
+
+### Fixed
+
+- **App icon**: 0.7.1 installed with a blank icon on Windows, macOS and Linux. The new
+  tape-measure logo now shows as the app icon, in the taskbar, Dock and app menus.
+
 ## [0.7.1] – 2026-12-26
 
 ### Added
