@@ -11,6 +11,8 @@ const release = [
   'PatternSoft_0.8.0_aarch64.dmg',
   'PatternSoft_0.8.0_amd64.AppImage',
   'PatternSoft_0.8.0_amd64.deb',
+  'PatternSoft_0.8.0_arm64-setup.exe',
+  'PatternSoft_0.8.0_arm64_portable.exe',
   'PatternSoft_0.8.0_arm64.deb',
   'PatternSoft_0.8.0_x64-setup.exe',
   'PatternSoft_0.8.0_x64.app.tar.gz',
@@ -45,7 +47,7 @@ describe('updater-json', () => {
   })
 
   it('adds Windows on ARM when its installer is there', () => {
-    const latest = buildLatest([...release, 'PatternSoft_0.8.0_arm64-setup.exe'], () => 'sig', '0.8.0', base)
+    const latest = buildLatest(release, () => 'sig', '0.8.0', base)
     expect(latest.platforms['windows-aarch64'].url).toBe(`${base}/PatternSoft_0.8.0_arm64-setup.exe`)
   })
 })

@@ -65,6 +65,12 @@ jobs:
             os: windows-latest
             args: ''
             rust-targets: ''
+          # Only the NSIS installer supports ARM64.
+          - name: Windows ARM64
+            slug: windows-arm64
+            os: windows-11-arm
+            args: --bundles nsis
+            rust-targets: ''
           # Both Macs build one after the other on one runner: GitHub often has no second macOS
           # runner free, and a job that waits too long for one fails without running.
           - name: macOS Apple silicon + Intel

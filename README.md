@@ -160,6 +160,7 @@ Download the latest build for your platform from
 | Platform | Download |
 | --- | --- |
 | Windows 10/11 | `PatternSoft_X.Y.Z_x64-setup.exe` (or the `.msi`, or the portable `.exe`) |
+| Windows 11 on ARM (Snapdragon) | `PatternSoft_X.Y.Z_arm64-setup.exe` (or the portable `_arm64_portable.exe`) |
 | macOS, Apple silicon | `PatternSoft_X.Y.Z_aarch64.dmg` |
 | macOS, Intel | `PatternSoft_X.Y.Z_x64.dmg` |
 | Linux, x64 | `_amd64.AppImage` (any distribution), `_amd64.deb` (Debian/Ubuntu) or `.x86_64.rpm` (Fedora/openSUSE) |

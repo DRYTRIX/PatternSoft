@@ -130,6 +130,18 @@ jobs:
             os: windows-latest
             args: ''
             rust-targets: ''
+            win-arch: x64
+            # setup.exe, msi and the portable exe
+            win-files: 3
+          # Windows on ARM (Snapdragon laptops), built natively. Only the NSIS installer supports
+          # ARM64, so there is no .msi.
+          - name: Windows ARM64
+            slug: windows-arm64
+            os: windows-11-arm
+            args: --bundles nsis
+            rust-targets: ''
+            win-arch: arm64
+            win-files: 2
           # Both Macs build one after the other on one runner: GitHub often has no second macOS
           # runner free, and a job that waits too long for one fails without running.
           - name: macOS Apple silicon + Intel
@@ -154,7 +166,7 @@ jobs:
       # Windows installers are signed through SignPath on tag builds once its project is set up
       # (the SIGNPATH_* repository variables, see docs/maintainers/code-signing.md). Until then, and on dry
       # runs, they stay unsigned.
-      SIGN_WINDOWS: ${{ matrix.slug == 'windows-x64' && github.ref_type == 'tag' && vars.SIGNPATH_PROJECT_SLUG != '' }}
+      SIGN_WINDOWS: ${{ startsWith(matrix.slug, 'windows-') && github.ref_type == 'tag' && vars.SIGNPATH_PROJECT_SLUG != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -291,7 +303,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          out="PatternSoft_${{ needs.prepare.outputs.version }}_x64_portable.exe"
+          out="PatternSoft_${{ needs.prepare.outputs.version }}_${{ matrix.win-arch }}_portable.exe"
           cp src-tauri/target/release/patternsoft.exe "$out"
           gh release upload "$GITHUB_REF_NAME" "$out" --clobber
 
@@ -299,9 +311,10 @@ jobs:
         if: env.SIGN_WINDOWS == 'true'
         shell: bash
         run: |
+          shopt -s nullglob
           mkdir unsigned
           cp src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/bundle/msi/*.msi unsigned/
-          cp src-tauri/target/release/patternsoft.exe "unsigned/PatternSoft_${{ needs.prepare.outputs.version }}_x64_portable.exe"
+          cp src-tauri/target/release/patternsoft.exe "unsigned/PatternSoft_${{ needs.prepare.outputs.version }}_${{ matrix.win-arch }}_portable.exe"
           ls -l unsigned
 
       - name: Upload the Windows files for SignPath
@@ -309,7 +322,7 @@ jobs:
         if: env.SIGN_WINDOWS == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: windows-unsigned
+          name: ${{ matrix.slug }}-unsigned
           path: unsigned/*
           if-no-files-found: error
 
@@ -332,9 +345,10 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ matrix.win-files }}
         run: |
           $files = Get-ChildItem signed -File
-          if ($files.Count -lt 3) { Write-Error "SignPath returned $($files.Count) files, expected 3"; exit 1 }
+          if ($files.Count -lt [int]$env:EXPECTED) { Write-Error "SignPath returned $($files.Count) files, expected $env:EXPECTED"; exit 1 }
           foreach ($f in $files) {
             $sig = Get-AuthenticodeSignature $f.FullName
             Write-Host "$($f.Name): $($sig.Status) ($($sig.SignerCertificate.Subject))"
@@ -388,7 +402,7 @@ jobs:
           ls -l
           # Every platform must have attached its installers before anything is published.
           missing=""
-          for pattern in '*x64-setup.exe' '*.msi' '*_portable.exe' '*aarch64.dmg' '*x64.dmg' \
+          for pattern in '*x64-setup.exe' '*.msi' '*x64_portable.exe' '*arm64-setup.exe' '*arm64_portable.exe' '*aarch64.dmg' '*x64.dmg' \
             '*amd64.AppImage' '*amd64.deb' '*x86_64.rpm' '*aarch64.AppImage' '*arm64.deb' '*aarch64.rpm'; do
             ls $pattern >/dev/null 2>&1 || missing="$missing $pattern"
           done

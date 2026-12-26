@@ -44,6 +44,11 @@ const checksums = new Map(
     .map((line) => line.trim().split(/\s+/))
     .map(([hash, name]) => [name, hash])
 )
+/** Windows on ARM builds exist from 0.8.0 on; older releases have none. */
+const armSetup = `PatternSoft_${version}_arm64-setup.exe`
+const armPortable = `PatternSoft_${version}_arm64_portable.exe`
+const hasWindowsArm = () => checksums.has(armSetup) && checksums.has(armPortable)
+
 function sha(name) {
   const hash = checksums.get(name)
   if (!hash) throw new Error(`${name} is not in the ${tag} checksums file`)
@@ -240,7 +245,16 @@ Installers:
   Scope: machine
   InstallerUrl: ${download(`PatternSoft_${version}_x64_en-US.msi`)}
   InstallerSha256: ${sha(`PatternSoft_${version}_x64_en-US.msi`).toUpperCase()}
-ManifestType: installer
+${
+  hasWindowsArm()
+    ? `- Architecture: arm64
+  InstallerType: nullsoft
+  Scope: user
+  InstallerUrl: ${download(armSetup)}
+  InstallerSha256: ${sha(armSetup).toUpperCase()}
+`
+    : ''
+}ManifestType: installer
 ManifestVersion: ${WINGET_SCHEMA}
 `
 files[`winget/${WINGET_ID}.locale.en-US.yaml`] =
@@ -284,6 +298,14 @@ files['scoop/patternsoft.json'] = `${JSON.stringify(
         url: `${download(`PatternSoft_${version}_x64_portable.exe`)}#/PatternSoft.exe`,
         hash: sha(`PatternSoft_${version}_x64_portable.exe`),
       },
+      ...(hasWindowsArm()
+        ? {
+            arm64: {
+              url: `${download(armPortable)}#/PatternSoft.exe`,
+              hash: sha(armPortable),
+            },
+          }
+        : {}),
     },
     shortcuts: [['PatternSoft.exe', 'PatternSoft']],
     checkver: { github: `https://github.com/${REPO}` },
@@ -292,6 +314,13 @@ files['scoop/patternsoft.json'] = `${JSON.stringify(
         '64bit': {
           url: `https://github.com/${REPO}/releases/download/v$version/PatternSoft_$version_x64_portable.exe#/PatternSoft.exe`,
         },
+        ...(hasWindowsArm()
+          ? {
+              arm64: {
+                url: `https://github.com/${REPO}/releases/download/v$version/PatternSoft_$version_arm64_portable.exe#/PatternSoft.exe`,
+              },
+            }
+          : {}),
       },
       hash: {
         url: `https://github.com/${REPO}/releases/download/v$version/patternsoft-$version-checksums.txt`,
