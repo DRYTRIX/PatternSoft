@@ -275,6 +275,13 @@ function KioskEscape() {
   return null
 }
 
+/** The update dialog, told about unsaved work: installing an update restarts the app. */
+function UpdateDialogGuarded() {
+  const { dirty: activeDirty } = useSave()
+  const { documents } = useAppLayout()
+  return <UpdateDialog hasUnsaved={activeDirty || documents.some((d) => d.dirty)} />
+}
+
 /**
  * Guards against silently discarding unsaved work on quit: intercepts the Tauri window's
  * close request (and, for the web/dev build, the browser tab close) while the active
@@ -377,7 +384,7 @@ export default function App() {
       <PrivacyNotice />
       <WebDemoBanner />
       <UpdateNotice />
-      <UpdateDialog />
+      <UpdateDialogGuarded />
       <KioskEscape />
       <DropdownDismiss />
       <QuitGuard />

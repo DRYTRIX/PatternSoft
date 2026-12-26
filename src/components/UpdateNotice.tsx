@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, type ReactNode } from 'react'
 import { DialogShell } from './DialogShell'
 import { Button } from '../ui/Button'
 import {
@@ -12,6 +12,14 @@ import {
   useUpdateState,
   type UpdateInfo,
 } from '../services/updates'
+import {
+  defaultSelfUpdateTransport,
+  installUpdate,
+  loadSelfUpdateSupport,
+  useSelfUpdateState,
+  type SelfUpdateState,
+  type SelfUpdateTransport,
+} from '../services/selfUpdate'
 import { t } from '../i18n'
 
 function open(url: string) {
@@ -218,11 +226,61 @@ export function UpdateBadge() {
   )
 }
 
-export function UpdateDialog() {
+function InstallProgress({ su }: { su: SelfUpdateState }) {
+  const pct = su.total > 0 ? Math.min(100, Math.round((su.downloaded / su.total) * 100)) : null
+  const label =
+    su.phase === 'downloading'
+      ? pct != null
+        ? t('Downloading the update… {0}%', pct)
+        : t('Downloading the update…')
+      : su.phase === 'installing'
+        ? t('Installing…')
+        : t('Restarting PatternSoft…')
+  return (
+    <div style={{ marginBottom: 'var(--space-4)' }} role="status" aria-live="polite">
+      <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-1)' }}>
+        {label}
+      </p>
+      <div
+        role="progressbar"
+        aria-label={t('Update progress')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct ?? undefined}
+        style={{ height: 6, borderRadius: 999, background: 'var(--color-border-subtle)', overflow: 'hidden' }}
+      >
+        <div
+          style={{
+            height: '100%',
+            width: `${su.phase === 'downloading' ? (pct ?? 15) : 100}%`,
+            background: 'var(--color-accent)',
+            transition: 'width 0.2s ease',
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+export function UpdateDialog({
+  hasUnsaved = false,
+  selfUpdate = defaultSelfUpdateTransport,
+}: {
+  /** Open patterns with unsaved changes: installing restarts the app, so it waits for a save. */
+  hasUnsaved?: boolean
+  selfUpdate?: SelfUpdateTransport
+} = {}) {
   const s = useUpdateState()
+  const su = useSelfUpdateState()
+  useEffect(() => {
+    if (s.dialogOpen) void loadSelfUpdateSupport(selfUpdate)
+  }, [s.dialogOpen, selfUpdate])
   const info = s.info
   if (!info) return null
   const dl = info.download
+  const busy = su.phase === 'downloading' || su.phase === 'installing' || su.phase === 'restarting'
+  // In-app install, unless it just failed: then the manual download is the way out.
+  const inApp = su.supported === true && su.phase !== 'error'
   return (
     <DialogShell
       open={s.dialogOpen}
@@ -268,7 +326,20 @@ export function UpdateDialog() {
         ))}
       </div>
 
-      {dl ? (
+      {su.phase === 'error' && su.error && (
+        <p className="text-xs" role="alert" style={{ color: 'var(--color-error)', marginBottom: 'var(--space-2)' }}>
+          {t("Couldn't install the update: {0}", su.error)}
+        </p>
+      )}
+      {busy ? (
+        <InstallProgress su={su} />
+      ) : inApp ? (
+        <p className="text-xs" style={{ color: hasUnsaved ? 'var(--color-warning, var(--color-text))' : 'var(--color-text-muted)', marginBottom: 'var(--space-4)' }}>
+          {hasUnsaved
+            ? t('Save your open patterns first: PatternSoft restarts to finish the update.')
+            : t('PatternSoft downloads the update, checks its signature, installs it and restarts. Your patterns and settings are kept.')}
+        </p>
+      ) : dl ? (
         <p className="text-xs" style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--space-4)' }}>
           {dl.howTo}
         </p>
@@ -283,24 +354,31 @@ export function UpdateDialog() {
           type="button"
           className="text-small focus-outline rounded"
           style={{ color: 'var(--color-text-muted)', textDecoration: 'underline', textUnderlineOffset: 2 }}
+          disabled={busy}
           onClick={() => skipUpdateVersion(info.latest.version)}
         >
           {t('Skip this version')}
         </button>
         <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-2)' }}>
-          <Button variant="secondary" onClick={() => open(dl ? info.latest.url : RELEASES_PAGE)}>
+          <Button variant="secondary" disabled={busy} onClick={() => open(dl ? info.latest.url : RELEASES_PAGE)}>
             {dl ? t('Other downloads') : t('All releases')}
           </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              primaryDownload(info)
-              closeUpdateDialog()
-              dismissUpdateNotice()
-            }}
-          >
-            {dl ? `${dl.label}${dl.asset.size ? ` · ${formatSize(dl.asset.size)}` : ''}` : t('Open the release page')}
-          </Button>
+          {inApp || busy ? (
+            <Button variant="primary" disabled={busy || hasUnsaved} onClick={() => void installUpdate(info.latest.version, selfUpdate)}>
+              {t('Install and restart')}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              onClick={() => {
+                primaryDownload(info)
+                closeUpdateDialog()
+                dismissUpdateNotice()
+              }}
+            >
+              {dl ? `${dl.label}${dl.asset.size ? ` · ${formatSize(dl.asset.size)}` : ''}` : t('Open the release page')}
+            </Button>
+          )}
         </div>
       </div>
     </DialogShell>
