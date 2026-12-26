@@ -11,7 +11,10 @@ import { VisualSelectionProvider } from './context/VisualSelectionContext'
 import { HelpProvider } from './context/HelpContext'
 import { CommandPaletteProvider } from './context/CommandPaletteContext'
 import App from './App'
+import { registerOffline } from './services/offline'
 import './index.css'
+
+registerOffline()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
