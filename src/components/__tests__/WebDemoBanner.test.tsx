@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WebDemoBanner } from '../WebDemoBanner'
 
@@ -38,5 +38,19 @@ describe('WebDemoBanner', () => {
     unmount()
     const { container } = render(<WebDemoBanner />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('offers the browser install prompt when there is one', async () => {
+    vi.stubEnv('VITE_WEB_DEMO', '1')
+    render(<WebDemoBanner />)
+    expect(screen.queryByRole('button', { name: 'Install in browser' })).not.toBeInTheDocument()
+    const prompt = vi.fn(async () => {})
+    const event = Object.assign(new Event('beforeinstallprompt'), { prompt, userChoice: Promise.resolve({ outcome: 'accepted' }) })
+    await act(async () => {
+      window.dispatchEvent(event)
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Install in browser' }))
+    expect(prompt).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Install in browser' })).not.toBeInTheDocument()
   })
 })

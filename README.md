@@ -152,7 +152,9 @@ What's new in each version is in the [changelog](CHANGELOG.md).
 
 **Just curious?** [Try PatternSoft in your browser](https://drytrix.github.io/PatternSoft/), with
 nothing to install. The web demo is the same app; your work is kept in that browser only, and
-project folders and native file dialogs need the desktop app.
+project folders and native file dialogs need the desktop app. It also works offline once opened,
+and you can install it like an app: **Install in browser** in Chrome or Edge (also on Chromebooks
+and Android), or **Share → Add to Home Screen** on an iPad.
 
 Download the latest build for your platform from
 [GitHub Releases](https://github.com/DRYTRIX/PatternSoft/releases/latest):

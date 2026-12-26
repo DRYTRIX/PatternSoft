@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { pwa } from './vite-pwa'
 
 const host = process.env.TAURI_DEV_HOST
 const webDemo = process.env.VITE_WEB_DEMO === '1'
@@ -24,7 +25,7 @@ export default defineConfig({
   // '/' for the desktop app; the browser demo on GitHub Pages is built with
   // PATTERNSOFT_BASE=/PatternSoft/ (see .github/workflows/pages.yml).
   base: process.env.PATTERNSOFT_BASE ?? '/',
-  plugins: [tailwindcss(), react(), ...(webDemo ? [demoHead] : [])],
+  plugins: [tailwindcss(), react(), ...(webDemo ? [demoHead, pwa()] : [])],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },

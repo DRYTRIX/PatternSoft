@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Install the web demo, and use it offline**: the browser demo can be installed like an app
+  (Chrome, Edge, Chromebooks and Android offer **Install in browser**; on an iPad use Share → Add to
+  Home Screen) and opens without an internet connection, garments, templates and fabrics included.
+
 ## [0.7.2] – 2026-12-26
 
 ### Fixed
