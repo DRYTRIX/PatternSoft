@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: DRYTRIX.PatternSoft
-PackageVersion: 0.7.2
+PackageVersion: 0.8.0
 PackageLocale: en-US
 Publisher: Dries Peeters
 PublisherUrl: https://github.com/DRYTRIX
@@ -23,6 +23,6 @@ Tags:
 - garment
 - cad
 - grading
-ReleaseNotesUrl: https://github.com/DRYTRIX/PatternSoft/releases/tag/v0.7.2
+ReleaseNotesUrl: https://github.com/DRYTRIX/PatternSoft/releases/tag/v0.8.0
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0
