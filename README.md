@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo-light.svg" alt="PatternSoft" width="420">
+  <img src="docs/assets/logo-light.svg" alt="PatternSoft" width="380">
 </picture>
 
 **Sewing patterns drafted to your measurements: draw, grade, check in 3D, lay out, and print at home.**
@@ -176,6 +176,12 @@ start:
   `xattr -dr com.apple.quarantine /Applications/PatternSoft.app`
 - **Windows**: in the SmartScreen message, choose **More info → Run anyway**.
 
+**With a package manager.** On Windows, through [Scoop](https://scoop.sh):
+`scoop bucket add drytrix https://github.com/DRYTRIX/scoop-bucket` then
+`scoop install drytrix/patternsoft`. On macOS, through [Homebrew](https://brew.sh):
+`brew install --cask drytrix/tap/patternsoft`. Both update themselves to new releases, and the
+first-start steps above still apply.
+
 Rather not? The [web demo](https://drytrix.github.io/PatternSoft/) runs on any Mac or PC without
 installing anything. Each release lists SHA-256 checksums of every file in
 `patternsoft-X.Y.Z-checksums.txt`.
@@ -194,13 +200,13 @@ A-line skirt, from taking your measurements to taping the printed pages together
 
 ## Code signing policy
 
-Windows releases are signed through SignPath: free code signing provided by
-[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-macOS releases are signed ad hoc (a signature without a certificate) and are not notarized yet;
+Windows releases are not code-signed yet. The project plans to sign them through
+[SignPath Foundation](https://signpath.org), which offers free code signing to open-source projects
+once they have enough users. macOS releases are signed ad hoc (a signature without a certificate) and are not notarized yet;
 they will be signed and notarized with an Apple Developer ID once the project has one.
 
-Only files built by this repository's GitHub Actions release workflow from a tagged commit on
-`main` are signed, and every release is approved by hand before signing.
+Once signing is in place, only files built by this repository's GitHub Actions release workflow
+from a tagged commit on `main` are signed, and every release is approved by hand before signing.
 
 | Role | Who |
 | --- | --- |

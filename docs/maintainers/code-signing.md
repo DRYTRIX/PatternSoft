@@ -42,6 +42,9 @@ The next release signs and notarizes both Mac apps. Without `APPLE_ID`, `APPLE_P
 
 ## Windows: SignPath Foundation (free for open source)
 
+**Status:** SignPath turned down the first application (December 2026) because the project
+didn't have enough traction yet. Apply again once it has more users, stars and downloads.
+
 [SignPath Foundation](https://signpath.org) signs open-source projects for free, with a
 certificate issued to SignPath Foundation: Windows shows **SignPath Foundation** as the publisher.
 Its conditions are on [signpath.org/terms](https://signpath.org/terms). For PatternSoft:

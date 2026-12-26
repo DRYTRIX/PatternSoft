@@ -31,4 +31,7 @@ Earlier design and planning documents that no longer match the app (the first UI
 redesign PR plan and its migration checklist) were removed; they are in the git history.
 
 Screenshots for the README are in [screenshots/](screenshots/); the logo and social preview image
-are in [assets/](assets/).
+are in [assets/](assets/): `logo-light.svg` and `logo-dark.svg` (icon and name), `mark-light.svg`
+and `mark-dark.svg` (the icon without its tile). The app icon is `public/patternsoft-icon.svg`;
+the desktop icon set is generated from `src-tauri/icon.svg` (render it to a 1024 px PNG, then
+`npx tauri icon <that png>`).

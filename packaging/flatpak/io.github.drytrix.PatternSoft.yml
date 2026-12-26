@@ -17,8 +17,8 @@ modules:
     buildsystem: simple
     sources:
       - type: file
-        url: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.6.0/PatternSoft_0.6.0_amd64.deb
-        sha256: 96b59450171fc8f268c2ff9950313f71559e59438d1bc221a0c3769e04a47f9b
+        url: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.7.0/PatternSoft_0.7.0_amd64.deb
+        sha256: cfe67d501a9f67c05dfc99e239af1a468fff5034938168d39060446600f0a50a
         dest-filename: patternsoft.deb
         only-arches:
           - x86_64
@@ -30,8 +30,8 @@ modules:
           url-query: .assets[] | select(.name == "PatternSoft_" + $version + "_amd64.deb") | .browser_download_url
           is-main-source: true
       - type: file
-        url: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.6.0/PatternSoft_0.6.0_arm64.deb
-        sha256: 36a3a4bd7f7741efd03601d0a14efcf1863f3ea06fa5697dac7ccf8fe7c9fe20
+        url: https://github.com/DRYTRIX/PatternSoft/releases/download/v0.7.0/PatternSoft_0.7.0_arm64.deb
+        sha256: 62fa9bcdfb43a5e728a6c910f573a84f06def2e60e1d9beb53b7e57e905ee43a
         dest-filename: patternsoft.deb
         only-arches:
           - aarch64
