@@ -52,6 +52,20 @@ function HighContrastSync() {
   return null
 }
 
+/** Settings → Appearance → Interface size: zooms the whole desktop window, like a browser's zoom. */
+function UiScaleSync() {
+  const { settings } = useSettings()
+  useEffect(() => {
+    if (!isTauri()) return
+    void import('@tauri-apps/api/webview')
+      .then(({ getCurrentWebview }) => getCurrentWebview().setZoom(settings.uiScale))
+      .catch(() => {
+        // An older webview without zoom: the interface keeps its normal size.
+      })
+  }, [settings.uiScale])
+  return null
+}
+
 /** Keeps the anonymous install census in step with Settings → Privacy (desktop app only). */
 function CensusSync() {
   const { settings } = useSettings()
@@ -363,6 +377,7 @@ export default function App() {
       )}
       <ThemeSync />
       <HighContrastSync />
+      <UiScaleSync />
       <CensusSync />
       <UpdateSync />
       <ExternalLinks />

@@ -37,6 +37,8 @@ export const REQUIRED_KEYS = [
   'windows-x86_64',
   'windows-x86_64-nsis',
   'windows-x86_64-msi',
+  'windows-aarch64',
+  'windows-aarch64-nsis',
   'darwin-aarch64',
   'darwin-x86_64',
   'linux-x86_64-appimage',
