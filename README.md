@@ -136,7 +136,8 @@ tech pack with a bill of materials and point-of-measure chart.
 </table>
 
 **And also:** a pattern check that compares seam lengths before you sew, tracing a photo or PDF,
-templates for collars, cuffs, pockets and facings, importing and exporting Seamly2D/Valentina and
+templates for collars, cuffs, pockets and facings, opening Seamly2D and Valentina patterns
+(`.sm2d`, `.val`) drafted to your measurements, importing and exporting Seamly2D/Valentina and
 CSV measurement files (and importing FreeSewing measurement sets), light and dark themes, and the
 whole app (printouts included) in English, Dutch, French, German and Spanish.
 

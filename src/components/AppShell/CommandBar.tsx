@@ -37,6 +37,8 @@ import { useInspectorSlots } from '../../context/InspectorSlotsContext'
 import { markUsed } from '../../services/census'
 import { safeFileStem } from '../../utils/fileName'
 import { t as tr } from '../../i18n'
+import { SeamlyImportDialog, type SeamlyImportRequest } from '../SeamlyImportDialog'
+import { isSeamlyPatternName, SEAMLY_PATTERN_EXTENSIONS } from '../../services/seamly/openSeamly'
 
 export function CommandBar() {
   const {
@@ -75,6 +77,7 @@ export function CommandBar() {
   const { openHelp, setHelpOpen, setOnStartTutorial } = useHelp()
   const { setOpen: setCommandPaletteOpen } = useCommandPalette()
   const [templateOpen, setTemplateOpen] = useState(false)
+  const [seamlyRequest, setSeamlyRequest] = useState<SeamlyImportRequest | null>(null)
   const [blockModalOpen, setBlockModalOpen] = useState(false)
   const [blockPreset, setBlockPreset] = useState<BlockId | undefined>(undefined)
   const [profilePreset, setProfilePreset] = useState<string | undefined>(undefined)
@@ -221,12 +224,17 @@ export function CommandBar() {
             name: 'PatternSoft project',
             extensions: ['json', 'patternsoft.json'],
           },
+          {
+            name: tr('Seamly2D or Valentina pattern'),
+            extensions: [...SEAMLY_PATTERN_EXTENSIONS],
+          },
         ],
       })
       const path = Array.isArray(selected) ? selected[0] : selected
       if (!path || typeof path !== 'string') return
       const raw = await readProjectFile(path)
-      parseAndOpenProject(raw, path)
+      if (isSeamlyPatternName(path)) setSeamlyRequest({ xml: raw, fileName: path, path })
+      else parseAndOpenProject(raw, path)
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : tr('Failed to open project file')
@@ -1028,7 +1036,7 @@ export function CommandBar() {
       <input
         ref={openFileRef}
         type="file"
-        accept=".json,.patternsoft.json,application/json"
+        accept=".json,.patternsoft.json,application/json,.sm2d,.val"
         className="sr-only"
         aria-label={tr('Open PatternSoft project file')}
         onChange={(e) => {
@@ -1037,7 +1045,8 @@ export function CommandBar() {
           const reader = new FileReader()
           reader.onload = () => {
             try {
-              parseAndOpenProject(String(reader.result ?? ''), null)
+              if (isSeamlyPatternName(file.name)) setSeamlyRequest({ xml: String(reader.result ?? ''), fileName: file.name, path: null })
+              else parseAndOpenProject(String(reader.result ?? ''), null)
             } catch (err) {
               const msg =
                 err instanceof Error
@@ -1117,6 +1126,22 @@ export function CommandBar() {
         onClose={() => {
           setBlockModalOpen(false)
           setProfilePreset(undefined)
+        }}
+      />
+      <SeamlyImportDialog
+        request={seamlyRequest}
+        onClose={() => setSeamlyRequest(null)}
+        createId={() => createId('seamly')}
+        onOpen={(record, doc) => {
+          setSeamlyRequest(null)
+          openDocument({ id: record.id, type: 'visual', name: record.name, pattern: record })
+          const skipped = doc.result.skippedPieces.length
+          setMessage(
+            skipped
+              ? tr('Opened {0} pieces from {1}; {2} could not be drafted.', doc.result.pieces.length, record.name, skipped)
+              : tr('Opened {0} pieces from {1}.', doc.result.pieces.length, record.name),
+            4000
+          )
         }}
       />
       <TemplatePickerModal
