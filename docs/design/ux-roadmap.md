@@ -2,7 +2,7 @@
 
 This roadmap maps the UI/UX Master Plan to quarters and deliverables.
 
-## Status (v0.5.0, December 2026)
+## Status (v0.8.0, December 2026)
 
 Quarters 1–3 have shipped: the editor shell with the ribbon, inspector, mode indicator, selection
 filters, status bar and heads-up numeric input; seam allowance per edge; Grade mode with the size
@@ -10,12 +10,12 @@ overlay, grade rules and grade table; the Layout view with fabric setup, automat
 and rotation; the Validation panel and "Validate for production"; measurement sets with formulas
 and impact highlighting; and the export and print work (tiled PDF, page map, print preview).
 
-From Quarter 4, high contrast, snap sensitivity, toasts, cursor-centred zoom and translations
-(English, Dutch, French, German) have shipped. Still open:
+From Quarter 4, high contrast, snap sensitivity, the optional snap sound, interface size (desktop
+app), toasts, cursor-centred zoom and translations (English, Dutch, French, German, Spanish) have
+shipped. Still open:
 
 - **Collaboration and review comments**: patterns are shared as bundles; there is no shared
   editing or commenting.
-- **UI scaling** beyond the system/browser zoom, and the optional snap sound.
 - **UX validation**: run the five tasks in [ux-validation.md](ux-validation.md) with real users and iterate.
 
 The sections below are the original plan, kept for reference.

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Interface size** (Settings → Appearance, desktop app): make text, buttons and panels 80 % to
+  150 % of their normal size. Printed patterns keep their real size.
+- **Snap sound** (Settings → Drawing, off by default): a soft tick when the pointer snaps to a
+  point.
+
 ## [0.7.2] – 2026-12-26
 
 ### Fixed
