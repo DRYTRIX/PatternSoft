@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" fill="#1e293b" rx="64"/>
-  <path fill="#94a3b8" d="M128 160h256v32H128zm0 80h256v32H128zm0 80h192v32H128zm0 80h256v32H128z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024" role="img" aria-label="PatternSoft"><title>PatternSoft</title><rect x="6" y="6" width="116" height="116" rx="26" fill="#F2EFE8"/><g transform="translate(17.6 17.6) scale(0.725)"><circle cx="64" cy="51.5" r="28" fill="none" stroke="#0C9C90" stroke-width="16"/><rect x="28" y="51.5" width="16" height="54" fill="#0C9C90"/><circle cx="64" cy="51.5" r="31" fill="none" stroke="#F2EFE8" stroke-width="5" stroke-dasharray="1.8 3.6105"/><path fill="none" stroke="#F2EFE8" stroke-width="1.8" d="M28 59.5H33M28 67.5H33M28 75.5H37M28 83.5H33M28 91.5H33M28 99.5H37"/><rect x="26" y="103.5" width="20" height="9" rx="2" fill="#14181B"/></g></svg>

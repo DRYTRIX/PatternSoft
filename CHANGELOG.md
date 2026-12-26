@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   then `scoop install drytrix/patternsoft` on Windows, `brew install --cask drytrix/tap/patternsoft`
   on macOS. Both pick up new releases by themselves.
 
+### Changed
+
+- **New logo**: a tape measure rolled into a "P", in the app's teal on pattern paper. It replaces
+  the old blue outline everywhere: the app icon on Windows, macOS and Linux, the title bar, the
+  web demo's favicon, the README and the social preview.
+
 ### Fixed
 
 - The code signing policy no longer says the Windows builds are signed: they aren't yet.

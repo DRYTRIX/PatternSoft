@@ -493,7 +493,7 @@ export function CommandBar() {
           style={{ borderRight: '1px solid var(--color-border-subtle)' }}
         >
           <img
-            src={`${import.meta.env.BASE_URL}patternsoft_icon_v5.svg`}
+            src={`${import.meta.env.BASE_URL}patternsoft-icon.svg`}
             alt="PatternSoft"
             className="h-6 w-auto"
           />
