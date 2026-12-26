@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Arch Linux package**: `packaging/aur/` has a `patternsoft-bin` PKGBUILD for the AUR, made by
+  `npm run packaging` with the other package-manager manifests.
+
 ## [0.7.2] – 2026-12-26
 
 ### Fixed
