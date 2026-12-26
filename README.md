@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo-light.svg" alt="PatternSoft" width="420">
+  <img src="docs/assets/logo-light.svg" alt="PatternSoft" width="380">
 </picture>
 
 **Sewing patterns drafted to your measurements: draw, grade, check in 3D, lay out, and print at home.**
