@@ -283,3 +283,16 @@ See [docs/architecture.md](docs/architecture.md) and [docs/data-model.md](docs/d
 ## License
 
 [MIT](LICENSE) © Dries Peeters and contributors
+
+---
+
+<p align="center">
+  <a href="https://drytrix.com/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=patternsoft">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://drytrix.com/assets/images/drytrix-logo-dark.svg?v=2">
+      <img src="https://drytrix.com/assets/images/drytrix-logo.svg?v=2" alt="DryTrix" height="32">
+    </picture>
+  </a>
+  <br>
+  <sub>Made in Belgium by <a href="https://drytrix.com/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=patternsoft">DryTrix</a>: free, open-source software.</sub>
+</p>
