@@ -19,6 +19,7 @@ import { UpdateCheckControls } from '../components/UpdateCheckControls'
 import { SUPPORT_URL } from '../services/updates'
 import { LengthInput } from '../ui/LengthInput'
 import { LANGUAGES, currentLanguage, decimal, resolveLanguage, systemLanguage, t, type LanguageSetting } from '../i18n'
+import drytrixMark from '../assets/drytrix-mark.svg'
 
 interface ApiServerStatus {
   running: boolean
@@ -1065,6 +1066,28 @@ export function SettingsView() {
                 {t('buy me a coffee')}
               </a>
               .
+            </p>
+            <p
+              style={{
+                marginTop: 'var(--space-2)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 'var(--space-2)',
+              }}
+            >
+              <img src={drytrixMark} alt="" width={18} height={18} />
+              <span>
+                {t('Made in Belgium by')}{' '}
+                <a
+                  href="https://drytrix.com/?utm_source=patternsoft&utm_medium=app_about&utm_campaign=brand"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="focus-outline"
+                  style={{ color: 'var(--color-accent)' }}
+                >
+                  DryTrix
+                </a>
+              </span>
             </p>
           </div>
         </section>
