@@ -25,12 +25,16 @@ export function pdfSafeText(s: string): string {
 
 const MM_TO_PT = 72 / 25.4
 
-export type PaperSize = 'A4' | 'A1' | 'A0' | 'Letter'
+export type PaperSize = 'A4' | 'A3' | 'A1' | 'A0' | 'Letter' | 'Tabloid'
 
 function paperSizeMm(size: PaperSize): { w: number; h: number } {
   switch (size) {
     case 'Letter':
       return { w: 215.9, h: 279.4 }
+    case 'Tabloid':
+      return { w: 279.4, h: 431.8 }
+    case 'A3':
+      return { w: 297, h: 420 }
     case 'A1':
       return { w: 594, h: 841 }
     case 'A0':

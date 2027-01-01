@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeTileGrid, findFreeSpotOnFirstPage, pageName, tileOrigin } from '../printTiling'
+import { computeTileGrid, correctedScalePercent, findFreeSpotOnFirstPage, pageName, tileOrigin } from '../printTiling'
 
 const A4 = { w: 210, h: 297 }
 
@@ -82,5 +82,22 @@ describe('tilesWithContent', () => {
     // Bottom-right page is empty.
     expect(used[used.length - 1]).toBe(false)
     expect(used[0]).toBe(true)
+  })
+})
+
+describe('correctedScalePercent', () => {
+  it('makes up for a printer that prints small or big', () => {
+    // The 5 cm square came out 4.9 cm: print 2% bigger.
+    expect(correctedScalePercent(100, 50, 49)).toBe(102)
+    expect(correctedScalePercent(100, 50, 51)).toBe(98)
+    // A correction already in place is corrected again, not replaced.
+    expect(correctedScalePercent(102, 50, 50.5)).toBe(101)
+  })
+
+  it('refuses measurements that are not a printer error', () => {
+    expect(correctedScalePercent(100, 50, 0)).toBeNull()
+    expect(correctedScalePercent(100, 50, Number.NaN)).toBeNull()
+    expect(correctedScalePercent(100, 50, 35)).toBeNull() // fit to page
+    expect(correctedScalePercent(100, 50, 500)).toBeNull() // mm typed as cm
   })
 })

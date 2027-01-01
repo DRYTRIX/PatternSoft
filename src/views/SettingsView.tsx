@@ -204,6 +204,8 @@ export function SettingsView() {
               >
                 <option value="A4">{t('A4 (home printer)')}</option>
                 <option value="Letter">{t('US Letter (home printer)')}</option>
+                <option value="A3">{t('A3 (large home printer)')}</option>
+                <option value="Tabloid">{t('Tabloid, 11 × 17 in (large home printer)')}</option>
                 <option value="A1">{t('A1 (copy shop)')}</option>
                 <option value="A0">{t('A0 (copy shop)')}</option>
               </select>
