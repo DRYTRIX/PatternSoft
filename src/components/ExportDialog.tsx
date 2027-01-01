@@ -567,9 +567,11 @@ export function ExportDialog({
                 aria-label={t('Paper size')}
               >
                 <option value="A4">A4</option>
+                <option value="A3">A3</option>
                 <option value="A1">A1</option>
                 <option value="A0">{t('A0 (single sheet / copyshop)')}</option>
                 <option value="Letter">Letter</option>
+                <option value="Tabloid">Tabloid</option>
               </select>
             </label>
           </div>

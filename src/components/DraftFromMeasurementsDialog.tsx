@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DialogShell } from './DialogShell'
 import { PatternPreview } from './PatternPreview'
 import { CupNote } from './CupNote'
+import { MeasurementFigure } from './MeasurementFigure'
+import { finishedMeasurements } from '../services/finishedMeasurements'
+import { formatLengthMm } from '../utils/units'
 import { Button } from '../ui/Button'
 import { useSettings } from '../context/SettingsContext'
 import { useAppLayout } from '../context/AppLayoutContext'
@@ -147,6 +150,7 @@ export function DraftFromMeasurementsDialog({
   const { setMessage } = useStatusBarActions()
 
   const [blockId, setBlockId] = useState<BlockId>(initialBlock ?? 'skirt-aline')
+  const [figureKey, setFigureKey] = useState<BodyMeasurementKey>('bust')
   const [category, setCategory] = useState<BlockCategory | 'All'>('All')
   const garmentListRef = useRef<HTMLDivElement>(null)
   // Opened on a garment further down the list (from the home page): show all garments and
@@ -220,6 +224,8 @@ export function DraftFromMeasurementsDialog({
       return []
     }
   }, [block, m, seamMm, extras])
+
+  const finished = useMemo(() => finishedMeasurements(blockId, m as unknown as Record<string, number>, pieces), [blockId, m, pieces])
 
   const thumbs = useMemo(
     () =>
@@ -344,7 +350,7 @@ export function DraftFromMeasurementsDialog({
       <div
         className="grid min-h-0"
         style={{
-          gridTemplateColumns: '220px 300px minmax(0,1fr)',
+          gridTemplateColumns: '220px 400px minmax(0,1fr)',
           gap: 'var(--space-5)',
           height: 'min(64vh, 620px)',
         }}
@@ -507,9 +513,19 @@ export function DraftFromMeasurementsDialog({
               </select>
             </label>
           </div>
+          <div className="flex min-h-0 flex-1" style={{ gap: 'var(--space-3)' }}>
           <div
-            className="flex flex-col overflow-auto min-h-0 pr-1"
+            className="flex flex-col overflow-auto min-h-0 pr-1 flex-1 min-w-0"
             style={{ gap: 'var(--space-4)' }}
+            onFocusCapture={(e) => {
+              const key = (e.target as HTMLElement).id?.replace(/^bm-/, '')
+              if (key && key in BODY_MEASUREMENT_INFO) setFigureKey(key as BodyMeasurementKey)
+            }}
+            onMouseOver={(e) => {
+              const row = (e.target as HTMLElement).closest('[data-measurement]')
+              const key = row?.getAttribute('data-measurement')
+              if (key) setFigureKey(key as BodyMeasurementKey)
+            }}
           >
             {groups.map(({ group, keys }) => (
               <fieldset
@@ -527,7 +543,7 @@ export function DraftFromMeasurementsDialog({
                   {t(group)}
                 </legend>
                 {keys.map((k) => (
-                  <div key={k}>
+                  <div key={k} data-measurement={k}>
                     <LengthField
                       id={`bm-${k}`}
                       label={BODY_MEASUREMENT_INFO[k].label}
@@ -594,6 +610,10 @@ export function DraftFromMeasurementsDialog({
               </fieldset>
             )}
           </div>
+          <div className="shrink-0" style={{ paddingTop: 'var(--space-1)' }}>
+            <MeasurementFigure active={block.uses.includes(figureKey) ? figureKey : block.uses[0] ?? null} />
+          </div>
+          </div>
         </div>
 
         {/* 3 — preview */}
@@ -633,6 +653,27 @@ export function DraftFromMeasurementsDialog({
           >
             {block.description}
           </p>
+          {finished.length > 0 && (
+            <div className="text-small" aria-label={t('Finished garment')}>
+              <span className="section-label">{t('Finished garment')}</span>
+              <dl className="flex flex-wrap" style={{ columnGap: 'var(--space-4)', rowGap: 2, marginTop: 2 }}>
+                {finished.map((f) => (
+                  <div key={f.key} className="flex" style={{ gap: 6 }}>
+                    <dt style={{ color: 'var(--color-text-muted)' }}>{f.label}</dt>
+                    <dd className="m-0 font-medium">
+                      {formatLengthMm(f.finishedMm, units, units === 'mm' ? 0 : 1)}
+                      {f.bodyMm != null && (
+                        <span style={{ color: 'var(--color-text-muted)' }}>
+                          {' '}
+                          {t('({0} ease)', `${f.finishedMm - f.bodyMm >= 0 ? '+' : '−'}${formatLengthMm(Math.abs(f.finishedMm - f.bodyMm), units, units === 'mm' ? 0 : 1)}`)}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           <div
             className="flex flex-wrap items-center"
             style={{ gap: 'var(--space-3)', marginTop: 'var(--space-1)' }}

@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.9.0] – 2027-01-01
+
+### Added
+
+- **Projector mode** (editor → More): the pattern at true size, bright on black, for cutting straight
+  from a projector above the cutting table. Calibrate it once with a 10 cm (or 4 in) square: type
+  what the square measures on the table, or make it bigger or smaller until it is right. Move the
+  pattern by dragging or with the arrow keys, turn and flip it, show one piece at a time, choose the
+  line weight and colour, and show a 10 cm grid to line up with your cutting mat.
+- **How to sew it**: patterns drafted from your measurements get a **How to sew it** button in the
+  editor. It lists what to buy (fabric for 112, 140 and 150 cm widths worked out from your own
+  pieces, lining, rib knit, interfacing, the zip length, elastic, buttons and bias binding), suggests
+  fabrics, and gives the sewing steps in order for that garment and the details you chose (zip,
+  pockets, lining, fly, collar stand…). It prints on its own page.
+- **Where to measure**: while you type your measurements, a figure beside them shows where that
+  measurement is taken: the tape around the body for bust, waist, hip and the others, and the line
+  from where to where for lengths.
+- **Correct for your printer**: after printing the test square, type what it measured and
+  PatternSoft works out the scale that makes up for your printer (101.5%, say), and remembers it
+  for the next print.
+- **A3 and Tabloid paper** (11 × 17 in) for printing at home on a large printer: fewer pages to
+  tape together.
+- **Finished garment measurements**: while you draft, the preview says how big the garment comes
+  out, measured on the pieces themselves: bust and hip with the ease against your body (negative
+  for leggings, which stretch), back or skirt length, outside leg and sleeve length.
+
 ## [0.8.1] – 2026-12-26
 
 ### Changed

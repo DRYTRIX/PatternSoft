@@ -17,7 +17,7 @@ import { commonFabricWidths, estimateFabricLengthMm, estimateInterfacingMm, form
 import { buildAssemblySvg, buildCuttingLayoutSvg, pagesForPieces } from './printPages'
 import { decimal, t as tr, tn, tName } from '../i18n'
 
-function openPrintWindow(html: string, title: string) {
+export function openPrintWindow(html: string, title: string) {
   const win = window.open(
     '',
     '_blank',
@@ -144,7 +144,7 @@ export function printPatternFromPieces(opts: {
   openPrintWindow(html, opts.title)
 }
 
-function paperSizeMm(size: 'A4' | 'A1' | 'A0' | 'Letter'): {
+function paperSizeMm(size: PrintPaperSize): {
   w: number
   h: number
   css: string
@@ -152,6 +152,10 @@ function paperSizeMm(size: 'A4' | 'A1' | 'A0' | 'Letter'): {
   switch (size) {
     case 'Letter':
       return { w: 215.9, h: 279.4, css: 'letter' }
+    case 'Tabloid':
+      return { w: 279.4, h: 431.8, css: '11in 17in' }
+    case 'A3':
+      return { w: 297, h: 420, css: 'A3' }
     case 'A1':
       return { w: 594, h: 841, css: 'A1' }
     case 'A0':
@@ -161,7 +165,7 @@ function paperSizeMm(size: 'A4' | 'A1' | 'A0' | 'Letter'): {
   }
 }
 
-export type PrintPaperSize = 'A4' | 'A1' | 'A0' | 'Letter'
+export type PrintPaperSize = 'A4' | 'A3' | 'A1' | 'A0' | 'Letter' | 'Tabloid'
 
 export interface TiledPrintOptions {
   pieces: PatternPiece[]
@@ -248,7 +252,7 @@ function cutPolygon(p: PatternPiece, includeSa: boolean): XY[] {
 }
 
 /** All drawing for the pattern pieces, in pattern mm (caller applies the transform). */
-function piecesSvg(pieces: PatternPiece[], o: {
+export function piecesSvg(pieces: PatternPiece[], o: {
   includeSeamAllowance: boolean
   includeGrainlines: boolean
   includeNotches: boolean

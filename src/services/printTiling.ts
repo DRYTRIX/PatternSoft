@@ -185,3 +185,16 @@ export function tilesWithContent(grid: TileGrid, polygons: XY[][], boxes: { x: n
   if (!out.some(Boolean) && out.length) out[0] = true
   return out
 }
+
+/**
+ * The print scale that makes up for a printer that prints a little big or small: the test
+ * square should measure `nominalMm`, and measured `measuredMm` printed at `currentPercent`.
+ * Rounded to 0.1%. Null when the measurement is off by more than a quarter, which is a typo or
+ * "fit to page", not a printer that needs correcting.
+ */
+export function correctedScalePercent(currentPercent: number, nominalMm: number, measuredMm: number): number | null {
+  if (!(measuredMm > 0) || !(nominalMm > 0) || !(currentPercent > 0)) return null
+  const ratio = nominalMm / measuredMm
+  if (ratio < 0.75 || ratio > 1.25) return null
+  return Math.round(currentPercent * ratio * 10) / 10
+}
