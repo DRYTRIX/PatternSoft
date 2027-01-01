@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Correct for your printer**: after printing the test square, type what it measured and
+  PatternSoft works out the scale that makes up for your printer (101.5%, say), and remembers it
+  for the next print.
+- **A3 and Tabloid paper** (11 × 17 in) for printing at home on a large printer: fewer pages to
+  tape together.
+
 ## [0.8.1] – 2026-12-26
 
 ### Changed

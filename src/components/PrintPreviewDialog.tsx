@@ -7,11 +7,15 @@ import { useSettings } from '../context/SettingsContext'
 import { LengthInput } from '../ui/LengthInput'
 import { DialogShell } from './DialogShell'
 import { markUsed } from '../services/census'
-import { t, tn } from '../i18n'
+import { correctedScalePercent, testSquareSpec } from '../services/printTiling'
+import { parseLengthToMm } from '../utils/lengthInput'
+import { decimal, t, tn } from '../i18n'
 
 const PAPERS: { id: PrintPaperSize; label: string; hint: string }[] = [
   { id: 'Letter', label: 'Letter', hint: t('Home printer') },
+  { id: 'Tabloid', label: 'Tabloid', hint: t('Large printer') },
   { id: 'A4', label: 'A4', hint: t('Home printer') },
+  { id: 'A3', label: 'A3', hint: t('Large printer') },
   { id: 'A0', label: 'A0', hint: t('Copy shop') },
 ]
 
@@ -54,10 +58,12 @@ export function PrintPreviewDialog({
   sizeName: string
   /** All sizes of the pattern; when there are several, the dialog lets you pick one. */
   sizes?: string[]
-  defaultPaperSize: 'A4' | 'A1' | 'A0' | 'Letter'
+  defaultPaperSize: PrintPaperSize
   defaultScalePercent: number
 }) {
-  const { settings } = useSettings()
+  const { settings, updateSettings } = useSettings()
+  const [squareText, setSquareText] = useState('')
+  const [squareError, setSquareError] = useState<string | null>(null)
   const units = settings.units
   const [paperSize, setPaperSize] = useState<PrintPaperSize>(defaultPaperSize)
   const [sizeNames, setSizeNames] = useState<string[]>([initialSizeName])
@@ -155,6 +161,23 @@ export function PrintPreviewDialog({
   const pageSvg = page < 0 ? extras[extras.length + page].svg : (preview.svgs[page] ?? '')
   const multi = preview.sizes.length > 1
   const isCopyShop = paperSize === 'A0' || paperSize === 'A1'
+  const square = testSquareSpec(units)
+  /** Use a new scale now, and remember it: the printer will print the same way next time. */
+  const applyScale = (percent: number) => {
+    setScalePercent(percent)
+    setPageIndex(0)
+    updateSettings({ export: { ...settings.export, scalePercent: percent } })
+  }
+  const correctScale = () => {
+    const measured = parseLengthToMm(squareText, units)
+    const next = measured == null ? null : correctedScalePercent(scalePercent, square.sizeMm, measured)
+    if (next == null) {
+      setSquareError(t('That is too far off to be the printer. Check that the print window is set to Actual size or 100%, then measure again.'))
+      return
+    }
+    applyScale(next)
+    setSquareText('')
+  }
 
   const doPrint = () => {
     try {
@@ -330,6 +353,7 @@ export function PrintPreviewDialog({
                     type="number"
                     min={10}
                     max={500}
+                    step={0.1}
                     value={scalePercent}
                     onChange={(e) => {
                       setScalePercent(Number(e.target.value) || 100)
@@ -381,6 +405,43 @@ export function PrintPreviewDialog({
               {includeTestSquare && preview.testSquarePage && !isCopyShop && (
                 <li>
                   {t('Print page')}{' '}<strong>{preview.testSquarePage}</strong>{' '}{t('first and measure the test square.')}
+                  <span className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 6 }}>
+                    <label htmlFor="print-square-measured" style={{ color: 'var(--color-text-muted)' }}>
+                      {t('It measured')}
+                    </label>
+                    <input
+                      id="print-square-measured"
+                      inputMode="decimal"
+                      className="input-base text-small font-mono"
+                      style={{ width: 72, padding: '3px 8px' }}
+                      value={squareText}
+                      placeholder={square.caption.split(' ')[0]}
+                      onChange={(e) => {
+                        setSquareText(e.target.value)
+                        setSquareError(null)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') correctScale()
+                      }}
+                    />
+                    <span style={{ color: 'var(--color-text-muted)' }}>{units}</span>
+                    <button type="button" className="btn-secondary text-small" style={{ padding: '3px 10px' }} onClick={correctScale} disabled={!squareText.trim()}>
+                      {t('Correct the scale')}
+                    </button>
+                  </span>
+                  {squareError && (
+                    <span className="block text-xs" role="alert" style={{ color: 'var(--color-warning)', marginTop: 4 }}>
+                      {squareError}
+                    </span>
+                  )}
+                  {scalePercent !== 100 && (
+                    <span className="block text-xs" style={{ color: 'var(--color-text-muted)', marginTop: 4 }}>
+                      {t('Printing at {0}% to make up for your printer.', decimal(scalePercent))}{' '}
+                      <button type="button" className="underline" onClick={() => applyScale(100)}>
+                        {t('Back to 100%')}
+                      </button>
+                    </span>
+                  )}
                 </li>
               )}
               {totalPages > 1 && (

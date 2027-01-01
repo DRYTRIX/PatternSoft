@@ -3,7 +3,7 @@ import { isLanguageSetting, type LanguageSetting } from '../i18n'
 
 export type Units = 'mm' | 'cm' | 'in'
 export type RepositorySort = 'updated' | 'name'
-export type PaperSize = 'A4' | 'A1' | 'A0' | 'Letter'
+export type PaperSize = 'A4' | 'A3' | 'A1' | 'A0' | 'Letter' | 'Tabloid'
 
 export interface AppSettings {
   version: 1
@@ -135,10 +135,12 @@ function parseSettings(raw: unknown): AppSettings {
 
   const exportRaw = (r.export && typeof r.export === 'object') ? (r.export as Partial<AppSettings['export']>) : {}
   const paperSize =
-    (exportRaw.paperSize === 'A4' || exportRaw.paperSize === 'Letter' || exportRaw.paperSize === 'A1' || exportRaw.paperSize === 'A0')
-      ? exportRaw.paperSize
+    (['A4', 'A3', 'A1', 'A0', 'Letter', 'Tabloid'] as unknown[]).includes(exportRaw.paperSize)
+      ? (exportRaw.paperSize as PaperSize)
       : DEFAULT_SETTINGS.export.paperSize
-  const scalePercent = clampInt(exportRaw.scalePercent ?? DEFAULT_SETTINGS.export.scalePercent, 10, 500)
+  // One decimal: a printer correction is often a fraction of a percent (101.5%).
+  const rawScale = Number(exportRaw.scalePercent ?? DEFAULT_SETTINGS.export.scalePercent)
+  const scalePercent = Number.isFinite(rawScale) ? Math.round(Math.min(500, Math.max(10, rawScale)) * 10) / 10 : DEFAULT_SETTINGS.export.scalePercent
 
   return {
     version: 1,
