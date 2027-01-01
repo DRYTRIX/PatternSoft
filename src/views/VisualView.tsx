@@ -69,6 +69,8 @@ import { buildParametricMirror } from '../services/parametricUpgrade'
 import { useSave } from '../context/SaveContext'
 import { useStatusBarActions } from '../context/StatusBarContext'
 import { useSettings } from '../context/SettingsContext'
+import { SewingGuideDialog } from '../components/SewingGuideDialog'
+import { hasSewingGuide, sewingGuide } from '../services/sewingGuide'
 import { formatLengthMm, unitToMm, mmToUnit } from '../utils/units'
 import { useVisualSelection } from '../context/VisualSelectionContext'
 import { useVisualActions } from '../context/VisualActionsContext'
@@ -1014,6 +1016,7 @@ export function VisualView({ openedPattern }: VisualViewProps) {
   const [exportOpen, setExportOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
   const [validateOpen, setValidateOpen] = useState(false)
+  const [sewingGuideOpen, setSewingGuideOpen] = useState(false)
   const [validationResult, setValidationResult] =
     useState<ValidationResult | null>(null)
   const [preview3dOpen, setPreview3dOpen] = useState(false)
@@ -6134,6 +6137,16 @@ export function VisualView({ openedPattern }: VisualViewProps) {
             <button type="button" className="toggle-chip" title={tr('See the garment on a dress form, in 3D')} onClick={open3d}>
               {tr('3D view')}
             </button>
+            {hasSewingGuide(grading.draftSource?.blockId) && (
+              <button
+                type="button"
+                className="toggle-chip"
+                title={tr('What to buy, and the sewing steps in order')}
+                onClick={() => setSewingGuideOpen(true)}
+              >
+                {tr('How to sew it')}
+              </button>
+            )}
             <details className="relative">
               <summary className="toggle-chip list-none" title={tr('More actions')}>
                 {tr('More')}
@@ -7682,6 +7695,15 @@ export function VisualView({ openedPattern }: VisualViewProps) {
           setMessage(message, 4000)
         }}
       />
+      {sewingGuideOpen && (
+        <SewingGuideDialog
+          open
+          onClose={() => setSewingGuideOpen(false)}
+          guide={sewingGuide(grading.draftSource, grading.baseSize, pieces, settings.units)}
+          title={openedPattern?.name ?? tr('Pattern')}
+          units={settings.units}
+        />
+      )}
       {preview3dOpen && (
         <Suspense fallback={null}>
           <ThreeDPreviewDialog

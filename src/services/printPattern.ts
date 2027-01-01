@@ -17,7 +17,7 @@ import { commonFabricWidths, estimateFabricLengthMm, estimateInterfacingMm, form
 import { buildAssemblySvg, buildCuttingLayoutSvg, pagesForPieces } from './printPages'
 import { decimal, t as tr, tn, tName } from '../i18n'
 
-function openPrintWindow(html: string, title: string) {
+export function openPrintWindow(html: string, title: string) {
   const win = window.open(
     '',
     '_blank',
