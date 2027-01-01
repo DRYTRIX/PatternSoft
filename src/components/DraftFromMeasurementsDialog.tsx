@@ -3,6 +3,8 @@ import { DialogShell } from './DialogShell'
 import { PatternPreview } from './PatternPreview'
 import { CupNote } from './CupNote'
 import { MeasurementFigure } from './MeasurementFigure'
+import { finishedMeasurements } from '../services/finishedMeasurements'
+import { formatLengthMm } from '../utils/units'
 import { Button } from '../ui/Button'
 import { useSettings } from '../context/SettingsContext'
 import { useAppLayout } from '../context/AppLayoutContext'
@@ -222,6 +224,8 @@ export function DraftFromMeasurementsDialog({
       return []
     }
   }, [block, m, seamMm, extras])
+
+  const finished = useMemo(() => finishedMeasurements(blockId, m as unknown as Record<string, number>, pieces), [blockId, m, pieces])
 
   const thumbs = useMemo(
     () =>
@@ -649,6 +653,27 @@ export function DraftFromMeasurementsDialog({
           >
             {block.description}
           </p>
+          {finished.length > 0 && (
+            <div className="text-small" aria-label={t('Finished garment')}>
+              <span className="section-label">{t('Finished garment')}</span>
+              <dl className="flex flex-wrap" style={{ columnGap: 'var(--space-4)', rowGap: 2, marginTop: 2 }}>
+                {finished.map((f) => (
+                  <div key={f.key} className="flex" style={{ gap: 6 }}>
+                    <dt style={{ color: 'var(--color-text-muted)' }}>{f.label}</dt>
+                    <dd className="m-0 font-medium">
+                      {formatLengthMm(f.finishedMm, units, units === 'mm' ? 0 : 1)}
+                      {f.bodyMm != null && (
+                        <span style={{ color: 'var(--color-text-muted)' }}>
+                          {' '}
+                          {t('({0} ease)', `${f.finishedMm - f.bodyMm >= 0 ? '+' : '−'}${formatLengthMm(Math.abs(f.finishedMm - f.bodyMm), units, units === 'mm' ? 0 : 1)}`)}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           <div
             className="flex flex-wrap items-center"
             style={{ gap: 'var(--space-3)', marginTop: 'var(--space-1)' }}
