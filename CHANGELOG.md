@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   what the square measures on the table, or make it bigger or smaller until it is right. Move the
   pattern by dragging or with the arrow keys, turn and flip it, show one piece at a time, choose the
   line weight and colour, and show a 10 cm grid to line up with your cutting mat.
+- **How to sew it**: patterns drafted from your measurements get a **How to sew it** button in the
+  editor. It lists what to buy (fabric for 112, 140 and 150 cm widths worked out from your own
+  pieces, lining, rib knit, interfacing, the zip length, elastic, buttons and bias binding), suggests
+  fabrics, and gives the sewing steps in order for that garment and the details you chose (zip,
+  pockets, lining, fly, collar stand…). It prints on its own page.
 
 ## [0.8.1] – 2026-12-26
 
