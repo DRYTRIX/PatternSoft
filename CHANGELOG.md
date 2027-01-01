@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Projector mode** (editor → More): the pattern at true size, bright on black, for cutting straight
+  from a projector above the cutting table. Calibrate it once with a 10 cm (or 4 in) square: type
+  what the square measures on the table, or make it bigger or smaller until it is right. Move the
+  pattern by dragging or with the arrow keys, turn and flip it, show one piece at a time, choose the
+  line weight and colour, and show a 10 cm grid to line up with your cutting mat.
+
 ## [0.8.1] – 2026-12-26
 
 ### Changed

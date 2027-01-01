@@ -248,7 +248,7 @@ function cutPolygon(p: PatternPiece, includeSa: boolean): XY[] {
 }
 
 /** All drawing for the pattern pieces, in pattern mm (caller applies the transform). */
-function piecesSvg(pieces: PatternPiece[], o: {
+export function piecesSvg(pieces: PatternPiece[], o: {
   includeSeamAllowance: boolean
   includeGrainlines: boolean
   includeNotches: boolean
