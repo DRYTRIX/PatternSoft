@@ -60,7 +60,7 @@ were not tested.
 | Gap | Seen at | Status |
 | --- | --- | --- |
 | Sewing steps for each drafted garment, following the details chosen | 7 of the products above | Added in 0.9.0 |
-| "What you need": fabric for 115, 140 and 150 cm, plus notions | Ourlette, Sewing Pattern AI, SewGrader | Added in 0.9.0 |
+| "What you need": fabric for 112, 140 and 150 cm, plus notions | Ourlette, Sewing Pattern AI, SewGrader | Added in 0.9.0 |
 | Projector mode with calibration | MPattern, SewGrader, Ourlette, Tailornova | Added in 0.9.0 |
 | A figure showing where each measurement is taken | MPattern, Lekala | Added in 0.9.0 |
 | Printer scale correction from the measured test square | sewingpattern.app | Added in 0.9.0 |
