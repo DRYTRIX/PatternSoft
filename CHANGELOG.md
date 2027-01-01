@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Finished garment measurements**: while you draft, the preview says how big the garment comes
+  out, measured on the pieces themselves: bust and hip with the ease against your body (negative
+  for leggings, which stretch), back or skirt length, outside leg and sleeve length.
+
 ## [0.8.1] – 2026-12-26
 
 ### Changed
