@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   pieces, lining, rib knit, interfacing, the zip length, elastic, buttons and bias binding), suggests
   fabrics, and gives the sewing steps in order for that garment and the details you chose (zip,
   pockets, lining, fly, collar stand…). It prints on its own page.
+- **Where to measure**: while you type your measurements, a figure beside them shows where that
+  measurement is taken: the tape around the body for bust, waist, hip and the others, and the line
+  from where to where for lengths.
 
 ## [0.8.1] – 2026-12-26
 
