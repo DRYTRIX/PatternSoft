@@ -1,17 +1,17 @@
 {
-    "version": "0.8.1",
+    "version": "0.9.0",
     "description": "Draft sewing patterns to your measurements",
     "homepage": "https://github.com/DRYTRIX/PatternSoft",
     "license": "MIT",
     "notes": "Your patterns are stored in %APPDATA%\\com.patternsoft.patternsoft.",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.1/PatternSoft_0.8.1_x64_portable.exe#/PatternSoft.exe",
-            "hash": "147d431cc7fe7a05a4dfdf99cb33316aaaaa1caa5a2b9ff0a60c9aab113c9726"
+            "url": "https://github.com/DRYTRIX/PatternSoft/releases/download/v0.9.0/PatternSoft_0.9.0_x64_portable.exe#/PatternSoft.exe",
+            "hash": "0f5a52e3b0a93ed6ef39a636996e700ff01e4ef0afc3ca26cf0046624842472e"
         },
         "arm64": {
-            "url": "https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.1/PatternSoft_0.8.1_arm64_portable.exe#/PatternSoft.exe",
-            "hash": "28a18ab0a7ed5594ad64db969da849fad0e0cadd787295b00f2af789130eb2a2"
+            "url": "https://github.com/DRYTRIX/PatternSoft/releases/download/v0.9.0/PatternSoft_0.9.0_arm64_portable.exe#/PatternSoft.exe",
+            "hash": "b33d29b008491a8ee435fff0e4f9641ad7ecfa076b58203d02ea7ba05c9b487c"
         }
     },
     "shortcuts": [
