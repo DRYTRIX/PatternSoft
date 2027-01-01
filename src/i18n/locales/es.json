@@ -1049,6 +1049,7 @@
   "Long-sleeve T-shirt": "Camiseta de manga larga",
   "Loops": "Trabillas",
   "MIT": "MIT",
+  "Made in Belgium by": "Hecho en Bélgica por",
   "Main fabric": "Tela principal",
   "Make a copy": "Hacer una copia",
   "Make a facing for a neckline, armhole or hem of this piece": "Hacer una vista para un escote, una sisa o un dobladillo de esta pieza",
@@ -2021,6 +2022,8 @@
   "When adding a grade rule, you can set an": "Al añadir una regla de escalado, puedes definir unas expresiones",
   "When drawing a": "Al dibujar una",
   "When step > this value, dx/dy above are used": "Cuando step > este valor, se usan los dx/dy de arriba",
+  "Where to measure": "Dónde medir",
+  "Where to measure: {0}": "Dónde medir: {0}",
   "Which grade rule contributed what, before the manual override is added": "Qué aportó cada regla de escalado, antes de añadir el ajuste manual",
   "Which intersection do you want to use?": "¿Qué intersección quieres usar?",
   "Which pages each piece is on": "En qué páginas está cada pieza",
@@ -2200,6 +2203,7 @@
   "x expr": "expr. x",
   "y expr": "expr. y",
   "{0} (copy)": "{0} (copia)",
+  "{0} (down the back)": "{0} (por la espalda)",
   "{0} (mirrored)": "{0} (simétrica)",
   "{0} (the largest printed)": "{0} (la mayor impresa)",
   "{0} + {1} interfacing": "{0} + {1} de entretela",
@@ -2341,6 +2345,5 @@
   "— the recommended start: a pattern drafted to your body.": "— el inicio recomendado: un patrón trazado a tu cuerpo.",
   "…and {0} more": "…y {0} más",
   "⅜–1½ in": "⅜–1½ in",
-  "✎ Draw your own…": "✎ Dibuja el tuyo…",
-  "Made in Belgium by": "Hecho en Bélgica por"
+  "✎ Draw your own…": "✎ Dibuja el tuyo…"
 }

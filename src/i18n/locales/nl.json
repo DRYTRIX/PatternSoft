@@ -1049,6 +1049,7 @@
   "Long-sleeve T-shirt": "T-shirt met lange mouwen",
   "Loops": "Lusjes",
   "MIT": "MIT",
+  "Made in Belgium by": "Gemaakt in België door",
   "Main fabric": "Hoofdstof",
   "Make a copy": "Een kopie maken",
   "Make a facing for a neckline, armhole or hem of this piece": "Een beleg maken voor een halslijn, armsgat of zoom van dit deel",
@@ -2021,6 +2022,8 @@
   "When adding a grade rule, you can set an": "Bij het toevoegen van een gradatieregel kun je een",
   "When drawing a": "Bij het tekenen van een",
   "When step > this value, dx/dy above are used": "Als step > deze waarde, worden de dx/dy hierboven gebruikt",
+  "Where to measure": "Waar je meet",
+  "Where to measure: {0}": "Waar je meet: {0}",
   "Which grade rule contributed what, before the manual override is added": "Welke gradatieregel wat bijdroeg, voor de handmatige aanpassing erbij komt",
   "Which intersection do you want to use?": "Welk snijpunt wil je gebruiken?",
   "Which pages each piece is on": "Op welke pagina’s elk deel staat",
@@ -2200,6 +2203,7 @@
   "x expr": "x-formule",
   "y expr": "y-formule",
   "{0} (copy)": "{0} (kopie)",
+  "{0} (down the back)": "{0} (langs de rug)",
   "{0} (mirrored)": "{0} (gespiegeld)",
   "{0} (the largest printed)": "{0} (de grootste afgedrukte)",
   "{0} + {1} interfacing": "{0} + {1} tussenvoering",
@@ -2341,6 +2345,5 @@
   "— the recommended start: a pattern drafted to your body.": "— de aanbevolen start: een patroon getekend op jouw lichaam.",
   "…and {0} more": "…en nog {0}",
   "⅜–1½ in": "⅜–1½ in",
-  "✎ Draw your own…": "✎ Zelf tekenen…",
-  "Made in Belgium by": "Gemaakt in België door"
+  "✎ Draw your own…": "✎ Zelf tekenen…"
 }

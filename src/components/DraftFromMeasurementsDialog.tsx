@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DialogShell } from './DialogShell'
 import { PatternPreview } from './PatternPreview'
 import { CupNote } from './CupNote'
+import { MeasurementFigure } from './MeasurementFigure'
 import { Button } from '../ui/Button'
 import { useSettings } from '../context/SettingsContext'
 import { useAppLayout } from '../context/AppLayoutContext'
@@ -147,6 +148,7 @@ export function DraftFromMeasurementsDialog({
   const { setMessage } = useStatusBarActions()
 
   const [blockId, setBlockId] = useState<BlockId>(initialBlock ?? 'skirt-aline')
+  const [figureKey, setFigureKey] = useState<BodyMeasurementKey>('bust')
   const [category, setCategory] = useState<BlockCategory | 'All'>('All')
   const garmentListRef = useRef<HTMLDivElement>(null)
   // Opened on a garment further down the list (from the home page): show all garments and
@@ -344,7 +346,7 @@ export function DraftFromMeasurementsDialog({
       <div
         className="grid min-h-0"
         style={{
-          gridTemplateColumns: '220px 300px minmax(0,1fr)',
+          gridTemplateColumns: '220px 400px minmax(0,1fr)',
           gap: 'var(--space-5)',
           height: 'min(64vh, 620px)',
         }}
@@ -507,9 +509,19 @@ export function DraftFromMeasurementsDialog({
               </select>
             </label>
           </div>
+          <div className="flex min-h-0 flex-1" style={{ gap: 'var(--space-3)' }}>
           <div
-            className="flex flex-col overflow-auto min-h-0 pr-1"
+            className="flex flex-col overflow-auto min-h-0 pr-1 flex-1 min-w-0"
             style={{ gap: 'var(--space-4)' }}
+            onFocusCapture={(e) => {
+              const key = (e.target as HTMLElement).id?.replace(/^bm-/, '')
+              if (key && key in BODY_MEASUREMENT_INFO) setFigureKey(key as BodyMeasurementKey)
+            }}
+            onMouseOver={(e) => {
+              const row = (e.target as HTMLElement).closest('[data-measurement]')
+              const key = row?.getAttribute('data-measurement')
+              if (key) setFigureKey(key as BodyMeasurementKey)
+            }}
           >
             {groups.map(({ group, keys }) => (
               <fieldset
@@ -527,7 +539,7 @@ export function DraftFromMeasurementsDialog({
                   {t(group)}
                 </legend>
                 {keys.map((k) => (
-                  <div key={k}>
+                  <div key={k} data-measurement={k}>
                     <LengthField
                       id={`bm-${k}`}
                       label={BODY_MEASUREMENT_INFO[k].label}
@@ -593,6 +605,10 @@ export function DraftFromMeasurementsDialog({
                 ))}
               </fieldset>
             )}
+          </div>
+          <div className="shrink-0" style={{ paddingTop: 'var(--space-1)' }}>
+            <MeasurementFigure active={block.uses.includes(figureKey) ? figureKey : block.uses[0] ?? null} />
+          </div>
           </div>
         </div>
 
