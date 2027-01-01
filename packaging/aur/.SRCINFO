@@ -1,6 +1,6 @@
 pkgbase = patternsoft-bin
 	pkgdesc = Draft sewing patterns to your measurements
-	pkgver = 0.8.1
+	pkgver = 0.9.0
 	pkgrel = 1
 	url = https://github.com/DRYTRIX/PatternSoft
 	arch = x86_64
@@ -10,11 +10,11 @@ pkgbase = patternsoft-bin
 	depends = gtk3
 	provides = patternsoft
 	conflicts = patternsoft
-	source = LICENSE-0.8.1::https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.8.1/LICENSE
+	source = LICENSE-0.9.0::https://raw.githubusercontent.com/DRYTRIX/PatternSoft/v0.9.0/LICENSE
 	sha256sums = 1cfec4fe7c18b837d13a88bb6a618da5ac2d99c1938791d6a273ae732274cd5b
-	source_x86_64 = https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.1/PatternSoft_0.8.1_amd64.deb
-	sha256sums_x86_64 = 8d5142ff8d813d5e6bdd0cb13d312bbc5a553744643e973e7e293f9789dc2d1c
-	source_aarch64 = https://github.com/DRYTRIX/PatternSoft/releases/download/v0.8.1/PatternSoft_0.8.1_arm64.deb
-	sha256sums_aarch64 = b629263fd20c1da558d91ac2380f6bf7881a40d1308289825d35019d96c456d8
+	source_x86_64 = https://github.com/DRYTRIX/PatternSoft/releases/download/v0.9.0/PatternSoft_0.9.0_amd64.deb
+	sha256sums_x86_64 = 3122f35e87fccaec3b1549bfc76df33a1f723901022b8aa8b4fb04702e42d3b4
+	source_aarch64 = https://github.com/DRYTRIX/PatternSoft/releases/download/v0.9.0/PatternSoft_0.9.0_arm64.deb
+	sha256sums_aarch64 = cc84c6eaa57555db20a2eeba65cf5c90d50a08f1c95b2df954b151ee4782238e
 
 pkgname = patternsoft-bin
